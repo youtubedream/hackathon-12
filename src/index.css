@@ -21,13 +21,38 @@ footer { bottom: 16px; left: 50%; transform: translateX(-50%); white-space: nowr
   background: #482c30;
 }
 .score, header button, footer button { min-height: 40px; padding: 4px 12px; font-size: 14px; }
-.score svg { width: 24px; height: 24px; }
+.score svg, .game-menu h2 svg { width: 24px; height: 24px; }
 .score b { color: #ffdb70; font-family: monospace; font-size: 17px; }
 header button, footer button, .react-flow__controls button {
   color: var(--ink); background: var(--paper);
 }
 header button:hover, footer button:hover, .react-flow__controls button:hover { background: #ffdd99; }
 header button:active, footer button:active { transform: translateY(2px); }
+.game-menu {
+  margin: auto; width: min(320px, calc(100% - 32px)); padding: 4px;
+  background: var(--ink); color: var(--paper); clip-path: var(--corners);
+}
+.game-menu::backdrop { background: #21192780; }
+.game-menu form {
+  display: grid; gap: 12px; padding: 16px 20px 20px;
+  background: #482c30; border: 4px solid #ffcf78;
+}
+.game-menu h2 {
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  font-size: 20px; margin-bottom: 4px;
+}
+.game-menu .menu-action {
+  position: relative; justify-content: center; min-height: 52px;
+  padding-bottom: 8px; font-size: 17px; box-shadow: inset 0 -4px #dfac68;
+}
+.menu-action :is(i, svg) { position: absolute; left: 24px; }
+.menu-action i { margin-left: 4px; }
+.game-menu .menu-action:focus-visible { background: #ffdd99; outline: 4px solid var(--ink); outline-offset: -4px; }
+.game-menu .menu-close {
+  position: absolute; right: 12px; top: 12px; width: 40px; justify-content: center;
+  background: transparent; color: var(--paper);
+}
+.game-menu .menu-close:is(:hover, :focus-visible) { color: #ffdb70; }
 .pause { width: 12px; height: 14px; border-inline: 4px solid; }
 .play { width: 12px; height: 14px; background: currentColor; clip-path: polygon(0 0,100% 50%,0 100%); }
 .map { position: absolute; inset: 0; isolation: isolate; }

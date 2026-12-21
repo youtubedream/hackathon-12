@@ -1,4 +1,4 @@
-import { createContext, memo, useContext, useEffect, useId, useMemo, useState } from 'react'
+import { createContext, memo, useContext, useEffect, useId, useMemo, useRef, useState } from 'react'
 import {
   Background, BackgroundVariant, BaseEdge, Controls, Handle, Position, ReactFlow,
   useNodesState, useReactFlow, useViewport,
@@ -144,6 +144,56 @@ function FitOnResize() {
   return null
 }
 
+function GameMenu({ running, onToggle, onReset }: {
+  running: boolean
+  onToggle: () => void
+  onReset: () => void
+}) {
+  const menu = useRef<HTMLDialogElement>(null)
+  useEffect(() => {
+    function handleEscape(event: KeyboardEvent) {
+      if (event.key !== 'Escape' || event.isComposing || event.defaultPrevented) return
+      event.preventDefault()
+      if (event.repeat) return
+      if (menu.current?.open) menu.current.close()
+      else menu.current?.showModal()
+    }
+    window.addEventListener('keydown', handleEscape)
+    return () => window.removeEventListener('keydown', handleEscape)
+  }, [])
+  return (
+    <>
+      <button aria-haspopup="dialog" aria-label={running ? 'メニュー' : '停止中 メニュー'}
+        aria-keyshortcuts="Escape" onClick={() => menu.current?.showModal()}>
+        {!running && '停止中'}
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden>
+          <path d="M0 1h16v3H0zM0 7h16v3H0zM0 13h16v3H0z" />
+        </svg>
+        <kbd>Esc</kbd>
+      </button>
+      <dialog className="game-menu" ref={menu} aria-labelledby="menu-title">
+        <form method="dialog">
+          <h2 id="menu-title"><Gift />メニュー</h2>
+          <button className="menu-action" onClick={onToggle}>
+            <i className={running ? 'pause' : 'play'} />{running ? '停止' : '再開'}
+          </button>
+          <button className="menu-action" onClick={onReset}>
+            <svg width="20" height="20" viewBox="0 0 10 10" fill="currentColor" aria-hidden>
+              <path d="M0 0h1v2h1V1h1V0h5v1h1v1h1v6H9v1H8v1H2V9H1V8H0V6h2v1h1v1h4V7h1V3H7V2H4v1H3v1h2v1H0z" />
+            </svg>
+            やり直す
+          </button>
+          <button className="menu-close" aria-label="閉じる">
+            <svg width="16" height="16" viewBox="0 0 16 16" stroke="currentColor" strokeWidth="4" aria-hidden>
+              <path d="M1 1l14 14M15 1L1 15" />
+            </svg>
+          </button>
+        </form>
+      </dialog>
+    </>
+  )
+}
+
 export default function App() {
   const [game, setGame] = useState(initial)
   const [tall, setTall] = useState(portrait.matches)
@@ -177,10 +227,8 @@ export default function App() {
         <header>
           <h1 className="sr-only">サンタの配送マップ</h1>
           <div className="score"><Gift />配達済み <b>{game.totals.red + game.totals.green} 個</b></div>
-          <button onClick={() => setGame(g => ({ ...g, running: !g.running }))}>
-            <i className={game.running ? 'pause' : 'play'} />{game.running ? '停止' : '再開'}
-          </button>
-          <button onClick={reset}>やり直す</button>
+          <GameMenu running={game.running} onToggle={() => setGame(g => ({ ...g, running: !g.running }))}
+            onReset={reset} />
         </header>
         <section className="map">
           <ReactFlow key={tall ? 'tall' : 'wide'} snapToGrid snapGrid={snapGrid}
