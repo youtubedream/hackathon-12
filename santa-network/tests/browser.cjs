@@ -4,7 +4,7 @@
 const fs = require("node:fs");
 const { bundle } = require("../build.cjs");
 
-async function exercise() {
+async function exercise(width, height) {
   const results = [];
   const check = (v, message) => {
     if (!v) throw Error(message);
@@ -95,9 +95,44 @@ async function exercise() {
     sound = false;
     speed = 0;
     hud();
+    // A new srcdoc can execute before Chrome has dispatched resize/pageshow
+    // for the new frame. Verify that the app itself settles at the requested
+    // size without directly resizing the board from the harness.
+    if (document.readyState !== "complete")
+      await new Promise((done) => window.addEventListener("load", done, { once: true }));
+    await document.fonts.ready;
+    const sized = () =>
+      board.w === width && board.h === height && innerWidth === width && innerHeight === height;
+    if (!sized()) {
+      await new Promise((resolve) => {
+        const stop = () => {
+          window.removeEventListener("resize", update);
+          window.removeEventListener("pageshow", update);
+          clearTimeout(timeout);
+          resolve();
+        };
+        const update = () => {
+          if (sized()) stop();
+        };
+        const timeout = setTimeout(stop, 2800);
+        window.addEventListener("resize", update);
+        window.addEventListener("pageshow", update);
+      });
+    }
     check(
-      board.w === window.innerWidth && board.h === window.innerHeight && board.w > 0 && board.h > 0,
-      "viewport matches the mounted frame",
+      sized(),
+      "expected " +
+        width +
+        "×" +
+        height +
+        "; browser " +
+        innerWidth +
+        "×" +
+        innerHeight +
+        ", map " +
+        board.w +
+        "×" +
+        board.h,
     );
     const [santa, r, h] = s.nodes;
     check(
@@ -320,7 +355,7 @@ function suite(source) {
     // Commit the requested frame dimensions before the sandbox starts.
     if (frame.clientWidth !== width || frame.clientHeight !== height)
       throw Error("Frame did not size correctly");
-    frame.srcdoc = source;
+    frame.srcdoc = source.replace("/*test dimensions*/", width + "," + height);
   }
   addEventListener("message", (e) => {
     if (e.source !== frame.contentWindow) return;
@@ -337,7 +372,7 @@ function suite(source) {
 }
 const source = bundle().replace(
   "</body>",
-  () => "<script>(" + exercise.toString() + ")();</script></body>",
+  () => "<script>(" + exercise.toString() + ")(/*test dimensions*/);</script></body>",
 );
 const doc = `<!doctype html><meta charset="utf-8"><title>Santa Network browser regression suite</title>
 <style>body{font:16px/1.6 system-ui;color:#243b47;background:#f5f9fa}pre{white-space:pre-wrap}iframe{border:0}</style>

@@ -466,6 +466,7 @@ function run() {
     if (modal === "areas") show("areas");
   }
   window.addEventListener("resize", syncViewport);
+  window.addEventListener("pageshow", syncViewport);
   if (window.ResizeObserver) new ResizeObserver(syncViewport).observe(board.svg);
   window.addEventListener("blur", stopGesture);
   window.addEventListener("pagehide", save);
