@@ -1,0 +1,94 @@
+@import "tailwindcss";
+@import "@xyflow/react/dist/style.css" layer(components);
+
+:root {
+  --ink: #30212b;
+  --paper: #fff6da;
+  --corners: polygon(0 4px,4px 4px,4px 0,calc(100% - 4px) 0,calc(100% - 4px) 4px,100% 4px,100% calc(100% - 4px),calc(100% - 4px) calc(100% - 4px),calc(100% - 4px) 100%,4px 100%,4px calc(100% - 4px),0 calc(100% - 4px));
+}
+main {
+  position: relative; height: 100dvh; overflow: hidden;
+  color: var(--paper); font-weight: 800;
+}
+svg { shape-rendering: crispEdges; }
+button { cursor: pointer; }
+header, footer { position: absolute; z-index: 1; }
+header, .score, header button { display: flex; align-items: center; gap: 8px; }
+header { top: 16px; right: 16px; }
+footer { bottom: 16px; left: 50%; transform: translateX(-50%); white-space: nowrap; }
+.score, header button, footer button, .place span, .place b, .react-flow__controls {
+  clip-path: var(--corners);
+  background: #482c30;
+}
+.score, header button, footer button { min-height: 40px; padding: 4px 12px; font-size: 14px; }
+.score svg { width: 24px; height: 24px; }
+.score b { color: #ffdb70; font-family: monospace; font-size: 17px; }
+header button, footer button, .react-flow__controls button {
+  color: var(--ink); background: var(--paper);
+}
+header button:hover, footer button:hover, .react-flow__controls button:hover { background: #ffdd99; }
+header button:active, footer button:active { transform: translateY(2px); }
+.pause { width: 12px; height: 14px; border-inline: 4px solid; }
+.play { width: 12px; height: 14px; background: currentColor; clip-path: polygon(0 0,100% 50%,0 100%); }
+.map { position: absolute; inset: 0; isolation: isolate; }
+.grass {
+  position: absolute; inset: 0; z-index: -2; pointer-events: none;
+  background: #91d765 url('./grass.svg');
+}
+.grid-lines { opacity: 0; }
+.react-flow:has(.react-flow__node.dragging) .grid-lines { opacity: .38; }
+.react-flow__node.dragging .place {
+  background: #fff8bc44;
+  box-shadow: inset 0 0 0 4px #ffface;
+}
+.groves { position: absolute; z-index: -1; inset: 0; overflow: hidden; pointer-events: none; }
+.grove { position: absolute; width: 240px; height: 140px; }
+.grove img {
+  position: absolute; image-rendering: pixelated;
+  filter: drop-shadow(4px 8px #396e427a);
+}
+.grove:nth-child(1) { top: 0; left: 0; }
+.grove:nth-child(2) { top: -20px; left: 44%; }
+.grove:nth-child(3) { bottom: 0; left: 16%; }
+.grove:nth-child(4) { bottom: -36px; right: 34%; }
+.place {
+  width: 160px; height: 192px; padding-top: 8px;
+  display: flex; flex-direction: column; align-items: center;
+}
+.place > svg { flex: none; filter: drop-shadow(4px 8px #436f407a); }
+.place span, .place b {
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  white-space: nowrap; font-size: 16px; padding: 0 12px;
+  line-height: 32px; color: var(--paper);
+}
+.place span { position: absolute; bottom: 4px; }
+.place strong { color: #ffdb70; font-family: monospace; }
+.place b { position: absolute; bottom: 100%; background: #963435; }
+.selected .place span { background: #ffdd78; color: var(--ink); }
+.selected .place strong { color: var(--ink); }
+.place .react-flow__handle {
+  width: 36px; height: 36px; border: 0; border-radius: 0;
+  background: url('./post.svg') center / contain no-repeat;
+}
+.place .react-flow__handle-left { left: -12px; top: 80px; }
+.place .react-flow__handle-right { right: -12px; top: 80px; }
+.place .react-flow__handle-top { top: -12px; }
+.place .react-flow__handle-bottom { bottom: -20px; }
+.place .react-flow__handle:hover, .place .react-flow__handle.valid { filter: brightness(1.35); }
+.react-flow__controls { margin: 16px; box-shadow: none; }
+.react-flow__controls button { width: 36px; height: 36px; border: none; }
+@media(max-width: 760px) {
+  header { top: 12px; right: 12px; gap: 6px; }
+  .score, header button, footer button { padding: 4px 8px; font-size: 12px; gap: 4px; }
+  .score b { font-size: 14px; }
+  footer { left: auto; right: 12px; bottom: 12px; transform: none; }
+  footer span { display: none; }
+  .react-flow__controls { margin: 12px; }
+  .grove:nth-child(1) { left: -100px; }
+  .grove:nth-child(2) { left: auto; right: -120px; }
+  .grove:nth-child(3) { left: -112px; bottom: 30%; }
+  .grove:nth-child(4) { right: -134px; bottom: 32%; }
+}
+@media(max-height: 640px) {
+  .grove { display: none; }
+}
