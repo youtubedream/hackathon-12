@@ -19,7 +19,7 @@ const tools = [
   ["link", "wire", "回線", "2点を選択して接続　5 pt"],
   ["router", "routerfill", "ルーター", "ルーターを設置　40 pt"],
   ["santa", "santa", "サンタ", "専門を選択"],
-  ["erase", "eraser", "撤去", "設備や回線を撤去"],
+  ["erase", "eraser", "撤去", "設備や回線を長押しで撤去"],
   ["security", "flask-conical", "研究", "技術ツリー"],
 ];
 const key = "santa-network.v3";
@@ -349,6 +349,7 @@ function hud() {
 }
 function changeSpeed(v) {
   if (s.ended || modal) return;
+  if (Dismantle.holding) stopGesture();
   if (v) prior = v;
   speed = v;
   hud();
@@ -358,20 +359,23 @@ function resetSelection() {
   src = null;
   board.select(0);
   board.clearPreview();
-  $("panel").hidden = true;
+  Dismantle.clear();
+  Inspection.close();
 }
 function setTool(v) {
   shelf = false;
+  if (Dismantle.holding) stopGesture();
   resetSelection();
   tool = v;
   board.svg.dataset.tool = v;
-
+  document.body.classList.toggle("erasing", v === "erase");
+  Dismantle.idle();
   hud();
 }
 function finish(message, id = 0, redraw = true, clip = "improve") {
   if (redraw) {
     board.redraw(id);
-    if (src || gesture) board.queuedFit = true;
+    if (src || gesture || pick) board.queuedFit = true;
     else if ((id && game.nodes.has(id)) || !id) board.follow();
   }
   if (message) notice(message);
@@ -392,7 +396,7 @@ function handleEvents() {
     } else if (e.type === "changed") {
       board.redraw(e.id);
       notice("サンタの専門を変更しました");
-      if (pick && obj()) inspect(obj());
+      if (pick && obj()) Inspection.open(obj());
     } else if (e.type === "home") {
       board.redraw(e.id);
       if (!gesture && !src && !pick && !shelf && !paletteDrag && tool === "select") board.follow();
@@ -418,6 +422,7 @@ function handleEvents() {
   }
 }
 function stopGesture() {
+  Dismantle.clear();
   cancelPalette();
   pointers.clear();
   gesture = null;
@@ -426,6 +431,10 @@ function stopGesture() {
   board.clearPreview();
 }
 function run() {
+  board.onTransform = () => {
+    if (pick) Inspection.position();
+    if (Dismantle.subject) Dismantle.place();
+  };
   setTool("select");
   if (s.ended) show("over");
   let prev = performance.now(),
@@ -434,13 +443,25 @@ function run() {
   function draw(now) {
     const elapsed = Math.min(0.25, (now - prev) / 1000);
     prev = now;
-    if (board.queuedFit && !gesture && !src && !pick && !shelf && !paletteDrag && tool === "select") {
+    const wasHolding = !!Dismantle.holding;
+    if (wasHolding) Dismantle.update(now);
+    if (
+      board.queuedFit &&
+      !modal &&
+      !s.ended &&
+      !gesture &&
+      !src &&
+      !pick &&
+      !shelf &&
+      !paletteDrag &&
+      tool === "select"
+    ) {
       board.queuedFit = false;
       board.follow();
     }
     if (!document.hidden && !modal && gesture?.moved && gesture.start) scrollWire(now, elapsed);
     const moving = board.animate(now);
-    if (!modal && !s.ended && !s.opening && speed && !document.hidden) {
+    if (!wasHolding && !modal && !s.ended && !s.opening && speed && !document.hidden) {
       debt += elapsed * speed;
       while (debt >= DT) {
         game.tick();
@@ -451,7 +472,8 @@ function run() {
     } else if (moving) board.draw(debt);
     if (now - poll > 220) {
       hud();
-      if (pick) panelValues();
+      if (pick) Inspection.values();
+      Dismantle.refresh();
       poll = now;
     }
     requestAnimationFrame(draw);
@@ -464,6 +486,8 @@ function run() {
     board.resize();
     updateTools();
     if (modal === "areas") show("areas");
+    if (pick) Inspection.position(true);
+    if (modal === "over") Results.center();
   }
   window.addEventListener("resize", syncViewport);
   window.addEventListener("pageshow", syncViewport);
@@ -486,166 +510,7 @@ const row = (label, val) => `<div class="row"><span>${label}</span><b>${val}</b>
 const button = (id, label, cls = "secondary", disabled = false) =>
   `<button class="${cls}" data-act="${id}" ${disabled ? "disabled" : ""}>${label}</button>`;
 const title = (ic, text, closable = true) =>
-  `<h2 id="${modal ? "modal" : "panel"}-title">${icon(ic)}${text}${closable ? `<button data-act="close" class="close" aria-label="閉じる">${icon("x")}</button>` : ""}</h2>`;
-const statusItem = (label, id) => row(label, '<span id="' + id + '"></span>');
-const obj = () => game.nodes.get(pick) || game.links.get(pick);
-const options = (n, job) =>
-  `<div class="row"><span>${icon(job, job)} ${jobName(job)}</span><select data-policy="${job}" aria-label="${jobName(job)}の転送先"><option value="0">自動</option>${s.nodes
-    .filter((t) => t.kind === "santa" && t.job === job)
-    .map(
-      (t) =>
-        `<option value="${t.id}" ${n.policy[job] === t.id ? "selected" : ""}>サンタ ${t.id} · ${n.region === t.region ? game.address(t) : asName(t.region)}</option>`,
-    )
-    .join("")}</select></div>`;
-function jobs(current) {
-  return `<div class="jobs">${["toy", "game"].map((k) => `<button data-job="${k}" class="${k} ${k === current ? "active" : ""}" aria-pressed="${k === current}">${icon(k)}${jobName(k)}</button>`).join("")}</div>`;
-}
-const coinTag = (value) =>
-  s.sandbox ? "無料" : `<span class="costTag">${icon("coin")}${format(value)}<small>pt</small></span>`;
-function upgradeOffer(n) {
-  if (n.level === 3) return `<div class="maximum">${icon("circle-check")} 最大レベル</div>`;
-  const up = { ...n, level: n.level + 1 };
-  const parts =
-    n.kind === "link"
-      ? [
-          ["同時通行", capacity(n), capacity(up), "件"],
-          ["片道", game.travelTime(n).toFixed(2), game.travelTime(up).toFixed(2), "秒"],
-        ]
-      : n.kind === "router"
-        ? [
-            ["ポート", portLimit(n), portLimit(up), "口"],
-            ["転送", service(n).toFixed(2), service(up).toFixed(2), "秒"],
-          ]
-        : [
-            ["処理・待機", queueLimit(n), queueLimit(up), "件"],
-            ["製作", service(n).toFixed(2), service(up).toFixed(2), "秒"],
-          ];
-  return `<div class="upgrade-block">
-    <div class="upgrade-specs">${parts.map(([label, a, b, unit]) => `<span>${label}<b>${a}${icon("arrow-right")}<strong>${b}</strong><small>${unit}</small></b></span>`).join("")}</div>
-    ${button("upgrade", icon("chevrons-up") + "強化" + coinTag(upgradeCost(n)), "primary upgrade", !game.canPay(upgradeCost(n)))}
-    <div class="shortfall" id="shortfall"></div>
-  </div>`;
-}
-function panelValues() {
-  const n = obj();
-  if (!n) return;
-  if (n.kind === "home") {
-    const o = game.pending(n);
-    const states = {
-      waiting: !game.parent(n) ? "未接続" : o?.retryAt > s.time && !game.route(n) ? "経路なし" : "送信待ち",
-      queued: "順番待ち",
-      ready: "回線待ち",
-      working: o && o.at === o.dst ? "製作中" : "転送中",
-      travel: o?.gift ? "プレゼントを配送中" : "手紙を送信中",
-    };
-    setText("state", o ? states[o.phase] : "配達済み");
-    $("state").classList.toggle("toy", o?.phase === "waiting" || o?.late);
-    setText("elapsed", o ? Math.floor(o.age) + " 秒" : "—");
-    setText("target", o?.dst ? "サンタ " + o.dst : "—");
-    if ($("asRoute")) {
-      const route = o?.route.length ? (o.gift ? o.route.slice().reverse() : o.route) : game.route(n)?.route;
-      setText("asRoute", route ? game.asPath(n, route).map(asName).join(" → ") : "経路なし");
-    }
-    if (o?.route.length && o.dst !== board.focusDst) {
-      board.select(n.id);
-      board.focusDst = o.dst;
-    }
-  } else {
-    const busy = n.kind === "link" ? game.passengers(n).length : game.queue(n).length;
-    const capacityNow = n.kind === "link" ? capacity(n) : queueLimit(n);
-    setText("busy", busy + " / " + capacityNow);
-    $("busy").classList.toggle("toy", busy >= capacityNow);
-    const up = $("panel").querySelector("[data-act=upgrade]");
-    if (up) {
-      const cost = upgradeCost(n);
-      up.disabled = !game.canPay(cost);
-      setText("shortfall", up.disabled ? "あと " + format(cost - s.points) + " pt" : "");
-    }
-  }
-}
-function inspect(n) {
-  setTool("select");
-  pick = n.id;
-  board.select(pick);
-  board.focusDst = null;
-  const link = n.kind === "link",
-    home = n.kind === "home",
-    santa = n.kind === "santa";
-  const anchor = link ? point(game.nodes.get(n.a), game.nodes.get(n.b), 0.5) : n;
-  const panel = $("panel");
-  panel.classList.toggle("left", board.screen(anchor).x > board.w * 0.52);
-  const label = link ? "配送回線" : home ? "子供の家 " + n.id : nodeName(n);
-  const glyph = link ? "wire" : home ? n.job : santa ? "santa" : "routerfill";
-  let content = title(glyph, label);
-  if (!link && s.regions > 1) content += row("地域", asName(n.region));
-  if (home) {
-    content +=
-      row("希望", icon(n.job, n.job) + " " + jobName(n.job)) +
-      statusItem("配送状況", "state") +
-      statusItem("経過時間", "elapsed") +
-      statusItem("配送元", "target");
-    if (s.regions > 1) content += statusItem("経由地域", "asRoute");
-    const parent = game.parent(n);
-    if (parent) {
-      if (!game.route(n))
-        content += `<p class="sub problem">${icon("unplug")} ${jobName(n.job)}サンタまでの経路と、ルーターの転送先を確認してください。</p>`;
-      content += `<div class="section stack">${button("from", icon("wire") + "つなぎ替える")}${button("ingress", icon("routerfill") + "ルーター " + parent.id + " を見る")}${button("access", icon("wire") + "接続回線を見る")}</div>`;
-    } else content += button("from", icon("wire") + "ここから接続");
-  } else {
-    if (link) {
-      const ends = [game.nodes.get(n.a), game.nodes.get(n.b)];
-      const type = game.peering(n)
-        ? "地域間接続"
-        : ends.some((t) => t.kind === "santa")
-          ? "LAN"
-          : ends.some((t) => t.kind === "home")
-            ? "アクセス回線"
-            : "ルーター間";
-      content +=
-        `<p class="ends">${ends.map(nodeName).join(" ↔ ")}</p>` +
-        row(type, "Lv. " + (n.level + 1)) +
-        statusItem("回線使用数", "busy");
-      if (game.peering(n)) content += row("地域", ends.map((t) => asName(t.region)).join(" ↔ "));
-      if (s.slowUntil > s.time)
-        content += `<p class="problem sub">大量通信のため片道の所要時間が通常の2倍です。</p>`;
-    } else {
-      content += row(
-        santa ? "プライベート IP" : "接続ポート",
-        santa ? game.address(n) : game.neighbors(n).length + " / " + portLimit(n),
-      );
-      content += row("レベル", n.level + 1) + statusItem("処理・待機", "busy");
-    }
-    if (!s.opening && n.level < 3) content += upgradeOffer(n);
-    else {
-      content += row(
-        link ? "片道" : santa ? "製作時間" : "転送時間",
-        (link ? game.travelTime(n) : service(n)).toFixed(2) + " 秒",
-      );
-      if (n.level === 3) content += upgradeOffer(n);
-    }
-    if (santa && specialist()) {
-      const only = !s.nodes.some(
-        (t) => t !== n && t.kind === "santa" && (t.nextJob || t.job) === n.job && game.parent(t),
-      );
-      content += `<div class="section"><h3>専門を変更</h3>${jobs(n.nextJob || n.job)}
-        <p class="sub">${n.nextJob ? jobName(n.nextJob) + "に変更予約中。元の専門を選ぶと取り消せます。" : only ? "切り替えると、ほかに" + jobName(n.job) + "を作れるサンタがいません。" : "受注済みの手紙を処理してから切り替えます。"}</p></div>`;
-    } else if (!link && specialist()) {
-      content += `<div class="section"><h3>手紙の転送先</h3>${options(n, "toy")}${options(n, "game")}<p class="sub">自動では${s.routing ? "混雑と距離" : "距離とサンタの負荷"}で決めます。次の手紙から反映します。</p></div>`;
-    }
-    let actions = "";
-    if (!link && game.neighbors(n).length < portLimit(n))
-      actions += button("from", icon("wire") + "ここから接続");
-    if (santa && game.parent(n)) actions += button("access", icon("wire") + "接続回線を見る");
-    if (!n.starter && !s.opening) actions += button("remove", icon("trash-2") + "撤去する", "danger");
-    if (actions) content += `<div class="section stack">${actions}</div>`;
-  }
-  panel.innerHTML = content;
-  panel.hidden = false;
-  panel.scrollTop = 0;
-  panelValues();
-  hud();
-}
-
+  `<h2 id="modal-title">${icon(ic)}${text}${closable ? `<button data-act="close" class="close" aria-label="閉じる">${icon("x")}</button>` : ""}</h2>`;
 function stats(over = false) {
   const homes = game.homes(),
     connected = homes.filter((n) => game.parent(n)).length;
@@ -674,110 +539,6 @@ function stats(over = false) {
       ${row("遅延 / パケットロス", format(s.late) + " 件 / " + format(s.lost) + " 件")}
       ${s.sandbox ? "" : row("被害 / 防御成功", format(s.incidents) + " 件 / " + format(s.blocked) + " 件")}
     </div>`;
-}
-const branches = {
-  routing: { title: "経路制御", items: ROUTING },
-  security: { title: "セキュリティ", items: TECH },
-};
-let studied = "security-0";
-function nextTopic() {
-  if (atRisk()) return "security-" + s.risk;
-  const branch = s.security < TECH.length ? "security" : "routing";
-  return branch + "-" + Math.min(s[branch], branches[branch].items.length - 1);
-}
-function topicInfo() {
-  if (studied === "ip") {
-    return `<div class="detailCopy"><h3>IP 通信</h3><p>家の手紙をルーターが受け取り、希望品を作れるサンタに転送します。地域同士はルーターで接続します。</p></div><span class="built">${icon("check")}導入済み</span>`;
-  }
-  const [branch, num] = studied.split("-"),
-    i = Number(num);
-  const tree = branches[branch],
-    level = s[branch];
-  const [name, year, cost, desc] = tree.items[i];
-  const learned = i < level,
-    locked = i > level;
-  const effect =
-    branch === "security"
-      ? desc +
-        "を防ぎます。配達10件以降の需要係数が ×" +
-        (1 + i * 0.2).toFixed(1) +
-        " から ×" +
-        (1 + (i + 1) * 0.2).toFixed(1) +
-        " に上がります。"
-      : desc;
-  const action = learned
-    ? `<span class="built">${icon("check")}導入済み</span>`
-    : locked
-      ? `<span class="requires">${icon("lock")}先に ${tree.items[i - 1][0]} を導入</span>`
-      : button(
-          "buy",
-          game.canPay(cost) ? "導入する " + coinTag(cost) : "あと " + format(cost - s.points) + " pt",
-          "primary acquire",
-          !game.canPay(cost),
-        );
-  return `<div class="detailCopy"><h3>${name}<small>${year} 年</small>${!s.sandbox ? "<small>" + cost + " pt</small>" : ""}</h3><p>${effect}</p></div>${action}`;
-}
-function chooseTech(topic) {
-  if (modal !== "security") return;
-  studied = topic;
-  for (const el of $("modal").querySelectorAll("[data-tech]"))
-    el.setAttribute("aria-pressed", el.dataset.tech === topic);
-  $("techInfo").innerHTML = topicInfo();
-}
-function techTree() {
-  const node = (branch, i) => {
-    const [label, , cost, , glyph] = branches[branch].items[i];
-    const learned = i < s[branch],
-      locked = i > s[branch];
-    const status = learned
-      ? "導入済み"
-      : locked
-        ? "未解放"
-        : game.canPay(cost)
-          ? "導入可能"
-          : "ポイント不足";
-    const key = branch + "-" + i;
-    return `<button class="techNode ${learned ? "known" : locked ? "future" : "ready"}" data-tech="${key}" aria-pressed="${studied === key}" style="--column:${i + 2};--row:${branch === "routing" ? 1 : 2}" aria-label="${label}　${status}　${money(cost)}">
-      <span class="techIcon">${icon(glyph)}${learned ? icon("check", "seal") : locked ? icon("lock", "seal") : ""}</span>
-      <span class="techName">${label}</span>
-      ${learned || locked || s.sandbox ? "" : `<span class="techCost ${game.canPay(cost) ? "" : "unfunded"}">${icon("coin")}${cost}</span>`}
-    </button>`;
-  };
-  const rail = (vertical) => {
-    const point = (x, y) => (vertical ? [y, x] : [x, y]);
-    const line = (d, cls) =>
-      `<path d="${d}" class="${cls}" fill="none" vector-effect="non-scaling-stroke"/>`;
-    const paths = Object.entries(branches)
-      .map(([k, { items }], row) => {
-        const y = 50 + 100 * row;
-        return items
-          .map((_, i) => {
-            const prev = 50 + 100 * i;
-            const shape = i
-              ? `M${point(prev, y)} L${point(prev + 100, y)}`
-              : `M${point(50, 100)} L${point(81, 100)} L${point(113, y)} L${point(150, y)}`;
-            return line(shape, i < s[k] ? "known" : i === s[k] ? "open" : "");
-          })
-          .join("");
-      })
-      .join("");
-    return `<svg class="railDiagram ${vertical ? "vertical" : "horizontal"}" aria-hidden="true" viewBox="0 0 ${vertical ? "200 600" : "600 200"}" preserveAspectRatio="none">${paths}</svg>`;
-  };
-  return `<div class="studyHead">${title("flask-conical", "技術ツリー", false)}<div class="researchBalance">${icon("coin")}${s.sandbox ? "∞" : format(s.points)}<small>pt</small></div>
-    <button data-act="close" aria-label="閉じる" class="close">${icon("x")}</button></div>
-    <div class="trackLabels">${Object.entries(branches)
-      .map(
-        ([k, { title, items }]) =>
-          `<span>${icon(k === "routing" ? "route" : "shield")}${title}<b>${s[k]} / ${items.length}</b></span>`,
-      )
-      .join("")}</div>
-    <div class="techScroller"><div id="techGrid">${rail(false)}${rail(true)}
-      <button class="techNode origin known" aria-label="IP 通信　導入済み" aria-pressed="${studied === "ip"}" data-tech="ip"><span class="techIcon">${icon("globe")}</span><span class="techName">IP</span></button>
-      ${Object.entries(branches)
-        .map(([k, { items }]) => items.map((_, i) => node(k, i)).join(""))
-        .join("")}
-    </div></div>
-    <div id="techInfo" aria-live="polite">${topicInfo()}</div>`;
 }
 function areaOverview() {
   const areas = game.areas().map((a) => ({ ...a, ...board.local(a) }));
@@ -826,52 +587,6 @@ function settings() {
       ${storageReady ? "" : '<p class="problem">保存領域が使えません。閉じると進行状況が失われます。</p>'}
     </div>`;
 }
-const helpTopics = [
-  [
-    "wire",
-    "家からルーターへ",
-    "家からルーターにドラッグ。順にタップしてもつながります。接続済みの家から別のルーターへドラッグでつなぎ替え。クマはおもちゃ、コントローラーはゲーム機です。",
-  ],
-  [
-    "mail",
-    "手紙とプレゼント",
-    "家ごとに手紙を1通ずつ送り、プレゼントが戻ると10 pt。合計3件、6件、10件で次の家が現れます。",
-  ],
-  [
-    "santa",
-    "サンタを増やす",
-    "6件配達したら、下の「サンタ」で専門を選んで地図に設置。直接ドラッグでも置けます。サンタの家は近くのルーターの LAN につなぎます。専門は設置後も変更できます。",
-  ],
-  [
-    "routerfill",
-    "混雑を解消する",
-    "点は待ち列、外周は作業の進み具合です。設備や回線を押して強化できます。ルーターでは希望品別の転送先を指定できます。",
-  ],
-  [
-    "map",
-    "地域をつなぐ",
-    "9軒目からは別の地域（AS）が加わります。新しい地域にもルーターを置き、地域間はルーター同士で接続します。青緑の二重線が地域間の回線です。",
-  ],
-  [
-    "flask-conical",
-    "経路制御とセキュリティ",
-    "研究の経路制御で混雑を避けたり、複数の地域を経由できるようになります。防御を固めると評判を守り、家が早く増えます。",
-  ],
-  [
-    "heartfull",
-    "評判を守る",
-    "35秒で遅延（−4）、62秒でタイムアウト。ロスは−3、障害は−8〜16。評判が0で終了です。サンドボックスは予算と評判が無制限で、通常モードと別に保存します。",
-  ],
-];
-function help() {
-  return (
-    title("circle-help", "遊び方") +
-    helpTopics
-      .map(([ic, h, p]) => `<div class="helpRow">${icon(ic)}<div><h3>${h}</h3><p>${p}</p></div></div>`)
-      .join("") +
-    `<p class="sub section">Space で一時停止、数字 1〜6 で道具を選択。Shift で連続設置。Q、Esc、右クリックで解除。余白で移動、ホイール・ピンチで拡大。0 で全体、M で地域、P で配送状況を表示します。拡大中は回線を端まで引いて少し待つと地図が動きます。配達待ちの家を選ぶと、その家に移動します。</p>`
-  );
-}
 let menuChild = false;
 function show(type) {
   stopGesture();
@@ -882,69 +597,44 @@ function show(type) {
   clearNotice();
   const el = $("modal");
   let html = "";
-  if (type === "help") {
-    html = help();
+  if (type === "help" || type === "credits") {
+    html = Handbook.render(type);
   } else if (type === "areas") {
     html = areaOverview();
   } else if (type === "security") {
-    if (previous !== "security") studied = nextTopic();
-    html = techTree();
+    html = Research.render(previous !== "security");
   } else if (type === "stats") {
-    html = Reports.render(game, title("chart-no-axes-column", "配送状況", false), stats());
+    html = Reports.render(
+      game,
+      title("chart-no-axes-column", s.ended ? "配送記録" : "配送状況", false),
+      stats(s.ended),
+    );
   } else if (type === "settings") {
     html = settings();
-  } else if (type === "credits") {
-    const licensePanel =
-      $("bundledLicenses")?.innerHTML ||
-      '<a href="CREDITS.md" target="_blank" rel="noopener">配布元とライセンス一覧</a>';
-    html =
-      title("info", "参考作品・素材") +
-      `<p>GUI の参考作品は Mini Metro、Factorio、Upload Labs、Revolution Idle、shapez 2、Mindustry、Nodebuster、Civilization VI などです。</p>
-      ${$("guiReferences")?.innerHTML || '<a href="GUI-SOURCES.md" target="_blank" rel="noopener">操作別の参考場面</a>'}
-      <p>サンタとコインは Twitter ほか Twemoji contributors の <a href="https://github.com/jdecked/twemoji" target="_blank" rel="noopener">Twemoji</a>（CC BY 4.0）を加工しました。子供の家は <a href="https://openmoji.org/" target="_blank" rel="noopener">OpenMoji</a> contributors（CC BY-SA 4.0）の配色と線幅を調整し、同条件で提供します。</p><p>Lucide（ISC・MIT）、Material Design Icons（Pictogrammers Free License）、Outfit、M PLUS Rounded 1c（SIL OFL 1.1）。効果音は Wyzowl SFX Kit（CC0 1.0）を加工しました。</p><div class="section">${licensePanel}</div>`;
   } else if (type === "over") {
-    html =
-      title("gift", "配送終了", false) +
-      stats(true) +
-      `<div class="section">${button("retry", "もう一度遊ぶ", "primary")}</div>`;
+    setTool("select");
+    html = Results.render();
   } else if (type === "confirm") {
-    html =
-      title("rotate-ccw", s.sandbox ? "サンドボックスをやり直す" : "新しい配送を開始") +
-      `<p>現在の配送網と進行状況はリセットされます。最高記録は残ります。</p><div class="section stack">${button("retry", "開始する", "primary")}${button("close", "キャンセル")}</div>`;
-  } else if (type === "change") {
-    const n = obj();
-    const count = game.homes().filter((h) => h.job === n.job).length;
-    html =
-      title("santa", "専門の変更") +
-      `<p>${jobName(n.job)}サンタがいなくなり、${count}軒の新しい注文が止まります。受け付けた手紙の処理後に、${jobName(changeTo)}サンタに変更しますか？</p><div class="section stack">${button("job-confirm", "専門を変更", "primary")}${button("close", "キャンセル")}</div>`;
-  } else if (type === "remove") {
-    const n = obj(),
-      links = n.kind === "link" ? [n] : game.neighbors(n);
-    const affected = s.orders.filter((o) => o.route.some((id) => links.some((e) => e.id === id))).length;
-    let lost = affected;
-    if (affected && s.routing >= 4) {
-      const copy = new Network.Game(JSON.parse(JSON.stringify(s)));
-      copy.remove(copy.nodes.get(n.id) || copy.links.get(n.id));
-      lost = copy.s.lost - s.lost;
-    }
-    html =
-      title("eraser", (n.kind === "link" ? "回線" : nodeName(n)) + "を撤去") +
-      `<p>${n.kind !== "link" ? "接続する回線もすべて撤去します。" : ""}${lost ? "配送中の " + lost + " 件がロスになり、再送されます。" : affected ? "配送中の " + affected + " 件は別の経路で迂回します。" : "この設備を撤去しますか？"}</p>` +
-      (s.sandbox ? "" : row("返金額", game.refund(n) + " pt")) +
-      `<div class="section stack">${button("delete", "撤去する", "danger")}${button("close", "キャンセル")}</div>`;
+    html = Results.resetPrompt();
   }
   el.dataset.view = type;
   el.innerHTML = html;
   el.scrollTop = 0;
   if (!el.open) el.showModal();
+  if (type === "over") Results.center();
   const focus =
     type === "security"
-      ? el.querySelector('[aria-pressed="true"]')
+      ? el.querySelector('[data-tech][aria-pressed="true"]')
       : type === "settings"
         ? el.querySelector(".continue")
-        : el.querySelector(".close,button");
+        : type === "help" || type === "credits"
+          ? el.querySelector("[data-topic]")
+          : type === "over"
+            ? $("modal-title")
+            : type === "confirm"
+              ? el.querySelector('[data-act="close"]')
+              : el.querySelector(".close,button");
   focus?.focus({ preventScroll: true });
-  if (type === "security") focus?.scrollIntoView({ block: "nearest", inline: "nearest" });
   if (type === "areas") {
     const gap = el.querySelector(".area.issue");
     gap?.scrollIntoView({ block: "center", inline: "center" });
@@ -952,18 +642,23 @@ function show(type) {
   hud();
 }
 function closeModal() {
-  if (s.ended) return;
+  if (s.ended) {
+    if (modal !== "over") show("over");
+    return;
+  }
   if (menuChild) {
     show("settings");
     return;
   }
-  if (modal === "remove" && tool === "erase") resetSelection();
   $("modal").close();
   modal = "";
   hud();
 }
 function restart(sandbox, resume = false) {
   if (resume) save();
+  stopGesture();
+  resetSelection();
+  Results.reset();
   const previous = resume ? restored(sandbox) : null;
   $("modal").close();
   modal = "";
@@ -992,7 +687,7 @@ function changeSpecialty(n, job) {
   const cancel = n.job === job;
   game.changeJob(n, job);
   finish(cancel ? "変更予約を取り消しました" : n.nextJob ? "専門変更を予約しました" : "専門を変更しました");
-  inspect(n);
+  Inspection.open(n);
 }
 function action(act) {
   const n = obj();
@@ -1019,23 +714,25 @@ function action(act) {
       restart(s.sandbox);
       break;
     case "job-confirm":
-      closeModal();
-      changeSpecialty(n, changeTo);
+      if (n && changeTo) changeSpecialty(n, changeTo);
+      break;
+    case "job-cancel":
+      Inspection.cancelJob();
+      break;
+    case "locate":
+      Inspection.locate();
+      break;
+    case "remove":
+      if (n && !modal && !Dismantle.holding) Dismantle.preview(n, Inspection.anchor);
       break;
     case "overview":
       closeModal();
       setTool("select");
       board.fit();
       break;
-    case "buy": {
-      const [branch, num] = studied.split("-");
-      if (!branches[branch] || Number(num) !== s[branch]) break;
-      if (branch === "routing" ? game.buyRouting() : game.buyTech()) {
-        finish("", 0, false);
-        show("security");
-      }
+    case "buy":
+      Research.buy();
       break;
-    }
     case "sound":
       sound = !(sound && volume);
       if (sound && !volume) volume = 0.38;
@@ -1044,23 +741,17 @@ function action(act) {
       break;
     case "upgrade":
       if (game.upgrade(n)) {
-        finish("レベル " + (n.level + 1) + " に強化しました");
-        inspect(n);
+        const location = Inspection.anchor;
+        finish("", 0, true);
+        Inspection.open(n, location && board.screen(location));
+        if (location) board.floatAt(location, "Lv. " + (n.level + 1));
       }
       break;
-    case "delete":
-      game.remove(n);
-      $("modal").close();
-      modal = "";
-      resetSelection();
-      finish("", 0, true, "remove");
-      handleEvents();
-      break;
     case "ingress":
-      inspect(game.parent(n));
+      Inspection.open(game.parent(n));
       break;
     case "access":
-      inspect(game.neighbors(n)[0]);
+      Inspection.open(game.neighbors(n)[0]);
       break;
     case "from":
       setTool("link");
@@ -1083,18 +774,18 @@ document.addEventListener("click", (e) => {
   const b = e.target.closest("button");
   if (!b || b.disabled) return;
   const d = b.dataset;
-  if (!["upgrade", "buy", "delete", "sound", "job-confirm"].includes(d.act)) playSound("tap");
+  if (!["upgrade", "buy", "remove", "sound", "job-confirm"].includes(d.act)) playSound("tap");
   if (d.act) action(d.act);
-  else if (d.tech) chooseTech(d.tech);
+  else if (d.tech) Research.choose(d.tech);
   else if (d.goods || d.period) Reports.filter(game, d);
   else if (d.jump) {
     const h = game.nodes.get(Number(d.jump));
-    if (!h) return;
+    if (!h || s.ended) return;
     menuChild = false;
     closeModal();
     setTool("select");
     board.focusHome(h);
-    inspect(h);
+    Inspection.open(h);
   } else if (d.area !== undefined) {
     closeModal();
     setTool("select");
@@ -1117,8 +808,7 @@ document.addEventListener("click", (e) => {
           (t) => t !== n && t.kind === "santa" && (t.nextJob || t.job) === n.job && game.parent(t),
         )
       ) {
-        changeTo = d.job;
-        show("change");
+        Inspection.confirmJob(d.job);
       } else changeSpecialty(n, d.job);
     }
   }
@@ -1191,20 +881,7 @@ function tap(n, p, multiple = false) {
     setTool("select");
     return;
   }
-  if (tool === "erase") {
-    if (n?.starter) {
-      notice("最初の拠点は残して回線を引き直せます", true);
-      return;
-    }
-    if (!n || n.kind === "home") {
-      notice("回線か設備を選んでください", true);
-      return;
-    }
-    pick = n.id;
-    board.select(pick);
-    show("remove");
-    return;
-  }
+  if (tool === "erase") return;
   if (tool === "router" || tool === "santa") {
     if (p) build(tool, snap(p), multiple);
     return;
@@ -1219,7 +896,7 @@ function tap(n, p, multiple = false) {
   }
   if (tool === "link") {
     if (n && n.kind !== "link") chooseSource(n);
-    else if (n) inspect(n);
+    else if (n) Inspection.open(n, p);
     else setTool("select");
     return;
   }
@@ -1239,7 +916,7 @@ function tap(n, p, multiple = false) {
     chooseSource(n);
     return;
   }
-  inspect(n);
+  Inspection.open(n, p);
 }
 const svg = $("map"),
   pointers = new Map();
@@ -1318,6 +995,8 @@ dock.addEventListener(
 
 function target(e, p) {
   const id = Number(e.target.closest?.("[data-id]")?.dataset.id);
+  // A directly hit cable wins over the wider magnetic endpoint when erasing.
+  if (tool === "erase" && game.links.has(id)) return game.links.get(id);
   return game.nodes.get(id) || board.nearest(p, 26) || game.links.get(id);
 }
 // Allow a long interconnect without dropping the line to pan the map.
@@ -1372,12 +1051,17 @@ svg.addEventListener("pointerdown", (e) => {
   svg.setPointerCapture(e.pointerId);
   if (pointers.size === 2) {
     const [a, b] = pointers.values();
+    Dismantle.clear();
     pinch = { d: Network.dist(a, b), z: board.zoom };
     gesture = null;
     board.clearPreview();
     return;
   }
   if (pointers.size > 2) return;
+  if (tool === "erase") {
+    if (!n) Dismantle.clear();
+    else Dismantle.begin(n, mapAnchor(n, p), e);
+  }
   gesture = {
     p,
     n,
@@ -1397,6 +1081,10 @@ svg.addEventListener("pointermove", (e) => {
   }
   if (gesture) {
     if (gesture.id !== e.pointerId) return;
+    if (tool === "erase" && Dismantle.holding) {
+      if (!Dismantle.moved(e)) return;
+      Dismantle.clear();
+    }
     if (Network.dist(gesture.p, p) > 5) gesture.moved = true;
     if (!gesture.moved) return;
     if (tool === "router" || tool === "santa") {
@@ -1410,6 +1098,9 @@ svg.addEventListener("pointermove", (e) => {
       board.pan = { x: gesture.pan.x + p.x - gesture.p.x, y: gesture.pan.y + p.y - gesture.p.y };
       board.transform();
     }
+  } else if (tool === "erase" && e.pointerType !== "touch" && !e.buttons) {
+    const n = target(e, p);
+    Dismantle.preview(n, n && mapAnchor(n, p));
   } else if (src) linkPreview(src, p);
   else if (tool === "router" || tool === "santa") {
     const q = snap(p);
@@ -1418,6 +1109,7 @@ svg.addEventListener("pointermove", (e) => {
 });
 function endPointer(e) {
   pointers.delete(e.pointerId);
+  if (tool === "erase") Dismantle.release(e);
   if (pointers.size < 2) pinch = null;
   const drag = gesture;
   if (!drag || drag.id !== e.pointerId) return;
@@ -1440,10 +1132,15 @@ function endPointer(e) {
 for (const event of ["pointerup", "pointercancel", "lostpointercapture"])
   svg.addEventListener(event, endPointer);
 svg.addEventListener("pointerleave", () => {
-  if (!gesture) board.clearPreview();
+  if (!gesture) {
+    board.clearPreview();
+    if (tool === "erase" && !Dismantle.holding) Dismantle.clear();
+  }
 });
 svg.addEventListener("contextmenu", (e) => {
   e.preventDefault();
+  if (e.pointerType === "touch" && Dismantle.holding) return;
+  stopGesture();
   setTool("select");
 });
 svg.addEventListener(
@@ -1451,6 +1148,7 @@ svg.addEventListener(
   (e) => {
     e.preventDefault();
 
+    Dismantle.clear();
     board.magnify(board.zoom * Math.exp(-e.deltaY * 0.0025), position(e));
   },
   { passive: false },
@@ -1462,27 +1160,17 @@ document.addEventListener("keydown", (e) => {
       closeModal();
       return;
     }
-    if (modal === "security" && e.target.dataset.tech && e.key.startsWith("Arrow")) {
-      const narrow = matchMedia("(max-width:650px) and (orientation:portrait)").matches;
-      const down = narrow ? "ArrowRight" : "ArrowDown",
-        up = narrow ? "ArrowLeft" : "ArrowUp";
-      let [key, id] = e.target.dataset.tech.split("-");
-      let i = Number(id);
-      if (key === "ip") {
-        key = e.key === down ? "security" : "routing";
-        i = 0;
-      } else if (e.key === down) key = "security";
-      else if (e.key === up) key = "routing";
-      else i += ["ArrowRight", "ArrowDown"].includes(e.key) ? 1 : -1;
-      const dest = i < 0 ? "ip" : key + "-" + Math.min(branches[key].items.length - 1, i);
-      e.preventDefault();
-      chooseTech(dest);
-      $("modal")
-        .querySelector('[data-tech="' + dest + '"]')
-        .focus();
-    }
+    if (modal === "security") Research.keys(e);
+    if (modal === "over" && e.key === "p" && !e.repeat) show("stats");
     return;
   }
+  if (Dismantle.keydown(e)) return;
+  if (Dismantle.holding) stopGesture();
+  if (changeTo && e.key === "Escape") {
+    Inspection.cancelJob();
+    return;
+  }
+  if (e.code === "Space" && e.target.closest?.("#commands button,#panel button")) return;
   if (e.code === "Space") {
     e.preventDefault();
     if (!e.repeat) changeSpeed(!speed ? prior : 0);
@@ -1510,7 +1198,7 @@ document.addEventListener("keydown", (e) => {
     const id = +e.target.dataset.id,
       n = game.nodes.get(id) || game.links.get(id);
     if (tool === "router" || tool === "santa") return;
-    tap(n, null);
+    if (!e.repeat) tap(n, null);
   }
 });
 Reports.bind($("modal"));

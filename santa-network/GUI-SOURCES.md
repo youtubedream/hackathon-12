@@ -33,26 +33,31 @@
 |購入前の費用、不足時の状態|[Bloons TD 6 2:39](https://www.youtube.com/watch?v=fIVF0P-KUE8&t=159s) ・ [AdVenture Capitalist 1:40](https://www.youtube.com/watch?v=yecrOg71vsE&t=100s)|価格は残高より小さくする。足りない設備を薄くし、購入不能と選択中を区別する。|
 |建設中の影とグリッド|[Satisfactory 4:42](https://www.youtube.com/watch?v=C99KoonE5fU&t=282s) ・ [Factory Town 9:08](https://www.youtube.com/watch?v=fPjvuXSatoY&t=548s) ・ [shapez 2 7:25](https://www.youtube.com/watch?v=MqFEuihof9s&t=445s)|設置中だけ補助点と選んだ設備の半透明像。配置後の確認画面や自動選択は出さない。|
 |建設の選択と解除|[Factorio Controls](https://wiki.factorio.com/Controls) ・ [Bloons TD 6 2:39](https://www.youtube.com/watch?v=fIVF0P-KUE8&t=159s)|選択中の設備を地図へ運ぶ。クリック選択と建設欄からのドラッグを併用し、Q・Esc・右クリックで解除できる。|
-|撤去操作|[OpenTTD 撤去ツール](https://wiki.openttd.org/en/Manual/Landscaping) ・ [Infinitode 2 0:42](https://www.youtube.com/watch?v=nGqBKtQOlv8&t=42s)|撤去を独立した道具にする。取り消せない変更では対象と影響、返金額を確認する。|
+|撤去操作と影響範囲|[OpenTTD 撤去ツール](https://wiki.openttd.org/en/Manual/Landscaping) ・ [Satisfactory Build Gun](https://satisfactory.wiki.gg/wiki/Build_Gun#Dismantle_mode)|消しゴムで対象を指すと、一緒に外れる線が赤くなる。回線の本数、返金、失う注文と評判、迂回できる件数を確定前に示す。|
+|撤去の長押しと中止|[Satisfactory Dismantle mode](https://satisfactory.wiki.gg/wiki/Build_Gun#Dismantle_mode) ・ [Factorio 採掘操作](https://wiki.factorio.com/Controls)|対象に照準を合わせて押し続ける操作を採用。輪が一周するまでの時間をこのゲームでは0.56秒とした。指を離すか、ずらすと中止する。|
 
 ## 選択・研究・全体画面
 
 |対象|参照した GUI と場面|ここでの採用範囲|
 |---|---|---|
-|家、ルーター、サンタ、回線の詳細|[Factorio: Space Age 5:50](https://www.youtube.com/watch?v=Fo5Lfa3ydU4&t=350s) ・ [Upload Labs 日本語実況 11:27](https://www.youtube.com/watch?v=VBngzA-lh90&t=687s)|明示的に選択したときだけ地図の脇に諸元と現在の負荷を表示。家の場合は実際の通り道を地図で強調する。|
-|強化前後の比較|[Infinitode 2 0:42](https://www.youtube.com/watch?v=nGqBKtQOlv8&t=42s) ・ [Antimatter Dimensions 5:41](https://www.youtube.com/watch?v=9u3eTWJpQ78&t=341s)|容量と時間の変化、次の費用を同じ位置で比較して購入する。|
-|専門の切り替えとルーターの転送先|[Mindustry 6:05](https://www.youtube.com/watch?v=qTdAqS6dPb0&t=365s) ・ [Upload Labs 日本語実況 11:27](https://www.youtube.com/watch?v=VBngzA-lh90&t=687s)|対象設備の設定欄で選ぶ。サービスを止める専門変更に限って影響を表示する。|
-|研究ツリーの配置|[Nodebuster 6:15](https://www.youtube.com/watch?v=EVW3OvXP_d0&t=375s) ・ [Civilization VI 2:30](https://www.youtube.com/watch?v=BdHcm_9C30Y&t=150s) ・ [Factorio Research](https://wiki.factorio.com/Research)|起点から経路制御とセキュリティに分岐する。技術を線でつなぎ、前提、解放済み、次に導入できる技術を判別できるようにする。|
-|研究内容と購入|[Nodebuster 12:39](https://www.youtube.com/watch?v=EVW3OvXP_d0&t=759s) ・ [Civilization VI 2:30](https://www.youtube.com/watch?v=BdHcm_9C30Y&t=150s)|選んだアイコンに対応する効果、関連年、費用を固定の詳細欄で確認。各系統で次に導入できる技術には残高と同じコインで価格を表示。ロック中も詳細を読める。|
+|設備の周囲の操作|[Kingdom Rush 0:15](https://www.youtube.com/watch?v=tU8rZxYXtiM&t=15s) ・ [Kingdom Rush 1:21](https://www.youtube.com/watch?v=9-lfBGtHnZI&t=81s)|選択した施設を中心に、そこで使える操作だけを並べる。回線は押した区間を中心にする。家や注文に重なりにくい角度を選ぶ。|
+|家、ルーター、サンタ、回線の詳細|[The Battle of Polytopia 2:10](https://www.youtube.com/watch?v=b8XxZ-rHL9U&t=130s) ・ [Upload Labs 日本語実況 11:27](https://www.youtube.com/watch?v=VBngzA-lh90&t=687s)|選択中は下端の建設欄を対象の情報に切り替える。稼働中の枠を点灯し、家なら配送元へ至る経路を地図に残す。|
+|強化前後の比較|[Kingdom Rush 1:21](https://www.youtube.com/watch?v=9-lfBGtHnZI&t=81s) ・ [Antimatter Dimensions 5:41](https://www.youtube.com/watch?v=9u3eTWJpQ78&t=341s)|強化の矢印に費用を添える。矢印にポインターやキーボードのフォーカスを合わせると、容量と所要時間の変化を下端に示す。|
+|専門の切り替えとルーターの転送先|[Mindustry 6:05](https://www.youtube.com/watch?v=qTdAqS6dPb0&t=365s) ・ [The Battle of Polytopia 2:10](https://www.youtube.com/watch?v=b8XxZ-rHL9U&t=130s)|下端の専用欄で専門と転送先を選ぶ。ある専門の最後のサンタを変更するときは、受付が止まる家の数と確定操作をその場に出す。|
+|研究ツリーの配置|[The Battle of Polytopia 0:43](https://www.youtube.com/watch?v=b8XxZ-rHL9U&t=43s) ・ [Nodebuster 6:20](https://www.youtube.com/watch?v=EVW3OvXP_d0&t=380s) ・ [Factorio Research](https://wiki.factorio.com/Research)|下の IP から左に経路制御、右にセキュリティを伸ばす。四角と丸で系統を、塗りとチェック、価格、鍵で導入状況を区別する。|
+|研究の前提と枝の移動|[The Battle of Polytopia 1:19](https://www.youtube.com/watch?v=b8XxZ-rHL9U&t=79s) ・ [Nodebuster 12:39](https://www.youtube.com/watch?v=EVW3OvXP_d0&t=759s)|未解放の技術も選択でき、前提名を押すと一つ手前の技術へ戻る。次に買える技術までの線に流れを付ける。|
+|研究内容と購入|[Nodebuster 12:39](https://www.youtube.com/watch?v=EVW3OvXP_d0&t=759s) ・ [Civilization VI 2:30](https://www.youtube.com/watch?v=BdHcm_9C30Y&t=150s)|選んだ技術の関連年と効果、所持ポイント、導入費用か不足額を同時に読めるようにする。対策には需要の倍率も添える。|
+|研究効果の実演|[Factorio 開発記事 The Simulation](https://factorio.com/blog/post/fff-361)|技術を選ぶと地図と同じ記号で手紙の動きを実演する。たとえば OSPF なら混雑した上の経路を避けて下の回線を通る。表示中に本編の時間は進まない。|
 |配送状況の内訳|[Factorio Production statistics](https://wiki.factorio.com/Production_statistics) ・ [Upload Labs 日本語実況 0:59](https://www.youtube.com/watch?v=VBngzA-lh90&t=59s)|プレイ中は要約だけを置き、残高や実績の選択で件数、処理速度、混雑、損失を確認する。|
 |通信量のグラフと絞り込み|[Factorio の時間軸と品目の選択](https://wiki.factorio.com/Production_statistics#Filtering_the_graph)|P キーまたは残高で開き、1分・10分・1時間と希望品を指定する。送った手紙と戻ったプレゼントの推移は破線と実線で示し、位置を選ぶと内訳を読める。|
 |配達待ちの家から現場へ移動|[OpenTTD の駅一覧](https://wiki.openttd.org/en/Manual/Station%20list)|未接続、経路なし、遅延のある家を優先し、同じ条件なら古い注文から並べる。家の行を選ぶと地図上のその家に移り、詳細を開く。|
 |中断、再開、モード切り替え|[Mini Metro 0:16](https://www.youtube.com/watch?v=7xXWgC4taoQ&t=16s) ・ [Mini Motorways 0:04](https://www.youtube.com/watch?v=GKqlRgPVmM4&t=4s)|地図を背後に残す縦並びのメニュー。続き、別モード、やり直しを分ける。|
 |効果音、消音、音量|[OpenTTD Game options](https://wiki.openttd.org/en/Manual/Game%20options%20window) ・ [Factorio の消音設定](https://wiki.factorio.com/Version_history/2.0.0)|設定内の1行で音量と消音を変更。操作の区切りごとに違う短い音を使う。|
-|遊び方、操作キー、素材表記|[Upload Labs 日本語実況 0:59](https://www.youtube.com/watch?v=VBngzA-lh90&t=59s) ・ [Mini Metro 0:16](https://www.youtube.com/watch?v=7xXWgC4taoQ&t=16s)|操作中の説明を増やさず、メニューから取扱説明とクレジットを開く。|
-|やり直し、変更の確認|[Infinitode 2 0:42](https://www.youtube.com/watch?v=nGqBKtQOlv8&t=42s)|影響の説明と確定・取消の2択だけを見せる。新設時には使わない。|
-|配達終了と再挑戦|[Nodebuster 6:03](https://www.youtube.com/watch?v=EVW3OvXP_d0&t=363s) ・ [Balatro 10:26](https://www.youtube.com/watch?v=4BNKhS9h58c&t=626s)|今回の配達件数、記録、最後に評判を失った原因、再開操作を一画面に置く。|
+|遊び方、操作キー、素材表記|[Factorio 開発記事 Tips and tricks](https://factorio.com/blog/post/fff-361) ・ [Mini Metro 0:16](https://www.youtube.com/watch?v=7xXWgC4taoQ&t=16s)|必要なときに目次から1項目を開く。配線や撤去の動きを地図と同じ記号で実演する。参考作品とライセンスも同じ目次を使う。|
+|やり直しの確認|[Mini Metro 0:16](https://www.youtube.com/watch?v=7xXWgC4taoQ&t=16s) ・ [Mini Motorways 28:45](https://www.youtube.com/watch?v=REMsoZhl1Gg&t=1725s)|メニューと再挑戦の並べ方を参考にした。配送網を消すときは、消える家の数を示して「戻る」を先に置く。|
+|配達終了と最後の家|[Mini Metro 34:34](https://www.youtube.com/watch?v=u6Y7C8SSrto&t=2074s) ・ [Mini Metro 10:48](https://www.youtube.com/watch?v=CTfaTO10Rus&t=648s)|評判が尽きた瞬間の路線を残す。最後の原因が特定の注文に結び付くときは、その家を囲んで希望品と番号を表示する。|
+|結果の強弱と再挑戦|[Mini Motorways 28:45](https://www.youtube.com/watch?v=REMsoZhl1Gg&t=1725s) ・ [Nodebuster 6:03](https://www.youtube.com/watch?v=EVW3OvXP_d0&t=363s)|建設欄を消し、配達数を最も大きく表示する。記録、経過時間と終了理由を続け、「もう一度」と「配送記録」から次の操作を選べるようにした。|
 
 ## 画面サイズと入力の違い
 
-画面の狭い端末でも同じ道具を同じ順序で並べる。技術の分岐は横長なら左から右、縦長なら上から下へ読む。これらは上記の建設欄と研究ツリーを指やキーボードでも操作できるようにするための調整。OS で動きの軽減を指定した場合は、カメラの補間や反復する装飾を省く。ネットワーク構成、配達の判定、音量は画面サイズに依存しない。
+建設欄の道具と研究の左右の系統は画面の向きが変わっても同じ順で並ぶ。縦画面の研究は2本の枝を上へ伸ばし、効果の実演と購入操作を枝の下に置く。配送終了時は最後の地図を上、記録を下に並べる。極端に低い画面では研究の実演を省く。OS で動きの軽減を指定した場合は、カメラの補間や反復する装飾を抑える。

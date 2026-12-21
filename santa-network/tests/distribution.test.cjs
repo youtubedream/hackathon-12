@@ -21,7 +21,7 @@ test("the portable HTML is self-contained, reproducible and has no visible title
     .filter((f) => f.endsWith(".txt"));
   assert.equal(page.match(/<details>/g).length, licenseFiles.length + 4);
   const scripts = [...page.matchAll(/<script>([\s\S]*?)<\/script>/g)];
-  assert.equal(scripts.length, 6);
+  assert.equal(scripts.length, 8);
   for (const [, script] of scripts) assert.doesNotThrow(() => new Script(script));
 });
 
@@ -73,11 +73,15 @@ test("the offline source index contains a timestamped game or original GUI manua
     "費用",
     "グリッド",
     "撤去",
+    "長押し",
+    "設備の周囲",
     "詳細",
     "強化",
     "専門",
     "研究ツリー",
     "研究内容",
+    "研究効果の実演",
+    "研究の前提",
     "配送状況",
     "通信量のグラフ",
     "配達待ちの家",
@@ -87,6 +91,7 @@ test("the offline source index contains a timestamped game or original GUI manua
     "遊び方",
     "確認",
     "配達終了",
+    "再挑戦",
   ];
   for (const item of expected)
     assert.ok(
@@ -96,7 +101,7 @@ test("the offline source index contains a timestamped game or original GUI manua
   for (const [, name, links] of surfaces)
     assert.match(
       links,
-      /href="https:\/\/(?:www\.youtube\.com\/watch\?v=[\w-]{11}&amp;t=\d+s|wiki\.(?:openttd\.org|factorio\.com)\/[^"]+)"/,
+      /href="https:\/\/(?:www\.youtube\.com\/watch\?v=[\w-]{11}&amp;t=\d+s|wiki\.(?:openttd\.org|factorio\.com)\/[^"]+|factorio\.com\/blog\/post\/fff-361|satisfactory\.wiki\.gg\/wiki\/[^"]+)"/,
       name,
     );
   assert.match(references, /Nodebuster/);
@@ -104,6 +109,10 @@ test("the offline source index contains a timestamped game or original GUI manua
   assert.match(references, /Factorio/);
   assert.match(references, /Revolution Idle/);
   assert.match(references, /Upload Labs/);
+  assert.match(references, /Kingdom Rush/);
+  assert.match(references, /The Battle of Polytopia/);
+  assert.match(references, /Satisfactory Build Gun/);
+  assert.match(references, /Mini Motorways 28:45/);
 });
 test("sound clips are bundled PCM files with no clipped peaks or external downloads", () => {
   const script = fs.readFileSync(path.join(__dirname, "../assets/sounds.js"), "utf8");
@@ -142,6 +151,26 @@ test("the unbundled game and offline edition share the indexed GUI sources", () 
   );
   const template = bundle().match(/<template id="guiReferences">[\s\S]*?<\/template>/)[0];
   assert.ok(stored.includes(JSON.stringify(template)));
-  assert.equal((template.match(/<p><strong>/g) || []).length, 36);
+  assert.equal((template.match(/<p><strong>/g) || []).length, 41);
   assert.equal((bundle().match(/id="guiReferences"/g) || []).length, 1);
+});
+
+test("preview checkpoints use an isolated game, normal upgrades and an actual final order", () => {
+  const { checkpoints, preview } = require("./preview.cjs");
+  const { restore } = require("../engine.js");
+  const data = checkpoints();
+  const early = restore(data.inspect),
+    growth = restore(data.research),
+    final = restore(data.end);
+  assert.ok(early && growth && final);
+  assert.equal(early.homes().length, 8);
+  assert.ok(early.s.nodes.some((n) => n.kind === "santa" && n.job === "game" && !n.starter));
+  assert.ok(!growth.s.sandbox && growth.s.routing === 0 && growth.canPay(35));
+  assert.ok(
+    final.s.ended && final.s.rep === 0 && final.nodes.get(final.s.lastPenalty.home)?.kind === "home",
+  );
+  const page = preview();
+  assert.match(page, /<iframe sandbox="allow-scripts [^"]+"/);
+  assert.doesNotMatch(page, /allow-same-origin|santa-network\.v3/);
+  assert.equal(page.match(/<a href="#\w+" data-scene=/g).length, 4);
 });

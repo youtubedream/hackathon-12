@@ -88,13 +88,13 @@ const Reports = (() => {
             ? list
                 .map(
                   ({ home, age, urgent, state }) =>
-                    `<button class="waitEntry${urgent ? " urgent" : ""}" data-jump="${home.id}">
+                    `<button class="waitEntry${urgent ? " urgent" : ""}" ${g.s.ended ? "disabled" : `data-jump="${home.id}"`}>
             ${icon(home.job, home.job)}
             <b>家 ${home.id}</b>
             <span>${multi ? Network.asName(home.region) : Network.name(home.job)}</span>
             <span>${status[state]}</span>
             <strong>${Math.floor(age)} 秒</strong>
-            ${icon("chevron-right")}
+            ${g.s.ended ? "" : icon("chevron-right")}
           </button>`,
                 )
                 .join("")

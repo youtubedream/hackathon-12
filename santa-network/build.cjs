@@ -68,12 +68,16 @@ function licenses() {
   return `<template id="bundledLicenses"><details><summary>素材とクレジット</summary><pre>${escapeHTML(read("CREDITS.md"))}</pre></details>${rows.join("\n")}</template>`;
 }
 function bundle() {
-  const css = read("style.css").replace(
-    /assets\/[\w-]+\.woff2/g,
-    (name) => "data:font/woff2;base64," + fs.readFileSync(file(name)).toString("base64"),
-  );
+  const css = (filename) =>
+    read(filename).replace(
+      /assets\/[\w-]+\.woff2/g,
+      (name) => "data:font/woff2;base64," + fs.readFileSync(file(name)).toString("base64"),
+    );
   const html = read("index.html")
-    .replace(/<link rel="stylesheet" href="style.css"\s*\/?>/, () => `<style>${css}</style>`)
+    .replace(
+      /<link rel="stylesheet" href="([\w-]+\.css)"\s*\/?>/g,
+      (_, name) => `<style>${css(name)}</style>`,
+    )
     .replace('<script src="assets/references.js"></script>', () => guiReferences())
     .replace(/<script src="([^"]+)"><\/script>/g, (_, name) => `<script>${read(name)}</script>`)
     .replace("</body>", () => licenses() + "\n</body>");

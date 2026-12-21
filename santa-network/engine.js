@@ -610,10 +610,35 @@ const Network = (() => {
         ? 0
         : n.spent + (n.kind === "link" ? 0 : this.neighbors(n).reduce((s, e) => s + e.spent, 0));
     }
+    canRemove(n) {
+      return (
+        !!n &&
+        !n.starter &&
+        n.kind !== "home" &&
+        !this.s.opening &&
+        !this.s.ended &&
+        (n.kind === "link" ? this.links : this.nodes).get(n.id) === n
+      );
+    }
+    // The hold preview must predict the same losses even when rerouting
+    // can save some of the affected requests. Don't copy the hour of stats.
+    removalPreview(n) {
+      if (!this.canRemove(n)) return null;
+      const s = this.s;
+      const lines = (n.kind === "link" ? [n] : this.neighbors(n)).map((e) => e.id);
+      const affected = s.orders.filter(
+        (o) => o.phase !== "waiting" && o.route.some((id) => lines.includes(id)),
+      ).length;
+      let lost = affected;
+      if (s.routing >= 4 && affected) {
+        const copy = new Game(JSON.parse(JSON.stringify({ ...s, events: [], history: [], recent: [] })));
+        copy.remove(copy.nodes.get(n.id) || copy.links.get(n.id));
+        lost = copy.s.lost - s.lost;
+      }
+      return { lines, refund: s.sandbox ? 0 : this.refund(n), lost, diverted: affected - lost };
+    }
     remove(n) {
-      if (!n || n.kind === "home" || (n.kind === "link" ? this.links : this.nodes).get(n.id) !== n)
-        return false;
-      if (n.starter || this.s.opening) return false;
+      if (!this.canRemove(n)) return false;
       const edges = new Set(n.kind === "link" ? [n] : this.neighbors(n));
       this.pay(-this.refund(n));
       this.s.links = this.s.links.filter((e) => !edges.has(e));
@@ -623,7 +648,7 @@ const Network = (() => {
       // A broken route invalidates the whole round trip, even if on a different hop.
       for (const o of this.s.orders)
         if (o.route.some((id) => !this.links.has(id))) {
-          if (this.s.routing < 4 || !this.reroute(o)) this.retry(o, o.phase !== "waiting");
+          if (this.s.routing < 4 || !this.reroute(o)) this.retry(o, o.phase !== "waiting", "removed");
         }
       return true;
     }
@@ -790,18 +815,19 @@ const Network = (() => {
       this.s.orders.push(o);
       return o;
     }
-    penalize(amount, cause) {
+    penalize(amount, cause, home, reason) {
       const s = this.s;
-      if (!s.sandbox && s.started) {
+      if (!s.sandbox && s.started && !s.ended) {
         s.rep = Math.max(0, s.rep - amount);
         s.lastPenalty = { cause, amount };
+        if (home) Object.assign(s.lastPenalty, { home, reason });
         if (s.rep === 0) s.ended = true;
       }
     }
-    retry(o, lost) {
+    retry(o, lost, reason) {
       if (lost) {
         this.s.lost++;
-        this.penalize(3, "パケットロス");
+        this.penalize(3, "パケットロス", o.home, reason);
         this.event("loss", { id: o.home });
       }
       Object.assign(o, {
@@ -832,7 +858,7 @@ const Network = (() => {
         return;
       }
       const n = this.nodes.get(o.at);
-      if (this.queue(n).length >= queueLimit(n)) return this.retry(o, true);
+      if (this.queue(n).length >= queueLimit(n)) return this.retry(o, true, "full");
       o.phase = "queued";
       o.entered = this.s.time;
     }
@@ -842,11 +868,11 @@ const Network = (() => {
       if (o.age >= LATE && !o.late && s.started) {
         o.late = true;
         s.late++;
-        this.penalize(4, "配達の遅延");
+        this.penalize(4, "配達の遅延", o.home, "late");
         this.event("late", { id: o.home });
       }
       if (o.age >= TIMEOUT && s.started) {
-        this.retry(o, true);
+        this.retry(o, true, "timeout");
         o.age = 0;
         o.late = false;
         return;
@@ -1229,6 +1255,9 @@ const Network = (() => {
     if (
       state.lastPenalty &&
       (!Number.isSafeInteger(state.lastPenalty.amount) ||
+        (state.lastPenalty.home !== undefined && game.nodes.get(state.lastPenalty.home)?.kind !== "home") ||
+        (state.lastPenalty.reason !== undefined &&
+          !["removed", "full", "late", "timeout"].includes(state.lastPenalty.reason)) ||
         !["パケットロス", "配達の遅延", ...TECH.map((t) => t[3])].includes(state.lastPenalty.cause))
     )
       return null;

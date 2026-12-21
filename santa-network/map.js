@@ -154,11 +154,8 @@ class Board {
     this.manual = true;
     this.center = this.local(n);
     this.zoom = clamp(Math.max(this.base, 0.86) / this.base, 0.48, this.maxZoom);
-    // Leave the house visible beside the inspector or above the mobile sheet.
-    const sheet = this.w <= 650 && this.h > 520;
-    const short = this.h <= 520;
-    const x = this.w * (sheet ? 0.5 : short ? 0.68 : 0.63);
-    const y = this.h * (sheet ? 0.27 : 0.47);
+    const x = this.w * 0.5,
+      y = this.h * 0.46;
     this.pan = { x: x - this.mid.x, y: y - this.mid.y };
     this.transform();
     this.draw();
@@ -208,8 +205,11 @@ class Board {
     this.svg.classList.toggle("far", this.g.s.regions > 1 && this.scale < 0.22);
     this.svg.classList.toggle("tiny", this.g.s.regions > 1 && this.scale < 0.105);
     this.svg.style.setProperty("--mark-size", clamp(0.26 / this.scale, 1, 5.5));
-    this.svg.style.setProperty("--label-size", clamp(10.5 / this.scale, 17, 79) + "px");
+    const fontSize = clamp(10.5 / this.scale, 17, 79);
+    this.svg.style.setProperty("--label-size", fontSize + "px");
+    this.placeDistrictNames(fontSize * this.scale);
     this.checkOutside();
+    this.onTransform?.();
   }
   checkOutside() {
     let count = 0;
@@ -253,6 +253,7 @@ class Board {
     if (immediate || reduced.matches) {
       this.tween = null;
       this.center = dest.center;
+      this.pan = { x: 0, y: 0 };
       this.base = dest.scale;
       this.updateSizes();
       this.transform();
@@ -261,12 +262,14 @@ class Board {
     if (
       Math.abs(this.base - dest.scale) < 0.0001 &&
       Network.dist(this.center, dest.center) < 0.001 &&
+      Math.hypot(this.pan.x, this.pan.y) < 0.01 &&
       Network.dist(oldMid, this.mid) < 1
     )
       return;
     this.tween = {
       start: performance.now(),
       from: this.center,
+      fromPan: this.pan,
       fromScale: this.base,
       oldMid,
       toMid: this.mid,
@@ -289,6 +292,7 @@ class Board {
     if (!t) return false;
     const k = ease(clamp((now - t.start) / 810, 0, 1));
     this.center = point(t.from, t.to, k);
+    this.pan = { x: t.fromPan.x * (1 - k), y: t.fromPan.y * (1 - k) };
     this.mid = point(t.oldMid, t.toMid, k);
     this.base = t.fromScale + (t.toScale - t.fromScale) * k;
     this.updateSizes();
@@ -675,12 +679,39 @@ class Board {
         ${intro ? `<text class="placeLabel" text-anchor="middle" x="${labelX}" y="${labelY}">${label}</text>` : ""}
       </g></g>`;
   }
+  // The map can slide under the controls. Pick an unoccupied part of the
+  // same boundary and omit the name if there is no room to read it.
+  placeDistrictNames(fontSize) {
+    if (!this.districtNames?.length) return;
+    const origin = this.origin,
+      pad = fontSize * 2.8;
+    const short = this.h < 520;
+    const hudHeight = short ? 60 : this.w < 540 ? 92 : 125;
+    const areaWidth = (this.tall ? Network.AREA_H : Network.AREA_W) * this.scale;
+    for (const label of this.districtNames) {
+      const y = origin.y + label.y * this.scale;
+      const visible = y > fontSize && y < this.h - (short ? 66 : 114) && areaWidth > pad * 3.7;
+      const pos =
+        visible &&
+        label.choices.find((q) => {
+          const x = origin.x + q * this.scale;
+          if (x < pad || x > this.w - pad) return false;
+          if (y < hudHeight && (x < 295 + pad || x > this.w - 194 - pad)) return false;
+          return true;
+        });
+      if (pos === label.last) continue;
+      label.last = pos;
+      label.el.style.visibility = Number.isFinite(pos) ? "" : "hidden";
+      if (Number.isFinite(pos)) label.el.setAttribute("x", pos);
+    }
+  }
   districts() {
     const layer = $("regions"),
       areas = this.g.areas();
     if (areas.length < 2) {
       layer.replaceChildren();
       this.regionDrawing = null;
+      this.districtNames = [];
       return;
     }
     const crossings = [];
@@ -692,7 +723,8 @@ class Board {
     const w = this.tall ? Network.AREA_H : Network.AREA_W,
       h = this.tall ? Network.AREA_W : Network.AREA_H;
     // A district is fixed in world space. Draw shared borders only once.
-    const edges = new Map();
+    const edges = new Map(),
+      names = [];
     let out = "";
     for (const area of areas) {
       const p = this.local(area);
@@ -726,6 +758,7 @@ class Board {
         return score;
       };
       const best = anchors.sort((a, b) => rank(a) - rank(b))[0];
+      names.push({ y, choices: anchors.map((v) => x + v * w), last: null });
       const mark = `<text class="region-label" text-anchor="middle" x="${x + best * w}" y="${y}" fill="#577781">${Network.asName(area.index)}</text>`;
       if (area.index) {
         const grove = [
@@ -757,6 +790,8 @@ class Board {
       layer.innerHTML = drawing;
       this.regionDrawing = drawing;
     }
+    const labels = layer.querySelectorAll(".region-label");
+    this.districtNames = names.map((entry, i) => ({ ...entry, el: labels[i] }));
   }
   redraw(newId = 0) {
     this.districts();
@@ -1008,6 +1043,13 @@ class Board {
             : "";
       }
     }
+  }
+  floatAt(p, text) {
+    const g = document.createElementNS(svgNS, "g");
+    g.setAttribute("transform", tr(this.local(p)) + " scale(" + 1 / this.scale + ")");
+    g.innerHTML = `<text class="reward" text-anchor="middle" y="-18" fill="#087458">${text}</text>`;
+    $("fx").append(g);
+    setTimeout(() => g.remove(), 1450);
   }
   float(id, text, bad = false) {
     const n = this.g.nodes.get(id);

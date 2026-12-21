@@ -207,6 +207,45 @@ async function exercise(width, height) {
     drag(second, r);
     drag(h4, r);
     check(game.route(h4)?.dst === second.id, "console order reaches its own specialist");
+    tapNode(second);
+    check(
+      pick === second.id &&
+        !$("commands").hidden &&
+        !$("panel").hidden &&
+        getComputedStyle($("dock")).display === "none" &&
+        !modal,
+      "selection takes the real palette position, no inspector window",
+    );
+    const visible = (e) => {
+      const box = e.getBoundingClientRect();
+      return box.left >= -1 && box.right <= width + 1 && box.top >= -1 && box.bottom <= height + 1;
+    };
+    check(
+      [...$("commands").querySelectorAll("button,button span"), $("panel")].every(visible) &&
+        rect("#panel").height <= 116,
+      "radial controls and narrow dock fit the viewport",
+    );
+    click("[data-job=toy]");
+    check(
+      !modal && !!find("#inspectNote [data-act=job-confirm]") && second.job === "game",
+      "losing the last specialist requires an inline decision",
+    );
+    click("[data-act=job-cancel]");
+    check(!changeTo && !second.nextJob && second.job === "game", "cancelling keeps the current specialty");
+    click("#commands [data-act=access]");
+    check(obj() === game.neighbors(second)[0] && !$("commands").hidden, "inspect the Santa LAN directly");
+    tapNode(r);
+    const policy = find("[data-policy=game]");
+    policy.value = String(second.id);
+    policy.dispatchEvent(new Event("change", { bubbles: true }));
+    check(
+      r.policy.game === second.id && !document.querySelector("#commands [data-act=remove]"),
+      "starter router supports forwarding but cannot be removed",
+    );
+    policy.value = "0";
+    policy.dispatchEvent(new Event("change", { bubbles: true }));
+    click("#panel .close");
+    board.fit();
     checkIcons();
     step(() => s.points >= 50);
     const before = s.points;
@@ -216,6 +255,31 @@ async function exercise(width, height) {
       modal === "security" && document.querySelectorAll("[data-tech]").length === 10,
       "IP and two technology branches",
     );
+    for (const tech of document.querySelectorAll("[data-tech]")) {
+      tech.click();
+      if (
+        !document.querySelector(".lesson .specimen") ||
+        !visible(tech) ||
+        !visible(tech.querySelector(".techName")) ||
+        !visible($("techInfo"))
+      )
+        throw Error("Research content clipped or missing on " + tech.dataset.tech);
+    }
+    check(s.points === before, "every research example and name is visible with no charge to preview");
+    check(
+      !document.querySelector("[data-act=buy]") && find("[data-parent]").dataset.parent === "security-3",
+      "locked technology names the previous step",
+    );
+    click("[data-parent]");
+    check(
+      find('[data-tech="security-3"]').getAttribute("aria-pressed") === "true",
+      "prerequisite links select the right node",
+    );
+    keydown("ArrowLeft", find('[data-tech="security-3"]'));
+    check(
+      find('[data-tech="routing-3"]').getAttribute("aria-pressed") === "true",
+      "arrows cross the research branches",
+    );
     click('[data-tech="security-0"]');
     click('[data-act="buy"]');
     check(
@@ -223,6 +287,11 @@ async function exercise(width, height) {
         s.points === before - 45 &&
         find('[data-tech="security-0"]').classList.contains("known"),
       "research charges once",
+    );
+    check(
+      !document.querySelector("[data-act=buy]") &&
+        find('[data-tech="security-1"]').classList.contains("ready"),
+      "buying advances only the selected technology branch",
     );
     click("#modal .close");
     keydown("p");
@@ -284,13 +353,148 @@ async function exercise(width, height) {
       !s.sandbox && s.security === 1 && s.points === before - 45 && s.delivered >= 10 && !speed,
       "normal orders and budget return paused",
     );
+    const actual = game.nodes.get(second.id),
+      position = board.screen(actual),
+      point0 = s.points;
+    const activeEl = () => $("node" + actual.id);
+    const lan = game.neighbors(actual)[0];
+    click('[data-tool="erase"]');
+    tapNode(actual);
+    check(
+      !modal &&
+        game.nodes.has(actual.id) &&
+        $("line" + lan.id).classList.contains("removing") &&
+        !$("holdDial").hasAttribute("hidden") &&
+        !$("salvage").hidden &&
+        s.points === point0,
+      "a tap previews the actual link, no window or sale",
+    );
+    pointer("down", position, activeEl());
+    Dismantle.update(Dismantle.holding.start + 200);
+    check(
+      !!Dismantle.holding && document.body.classList.contains("taking") && visible($("salvage")),
+      "holding shows a progress ring and impact in the tool area",
+    );
+    pointer("up", position);
+    check(
+      !Dismantle.holding && game.nodes.has(actual.id) && s.points === point0,
+      "early release keeps equipment",
+    );
+    pointer("down", position, activeEl());
+    pointer("cancel", position);
+    check(!Dismantle.holding && $("holdDial").hasAttribute("hidden"), "cancel clears the whole preview");
+    pointer("down", position, activeEl());
+    pointer("move", { x: position.x + 27, y: position.y });
+    pointer("up", { x: position.x + 27, y: position.y });
+    check(
+      !Dismantle.update(performance.now() + 2000) && game.nodes.has(actual.id),
+      "moving into a pan aborts dismantling",
+    );
+    board.fit();
+    keydown("Enter", activeEl());
+    check(!!Dismantle.holding, "keyboard can start removal");
+    window.dispatchEvent(new Event("blur"));
+    check(!Dismantle.holding && game.nodes.has(actual.id), "loss of window focus aborts the hold");
+    tapNode(game.nodes.get(r.id));
+    check(
+      !Dismantle.holding && !modal && $("holdDial").hasAttribute("hidden") && game.nodes.has(r.id),
+      "starter is protected",
+    );
+    click('[data-tool="select"]');
+    tapNode(actual);
+    const eraser = find("#commands [data-act=remove]"),
+      cursor = center("#commands [data-act=remove]");
+    const estimate = game.removalPreview(actual),
+      lost = s.lost;
+    pointer("down", cursor, eraser);
+    check(
+      !!Dismantle.holding && Dismantle.update(Dismantle.holding.start + Dismantle.duration + 1),
+      "wheel button holds to remove directly, even when paused",
+    );
+    pointer("up", cursor, eraser);
+    check(
+      !game.nodes.has(actual.id) &&
+        !game.links.has(lan.id) &&
+        !modal &&
+        !pick &&
+        $("panel").hidden &&
+        !Dismantle.update(performance.now() + 4000) &&
+        s.points === point0 + estimate.refund &&
+        s.lost === lost + estimate.lost,
+      "the station and its own links are removed once with the quoted refund and losses",
+    );
+    tapNode(game.nodes.get(r.id));
+    const finalHome = game.nodes.get(h4.id);
+    s.rep = 3;
+    game.penalize(3, "パケットロス", finalHome.id, "timeout");
+    handleEvents();
+    check(
+      modal === "over" &&
+        !pick &&
+        $("panel").hidden &&
+        $("commands").hidden &&
+        !$("lastStop").hidden &&
+        !document.querySelector("#modal .metrics-list") &&
+        visible($("lastStop")),
+      "end scene closes equipment and points to the last home",
+    );
+    check(
+      visible(find(".playAgain")) &&
+        visible(find(".seeRecord")) &&
+        !document.querySelector(".lastCause .row"),
+      "score, cause and both actions fit without a report table",
+    );
+    click(".seeRecord");
+    check(
+      modal === "stats" && !!$("traces") && !document.querySelector("[data-jump]"),
+      "postgame totals and chart are read only",
+    );
+    click("#modal .close");
+    check(modal === "over" && !$("lastStop").hidden, "closing statistics returns to the same result");
+    click(".playAgain");
+    check(
+      s.opening && !s.ended && !document.body.classList.contains("finished") && !modal,
+      "retry clears every result layer",
+    );
+    click(".help");
+    check(
+      modal === "help" &&
+        document.querySelectorAll(".chapters button").length === 9 &&
+        !document.querySelector(".helpRow"),
+      "the illustrated guide opens on demand and starts on the wiring lesson",
+    );
+    checkFit("guide");
+    keydown("ArrowRight", find('[data-topic="0"]'));
+    check(!find("#chapter1").hidden && find("#chapter0").hidden, "arrows navigate the guide");
+    for (const tab of document.querySelectorAll(".chapters button")) {
+      tab.click();
+      const chapter = $(tab.getAttribute("aria-controls"));
+      if (
+        chapter.hidden ||
+        !chapter.querySelector(".lesson, dl") ||
+        chapter.scrollWidth > chapter.clientWidth + 1
+      )
+        throw Error("Guide topic is missing or too wide: " + tab.dataset.topic);
+    }
+    check(
+      !find("#chapter8").hidden && s.delivered === 0 && s.time === 0,
+      "help examples have no effect on play",
+    );
+    checkIcons();
+    click("#modal .close");
     click("#menu");
     click("[data-act=credits]");
     checkFit("references");
     check(
-      document.querySelectorAll("#modal .references p").length >= 36,
+      document.querySelectorAll("#modal .references p").length >= 41,
       "embedded credits include every interface source",
     );
+    click('.chapters [data-topic="4"]');
+    check(
+      !find("#chapter4").hidden && find("#chapter4 details pre"),
+      "license texts open without leaving the game",
+    );
+    checkIcons();
     click("#modal .close");
     click("[data-act=new]");
     click("[data-act=retry]");
@@ -336,13 +540,15 @@ function suite(source) {
     [709, 761],
     [844, 390],
     [1440, 810],
+    [1470, 761],
   ];
+  const total = sizes.length;
   const frame = document.querySelector("iframe");
   const log = document.querySelector("pre");
   let complete = 0;
   function next() {
     if (!sizes.length) {
-      log.insertAdjacentText("beforeend", "Finished " + complete + "/5");
+      log.insertAdjacentText("beforeend", "Finished " + complete + "/" + total);
       frame.remove();
       document.title = "Complete";
       log.id = "complete";

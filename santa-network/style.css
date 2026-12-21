@@ -205,8 +205,7 @@ main {
 .station.candidate .halo {
   fill: #9de4c2;
 }
-.station.bad .halo,
-#map[data-tool="erase"] .station:hover .halo {
+.station.bad .halo {
   fill: #ffc1b9;
 }
 #map.drawing #guide {
@@ -864,8 +863,7 @@ dialog {
   overscroll-behavior: contain;
 }
 dialog::backdrop {
-  background: #16293460;
-  backdrop-filter: blur(3px);
+  background: transparent;
 }
 dialog > h2 {
   margin-bottom: 18px;
@@ -887,26 +885,6 @@ dialog pre {
   white-space: pre-wrap;
   word-break: break-word;
   max-height: 39vh;
-  overflow: auto;
-}
-dialog[data-view="credits"],
-dialog[data-view="help"] {
-  width: min(565px, calc(100vw - 32px));
-}
-dialog[data-view="credits"] p {
-  margin: 12px 0;
-}
-.references p {
-  font-size: 12px;
-}
-.references h3 {
-  margin-top: 14px;
-}
-.references a {
-  display: inline-block;
-}
-.references {
-  max-height: 48vh;
   overflow: auto;
 }
 .row {
@@ -937,275 +915,21 @@ dialog[data-view="credits"] p {
   border-top: 1px solid var(--edge);
   padding-top: 14px;
 }
-.stack {
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
-}
-.primary,
-.secondary,
-.danger,
-.jobs button {
+.secondary {
   min-height: 40px;
   padding: 8px 12px;
   font-size: 14px;
   gap: 8px;
   line-height: 1.4;
-}
-.primary {
-  background: var(--ink);
-  color: white;
-}
-.secondary {
   background: #e3ecee;
 }
-.danger {
-  background: #f9e3df;
-  color: #ac332d;
-}
-dialog > .section button,
-dialog > .primary,
-#panel > button {
-  width: 100%;
-}
-.stack button .icon,
 .section button .icon {
   width: 19px;
   height: 19px;
 }
-.costTag {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  white-space: nowrap;
-  font-weight: 760;
-}
-.costTag small {
-  font-weight: 600;
-  font-size: 12px;
-}
-.costTag .icon {
-  width: 18px;
-  height: 18px;
-}
-.helpRow {
-  display: flex;
-  align-items: flex-start;
-  gap: 14px;
-  padding: 12px 0;
-  border-top: 1px solid var(--edge);
-}
-.helpRow > .icon {
-  margin: 2px 0 0;
-  color: var(--muted);
-  width: 26px;
-  height: 26px;
-}
-.helpRow h3 {
-  margin-bottom: 3px;
-}
-.helpRow p {
-  color: #4e6671;
-}
-#panel {
-  position: absolute;
-  right: var(--pad);
-  top: calc(var(--top) + 72px);
-  width: 294px;
-  max-width: calc(100vw - 30px);
-  max-height: calc(100dvh - var(--top) - 110px - var(--height) - var(--bottom));
-  padding: 0 18px 16px;
-  background: #263944fa;
-  color: #ecf5f6;
-  z-index: 3;
-  overflow: auto;
-  box-shadow: 0 3px 9px #1d333c24;
-  border-radius: 3px;
-  --edge: #48616b;
-  --muted: #bdcfd5;
-  scrollbar-width: thin;
-  scrollbar-color: var(--muted) var(--deep);
-  overscroll-behavior: contain;
-}
-#panel.left {
-  left: var(--pad);
-  right: auto;
-}
-#panel h2 {
-  font-size: 16px;
-  position: sticky;
-  z-index: 1;
-  top: 0;
-  background: var(--deep);
-  margin: 0 -18px 9px;
-  padding: 7px 10px 7px 17px;
-}
-#panel h2 > .icon {
-  width: 22px;
-  height: 22px;
-}
-#panel h3 {
-  font-size: 13px;
-  color: #dbe7eb;
-  margin-bottom: 7px;
-}
-#panel .row {
-  min-height: 30px;
-}
-#panel .row > span:first-child {
-  color: #c4d3d9;
-}
-#panel .row b {
-  font-size: 14px;
-  font-weight: 640;
-}
-#panel .sub {
-  line-height: 1.55;
-}
-#panel .problem,
-#panel .toy {
-  color: #ff9685;
-}
-#panel .game {
-  color: #84b8ff;
-}
-#panel .section {
-  padding-top: 11px;
-  margin-top: 12px;
-}
-#panel .secondary,
-#panel .danger,
-#panel .jobs button {
-  background: #364d59;
-  color: #ecf2f4;
-  font-size: 13px;
-  min-height: 36px;
-  padding: 7px;
-}
-#panel .danger {
-  color: #ffa99c;
-  background: #553f43;
-}
-#panel > button {
-  margin-top: 12px;
-}
-#panel select {
-  font-size: 12px;
-  max-width: 156px;
-  color: white;
-  background: var(--deep);
-  border: 1px solid #647e89;
-  min-height: 30px;
-  border-radius: 2px;
-}
-#panel .row:has(select) {
-  margin: 5px 0;
-}
-#panel .jobs {
-  display: flex;
-  gap: 5px;
-}
-#panel .jobs button {
-  flex: 1;
-}
-#panel .jobs button.active {
-  box-shadow: inset 0 -3px var(--amber);
-  background: #496270;
-}
-#panel .jobs button.toy .icon {
-  color: #ff9685;
-}
-#panel .jobs button.game .icon {
-  color: #84b8ff;
-}
-.ends {
-  color: #bdcfd5;
-  font-size: 12px;
-  line-height: 1.5;
-  padding: 2px 0 8px;
-}
-.upgrade-block {
-  margin-top: 10px;
-  padding-top: 12px;
-  border-top: 1px solid var(--edge);
-}
-.upgrade-specs {
-  display: flex;
-  gap: 6px;
-}
-.upgrade-specs > span {
-  font-size: 12px;
-  flex: 1;
-  color: var(--muted);
-}
-.upgrade-specs > span + span {
-  border-left: 1px solid var(--edge);
-  padding-left: 10px;
-}
-.upgrade-specs b {
-  display: flex;
-  align-items: center;
-  gap: 3px;
-  font-size: 16px;
-  font-weight: 680;
-  color: white;
-  margin-top: 2px;
-}
-.upgrade-specs b .icon {
-  width: 15px;
-  height: 15px;
-  color: #95aeb7;
-}
-.upgrade-specs strong {
-  color: #79e2bd;
-}
-.upgrade-specs small {
-  font-size: 11px;
-}
-.upgrade {
-  display: flex;
-  width: 100%;
-  margin-top: 10px;
-  color: var(--deep);
-  background: var(--amber);
-  font-size: 14px;
-}
-.upgrade .costTag {
-  margin-left: auto;
-}
-.upgrade .costTag .icon {
-  display: none;
-}
-.maximum {
-  font-size: 13px;
-  margin: 10px auto 5px;
-  color: #79e2bd;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.shortfall {
-  font-size: 12px;
-  text-align: right;
-  color: #ffc2b6;
-  margin-top: 4px;
-}
-.shortfall:empty {
-  display: none;
-}
 @media (hover: hover) {
-  #panel .secondary:hover,
-  #panel .jobs button:not(.active):hover {
-    background: var(--rule);
-  }
-  #panel .danger:hover {
-    background: #6b4043;
-  }
   dialog .secondary:hover {
     background: #d5e3e7;
-  }
-  .primary:not(:disabled):hover {
-    filter: brightness(1.12);
   }
   .close:hover {
     background: #82949d33;
@@ -1288,8 +1012,7 @@ dialog[data-view="settings"] {
   padding: 5vh 0;
 }
 dialog[data-view="settings"]::backdrop {
-  background: #f6f9f8de;
-  backdrop-filter: blur(7px);
+  background: linear-gradient(90deg, #f6f9f8 13%, #f6f9f8f5 34%, #f6f9f8c9 60%, #f6f9f87a);
 }
 dialog[data-view="settings"] > .close {
   position: fixed;
@@ -1364,8 +1087,6 @@ dialog[data-view="settings"] > .close .icon {
   font-weight: 640;
   min-width: 43px;
 }
-/* The two branches share one IP node. The graph itself has no card grid. */
-dialog[data-view="security"],
 dialog[data-view="stats"],
 dialog[data-view="areas"] {
   --muted: #a0b6c1;
@@ -1382,7 +1103,6 @@ dialog[data-view="areas"] {
   overflow: hidden;
   padding: max(env(safe-area-inset-top), 22px) var(--gap) max(env(safe-area-inset-bottom), 26px);
 }
-dialog[data-view="security"][open],
 dialog[data-view="areas"][open] {
   display: flex;
   flex-direction: column;
@@ -1400,236 +1120,6 @@ dialog[data-view="areas"] h2 {
 }
 .studyHead .close {
   margin: 0 -5px 0 2px;
-}
-.researchBalance {
-  font-size: 25px;
-  margin-left: auto;
-  font-weight: 770;
-  display: flex;
-  align-items: center;
-  gap: 7px;
-}
-.researchBalance small {
-  font-size: 15px;
-  align-self: baseline;
-  margin-top: 11px;
-  color: #c6d5dc;
-}
-.researchBalance .icon {
-  width: 25px;
-  height: 25px;
-}
-.trackLabels {
-  display: flex;
-  align-items: center;
-  gap: 38px;
-  border-top: 1px solid var(--edge);
-  padding-top: 17px;
-  color: #d5e2e6;
-}
-.trackLabels span {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 14px;
-}
-.trackLabels .icon {
-  width: 19px;
-  height: 19px;
-}
-.trackLabels b {
-  font-size: 15px;
-  color: #9ce4ca;
-}
-.techScroller {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  align-items: safe center;
-  justify-content: safe center;
-  overflow: auto;
-  scrollbar-width: thin;
-  scrollbar-color: var(--muted) var(--deep);
-  overscroll-behavior: contain;
-}
-#techGrid {
-  --disc: clamp(49px, min(5vw, 9.5vh), 77px);
-  position: relative;
-  display: grid;
-  grid-template-columns: repeat(6, 1fr);
-  grid-template-rows: repeat(2, 1fr);
-  width: min(100%, 1280px);
-  height: min(100%, 535px);
-  min-height: 248px;
-  margin: auto;
-  justify-items: center;
-  align-items: center;
-  isolation: isolate;
-}
-.railDiagram {
-  z-index: -1;
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  pointer-events: none;
-}
-.railDiagram path {
-  stroke: #48606a;
-  stroke-width: 2;
-  stroke-dasharray: 3 5;
-  stroke-linejoin: round;
-}
-.railDiagram .known {
-  stroke: #72d2b2;
-  stroke-width: 3;
-  stroke-dasharray: none;
-}
-.railDiagram .open {
-  stroke: #f9c564;
-  stroke-width: 2.5;
-  stroke-dasharray: none;
-}
-.railDiagram.vertical {
-  display: none;
-}
-.techNode {
-  position: relative;
-  grid-row: var(--row);
-  grid-column: var(--column);
-  width: var(--disc);
-  height: var(--disc);
-  color: #c8dae2;
-  border-radius: 50%;
-}
-.techNode.origin {
-  grid-column: 1;
-  grid-row: 1/3;
-}
-.techIcon {
-  background: #2c404b;
-  display: grid;
-  place-items: center;
-  border-radius: 50%;
-  border: 2px solid #546b75;
-  width: 100%;
-  height: 100%;
-  position: relative;
-  transition:
-    background 0.13s,
-    box-shadow 0.13s;
-}
-.techIcon .icon {
-  width: 50%;
-  height: 50%;
-  stroke-width: 1.85;
-}
-.techIcon .seal {
-  position: absolute;
-  bottom: -3px;
-  right: -3px;
-  width: 33%;
-  height: 33%;
-  padding: 2px;
-  background: var(--deep);
-  color: #a9c0ca;
-  border-radius: 50%;
-  stroke-width: 2.6;
-}
-.techNode.known .techIcon {
-  background: #95e1c7;
-  color: #173c39;
-  border-color: #95e1c7;
-}
-.techNode.known .seal {
-  color: #95e1c7;
-}
-.techNode.ready .techIcon {
-  color: var(--amber);
-  border-color: var(--amber);
-  background: #354447;
-}
-.techNode[aria-pressed="true"] .techIcon,
-.techNode:hover .techIcon {
-  box-shadow:
-    0 0 0 4px var(--deep),
-    0 0 0 6px #eaf5f9;
-}
-.techNode[aria-pressed="true"] .techName,
-.techNode:hover .techName {
-  color: white;
-}
-.techName {
-  position: absolute;
-  top: calc(100% + 11px);
-  left: 50%;
-  transform: translateX(-50%);
-  font-size: clamp(11px, 1.05vw, 15px);
-  font-weight: 650;
-  white-space: nowrap;
-}
-#techInfo {
-  border-top: 1px solid var(--edge);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 22px;
-  min-height: 115px;
-  padding-top: 21px;
-}
-.detailCopy {
-  max-width: 740px;
-}
-.detailCopy h3 {
-  font-size: 21px;
-  line-height: 1.25;
-}
-.detailCopy small {
-  font-size: 14px;
-  margin-left: 14px;
-  font-weight: 570;
-  color: #b5c9d2;
-  white-space: nowrap;
-}
-.detailCopy p {
-  font-size: 14px;
-  color: #d7e3e8;
-  line-height: 1.7;
-  margin-top: 7px;
-}
-.acquire {
-  background: var(--amber);
-  color: var(--deep);
-  gap: 15px;
-  min-width: 186px;
-  min-height: 49px;
-  flex: none;
-}
-.acquire:disabled {
-  background: #354e5c;
-  color: #c2d0d5;
-  opacity: 1;
-}
-.built,
-.requires {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  flex: none;
-  min-height: 44px;
-  font-size: 14px;
-}
-.built {
-  color: #93e6c3;
-}
-.requires {
-  color: #c4d5dd;
-}
-.requires .icon,
-.built .icon {
-  width: 19px;
-  height: 19px;
 }
 dialog[data-view="areas"] h2 {
   margin-bottom: 0;
@@ -1743,13 +1233,6 @@ dialog[data-view="areas"] > .secondary {
   }
   .tool .label {
     font-size: 10.5px;
-  }
-  #panel {
-    max-height: calc(100dvh - 188px);
-    width: 276px;
-  }
-  .upgrade-specs b {
-    font-size: 15px;
   }
   .row > span:first-child {
     font-size: 12px;
@@ -1893,50 +1376,6 @@ dialog[data-view="areas"] > .secondary {
     width: 34px;
     height: 34px;
   }
-  #panel,
-  #panel.left {
-    width: 100%;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    top: auto;
-    padding: 0 22px max(env(safe-area-inset-bottom), 16px);
-    max-width: 100vw;
-    max-height: 55dvh;
-    z-index: 4;
-    border-radius: 0;
-  }
-  #panel h2 {
-    margin: 0 -22px 6px;
-    padding: 6px 13px 6px 22px;
-  }
-  #panel .row {
-    min-height: 26px;
-  }
-  #panel .stack {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(115px, 1fr));
-  }
-  #panel .section {
-    margin-top: 9px;
-    padding-top: 9px;
-  }
-  #panel .sub {
-    font-size: 11px;
-  }
-  #panel .row:has(select) {
-    display: inline-flex;
-    flex-wrap: wrap;
-    width: 48%;
-    gap: 3px;
-  }
-  #panel select {
-    max-width: 100%;
-    width: 100%;
-  }
-  #panel .row:has(select) + .row {
-    margin-left: 4%;
-  }
   dialog {
     padding: 18px 20px 21px;
     width: calc(100vw - 28px);
@@ -1967,138 +1406,9 @@ dialog[data-view="areas"] > .secondary {
     font-size: 18px;
     gap: 7px;
   }
-  .studyHead h2 .icon,
-  .studyHead .researchBalance .icon {
+  .studyHead h2 .icon {
     width: 21px;
     height: 21px;
-  }
-  .researchBalance {
-    font-size: 20px;
-    gap: 5px;
-  }
-  .researchBalance small {
-    font-size: 12px;
-    margin-top: 8px;
-  }
-  .trackLabels {
-    gap: 15px;
-    justify-content: space-around;
-    padding-top: 10px;
-  }
-  .trackLabels span {
-    font-size: 12px;
-    gap: 6px;
-  }
-  .trackLabels b {
-    font-size: 12px;
-  }
-  .trackLabels .icon {
-    height: 16px;
-    width: 16px;
-  }
-}
-@media (max-width: 650px) and (orientation: portrait) {
-  dialog[data-view="security"] {
-    padding: max(12px, env(safe-area-inset-top)) 17px max(15px, env(safe-area-inset-bottom));
-  }
-  #techGrid {
-    --disc: clamp(34px, 5.15dvh, 52px);
-    grid-template-columns: repeat(2, 1fr);
-    grid-template-rows: repeat(6, 1fr);
-    min-height: 394px;
-    height: min(calc(100% - 12px), 680px);
-    margin: auto;
-  }
-  .techNode {
-    grid-row: var(--column);
-    grid-column: var(--row);
-  }
-  .techNode.origin {
-    grid-row: 1;
-    grid-column: 1/3;
-  }
-  .techNode.origin .techName {
-    top: 50%;
-    left: calc(100% + 13px);
-    transform: translateY(-50%);
-  }
-  .techName {
-    top: calc(100% + 7px);
-    font-size: 12px;
-    background: var(--deep);
-    padding: 1px 4px;
-  }
-  .railDiagram.horizontal {
-    display: none;
-  }
-  .railDiagram.vertical {
-    display: block;
-  }
-  .techIcon .seal {
-    width: 37%;
-    height: 37%;
-  }
-  #techInfo {
-    flex-direction: column;
-    justify-content: flex-start;
-    align-items: stretch;
-    gap: 10px;
-    padding-top: 12px;
-    min-height: 155px;
-  }
-  .detailCopy h3 {
-    font-size: 18px;
-  }
-  .detailCopy small {
-    font-size: 12px;
-    margin-left: 10px;
-  }
-  .detailCopy p {
-    line-height: 1.55;
-    font-size: 12px;
-    margin-top: 5px;
-  }
-  .built,
-  .requires,
-  .acquire {
-    min-height: 39px;
-    font-size: 13px;
-    margin-top: auto;
-  }
-}
-@media (max-width: 650px) and (orientation: portrait) and (max-height: 690px) {
-  #techGrid {
-    --disc: 32px;
-    min-height: 312px;
-    height: calc(100% - 19px);
-    margin-block: 0 19px;
-  }
-  .techName {
-    top: calc(100% + 5px);
-    font-size: 10px;
-  }
-  #techInfo {
-    min-height: 133px;
-    gap: 5px;
-    padding-top: 9px;
-  }
-  .detailCopy p {
-    font-size: 11.5px;
-    line-height: 1.38;
-  }
-  .detailCopy h3 {
-    font-size: 16px;
-  }
-  .acquire,
-  .built,
-  .requires {
-    min-height: 35px;
-  }
-  .techNode[aria-pressed="true"] .techIcon,
-  .techNode:hover .techIcon {
-    box-shadow:
-      0 0 0 3px var(--deep),
-      0 0 0 4px white;
   }
 }
 @media (max-width: 370px) {
@@ -2253,22 +1563,6 @@ dialog[data-view="areas"] > .secondary {
   .tool .price {
     font-size: 10px;
   }
-  #panel,
-  #panel.left {
-    bottom: auto;
-    top: 6px;
-    width: 266px;
-    max-height: calc(100dvh - 14px);
-    z-index: 4;
-  }
-  #panel {
-    right: 7px;
-    left: auto;
-  }
-  #panel.left {
-    right: auto;
-    left: 7px;
-  }
   .pauseMenu {
     margin: 0 auto;
     width: 58vw;
@@ -2281,54 +1575,11 @@ dialog[data-view="areas"] > .secondary {
     margin-top: 1px;
     font-size: 13px;
   }
-  dialog[data-view="security"] {
-    padding: 8px 20px;
-  }
   .studyHead {
     padding-bottom: 3px;
   }
   .studyHead h2 {
     font-size: 17px;
-  }
-  .researchBalance {
-    font-size: 18px;
-  }
-  .trackLabels {
-    padding-top: 4px;
-  }
-  .trackLabels span,
-  .trackLabels b {
-    font-size: 12px;
-  }
-  #techGrid {
-    --disc: 34px;
-    min-height: 151px;
-  }
-  .techName {
-    font-size: 10px;
-    top: calc(100% + 6px);
-  }
-  #techInfo {
-    min-height: 73px;
-    padding-top: 6px;
-    gap: 10px;
-  }
-  .detailCopy h3 {
-    font-size: 15px;
-  }
-  .detailCopy p {
-    font-size: 11px;
-    line-height: 1.4;
-    margin-top: 4px;
-  }
-  .detailCopy small {
-    font-size: 11px;
-  }
-  .acquire {
-    font-size: 12px;
-    min-height: 39px;
-    min-width: 145px;
-    gap: 6px;
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -2868,63 +2119,9 @@ dialog[data-view="stats"] .close {
     font-size: 12px;
   }
 }
-@media (min-width: 651px) and (min-height: 521px) {
-  #panel.left {
-    top: calc(var(--top) + 105px);
-    max-height: calc(100dvh - var(--top) - 146px - var(--height) - var(--bottom));
-  }
-}
 
 @media (max-width: 390px) {
   .shelf .zoom {
     visibility: hidden;
-  }
-}
-.techCost {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  position: absolute;
-  bottom: calc(100% + 12px);
-  pointer-events: none;
-  left: 50%;
-  transform: translateX(-50%);
-  color: var(--amber);
-  font-size: clamp(14px, 1.15vw, 18px);
-  font-weight: 760;
-}
-.techCost .icon {
-  width: 1em;
-  height: 1em;
-}
-.techCost.unfunded {
-  color: #c0cfd4;
-}
-.techCost.unfunded .icon {
-  opacity: 0.7;
-}
-@media (max-width: 650px) and (orientation: portrait) {
-  .techCost {
-    left: calc(100% + 12px);
-    bottom: 50%;
-    transform: translateY(50%);
-    font-size: 14px;
-  }
-  .techNode[data-tech^="routing"] .techCost {
-    left: auto;
-    right: calc(100% + 12px);
-  }
-}
-@media (max-width: 352px) and (orientation: portrait) {
-  .techCost {
-    font-size: 12px;
-    gap: 3px;
-  }
-}
-@media (max-height: 520px) and (orientation: landscape) {
-  .techCost {
-    font-size: 11px;
-    bottom: calc(100% + 6px);
   }
 }

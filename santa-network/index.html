@@ -7,6 +7,8 @@
     <title>Santa Network — サンタの配送ネットワーク</title>
     <link rel="icon" href="data:," />
     <link rel="stylesheet" href="style.css" />
+    <link rel="stylesheet" href="selection.css" />
+    <link rel="stylesheet" href="scenes.css" />
   </head>
   <body class="opening">
     <main>
@@ -84,7 +86,14 @@
         </button>
         <button data-zoom="+" aria-label="拡大" title="拡大（+）"><span data-icon="plus"></span></button>
       </div>
+      <nav hidden id="commands" aria-label="この設備の操作"></nav>
       <aside hidden id="panel" aria-label="選択した設備"></aside>
+      <div id="salvage" hidden role="status"></div>
+      <svg id="holdDial" hidden aria-hidden="true" viewBox="-52 -52 104 104">
+        <circle r="47" class="blank" />
+        <circle r="47" class="base" />
+        <circle r="47" class="sweep" pathLength="1" transform="rotate(-90)" />
+      </svg>
     </main>
     <dialog id="modal" aria-labelledby="modal-title"></dialog>
     <script src="assets/references.js"></script>
@@ -93,6 +102,8 @@
     <script src="engine.js"></script>
     <script src="map.js"></script>
     <script src="reports.js"></script>
+    <script src="selection.js"></script>
+    <script src="scenes.js"></script>
     <script src="game.js"></script>
   </body>
 </html>

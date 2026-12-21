@@ -283,3 +283,55 @@ test("extended AS numbers avoid reserved and repeated identifiers; LAN octets re
   assert.equal(parts[0], 10);
   assert.ok(parts.every((part) => Number.isInteger(part) && part >= 0 && part < 256));
 });
+
+test("a demolition preview predicts attached lines and reroutes without changing live requests", () => {
+  for (const level of [0, 4]) {
+    const { g, h, b, ab, bd, lan } = mesh();
+    g.s.sandbox = false;
+    g.s.points = 1000;
+    for (let i = 0; i < level; i++) g.buyRouting();
+    g.tick();
+    const before = JSON.stringify(g.s);
+    assert.ok(g.pending(h).route.includes(ab.id));
+    const info = g.removalPreview(b);
+    assert.deepEqual(info.lines, [ab.id, bd.id]);
+    assert.equal(info.lost, level === 0 ? 1 : 0);
+    assert.equal(info.diverted, level === 4 ? 1 : 0);
+    assert.deepEqual(g.removalPreview(lan), { lines: [lan.id], lost: 1, diverted: 0, refund: lan.spent });
+    assert.equal(JSON.stringify(g.s), before);
+    const points = g.s.points;
+    assert.ok(g.remove(b));
+    assert.equal(g.s.points - points, info.refund);
+    assert.equal(g.s.lost, info.lost);
+    assert.equal(g.s.recovered, info.diverted);
+    assert.equal(g.removalPreview(b), null);
+    assert.equal(g.remove(b), false);
+  }
+});
+test("protected nodes and detached copies cannot arm a removal", () => {
+  const g = fresh();
+  assert.equal(g.removalPreview(g.s.links[0]), null);
+  const e = g.connect(g.nodes.get(3), g.nodes.get(2));
+  assert.ok(e);
+  for (const n of [...g.s.nodes, { ...e }, undefined]) assert.equal(g.removalPreview(n), null);
+  assert.equal(g.removalPreview(e).refund, 0);
+});
+test("a final loss remembers its house and cause across a save, with compatibility for old results", () => {
+  const g = fresh();
+  const h = g.homes()[0];
+  const e = g.connect(h, g.nodes.get(2));
+  g.tick();
+  g.s.rep = 3;
+  g.remove(e);
+  assert.equal(g.s.ended, true);
+  assert.deepEqual(g.s.lastPenalty, { amount: 3, cause: "パケットロス", home: h.id, reason: "removed" });
+  g.penalize(12, "不正アクセス");
+  assert.equal(g.s.lastPenalty.home, h.id);
+  const data = JSON.parse(JSON.stringify(g.s));
+  assert.ok(restore(structuredClone(data)));
+  data.lastPenalty.home = 2;
+  assert.equal(restore(structuredClone(data)), null);
+  delete data.lastPenalty.home;
+  delete data.lastPenalty.reason;
+  assert.ok(restore(data));
+});
