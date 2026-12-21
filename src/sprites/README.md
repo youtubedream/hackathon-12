@@ -6,6 +6,7 @@
 | --- | --- | --- |
 | reindeer.png | 右向きのトナカイ単体。ソリと荷物はゲーム側で描画 | 22:20 |
 | sleigh-red.png / sleigh-green.png | 右向きのトナカイ、ソリ、荷物をまとめた画像。色ごとに単体画像より優先 | 36:20 |
+| letter-red.png / letter-green.png | 赤の家・緑の家からサンタへの手紙 | 14:10 |
 | gift-red.png / gift-green.png | プレゼント | 1:1 |
 | factory.png / hub.png | 工房 / 仕分け所 | 40:36 |
 | house-red.png / house-green.png | 赤の家 / 緑の家 | 40:36 |
