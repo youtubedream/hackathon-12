@@ -4,6 +4,8 @@ export const routes = [
   { id: 'green', source: 'hub', target: 'green' },
 ]
 
+export const legTicks = 60
+
 export type Route = typeof routes[number]
 export type Color = 'red' | 'green'
 type Delivery = { id: number; color: Color; leg: string; progress: number }
@@ -37,11 +39,11 @@ export function tick(game: Game): Game {
       deliveries.push({ ...d, progress: 0 })
       continue
     }
-    if (d.progress === 0 && deliveries.some(p => p.leg === d.leg && p.progress < 30)) {
+    if (d.progress === 0 && deliveries.some(p => p.leg === d.leg && p.progress < legTicks / 2)) {
       deliveries.push(d)
       continue
     }
-    if (d.progress < 60) deliveries.push({ ...d, progress: d.progress + 1 })
+    if (d.progress < legTicks) deliveries.push({ ...d, progress: d.progress + 1 })
     else if (d.leg === 'outbound') deliveries.push({ ...d, leg: d.color, progress: 0 })
     else totals[d.color]++
   }

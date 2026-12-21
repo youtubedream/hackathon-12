@@ -31,10 +31,13 @@ export function Building({ id }: { id: string }) {
   )
 }
 
+export const sleighWidth = 144
+const sleighBounds = { x: -sleighWidth / 2, y: -40, width: sleighWidth, height: 80 }
+
 export function Sleigh({ green, frame }: { green: boolean; frame: number }) {
   return (
-    <Sprite name={green ? 'sleigh-green' : 'sleigh-red'} x={-72} y={-40} width={144} height={80} frame={frame}>
-      <svg x="-72" y="-40" width="144" height="80" viewBox="0 0 144 80" aria-hidden>
+    <Sprite name={green ? 'sleigh-green' : 'sleigh-red'} {...sleighBounds} frame={frame}>
+      <svg {...sleighBounds} viewBox="0 0 144 80" aria-hidden>
         <path fill="#30212b" d="M0 12h48v4h8v8h-8v32h8v8h-8v4H0zM48 36h16v8H48z" />
         <path fill="#b44532" d="M4 16h40v48H4z" />
         <path fill="#ffb039" d="M4 16h44v4H4zM4 60h44v4H4z" />
