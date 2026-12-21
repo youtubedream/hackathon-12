@@ -66,16 +66,6 @@ header button:active, footer button:active { transform: translateY(2px); }
   background: #fff8bc44;
   box-shadow: inset 0 0 0 4px #ffface;
 }
-.groves { position: absolute; z-index: -1; inset: 0; overflow: hidden; pointer-events: none; }
-.grove { position: absolute; width: 240px; height: 140px; }
-.grove img {
-  position: absolute; image-rendering: pixelated;
-  filter: drop-shadow(4px 8px #396e427a);
-}
-.grove:nth-child(1) { top: 0; left: 0; }
-.grove:nth-child(2) { top: -20px; left: 44%; }
-.grove:nth-child(3) { bottom: 0; left: 16%; }
-.grove:nth-child(4) { bottom: -36px; right: 34%; }
 .place {
   width: 160px; height: 192px; padding-top: 8px;
   display: flex; flex-direction: column; align-items: center;
@@ -109,11 +99,4 @@ header button:active, footer button:active { transform: translateY(2px); }
   footer { left: auto; right: 12px; bottom: 12px; transform: none; }
   footer span { display: none; }
   .react-flow__controls { margin: 12px; }
-  .grove:nth-child(1) { left: -100px; }
-  .grove:nth-child(2) { left: auto; right: -120px; }
-  .grove:nth-child(3) { left: -112px; bottom: 30%; }
-  .grove:nth-child(4) { right: -134px; bottom: 32%; }
-}
-@media(max-height: 640px) {
-  .grove { display: none; }
 }

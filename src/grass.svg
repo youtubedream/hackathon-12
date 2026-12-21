@@ -4,24 +4,8 @@
       <path fill="#91d765" d="M0 0h16v16H0z"/>
       <path fill="#8bd263" d="M0 0h8v8H0zM8 8h8v8H8z"/>
     </pattern>
-    <g id="sprout">
-      <path fill="#62b253" d="M0 1h1v1h1V0h1v2h1V1h1v2H0z"/>
-      <path fill="#c4ef70" d="M0 0h1v1H0zM3 1h1v1H3z"/>
-    </g>
-    <g id="bloom">
-      <path fill="#58ac4c" d="M0 2h3v1H0zM1 3h3v1H1z"/>
-      <path fill="#fffdd7" d="M1 0h1v3H1zM0 1h3v1H0z"/>
-      <path fill="#ffad37" d="M1 1h1v1H1z"/>
-    </g>
   </defs>
   <path fill="url(#tiles)" d="M0 0h96v64H0z"/>
-  <use href="#sprout" x="6" y="8"/>
-  <use href="#sprout" x="49" y="42"/>
-  <use href="#sprout" x="75" y="17"/>
-  <use href="#sprout" x="18" y="56"/>
-  <use href="#bloom" x="25" y="27"/>
-  <use href="#bloom" x="29" y="25"/>
-  <use href="#bloom" x="82" y="50"/>
   <path fill="#b4e871" d="M17 16h2v1h-2zM39 5h1v1h-1zM62 20h2v1h-2zM15 42h1v1h-1zM89 36h2v1h-2zM69 59h2v1h-2zM48 29h1v1h-1z"/>
   <path fill="#74c157" d="M34 48h2v1h-2zM92 7h1v1h-1zM5 33h2v1H5zM58 6h2v1h-2zM68 30h1v1h-1zM83 12h2v1h-2z"/>
 </svg>
