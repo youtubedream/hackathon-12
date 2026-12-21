@@ -30,16 +30,16 @@ async function exercise(width, height) {
         cancelable: true,
       }),
     );
-  const pointer = (type, p, el = svg) =>
+  const pointer = (type, p, el = svg, button = 0, pointerType = "mouse") =>
     el.dispatchEvent(
       new PointerEvent("pointer" + type, {
         bubbles: true,
         clientX: p.x,
         clientY: p.y,
         pointerId: 7,
-        pointerType: "mouse",
-        button: 0,
-        buttons: type === "up" ? 0 : 1,
+        pointerType,
+        button,
+        buttons: type === "up" ? 0 : button === 1 ? 4 : 1,
       }),
     );
   const drag = (a, b) => {
@@ -48,6 +48,17 @@ async function exercise(width, height) {
     pointer("down", p, $("node" + a.id));
     pointer("move", q);
     pointer("up", q);
+  };
+  const panMap = (button, pointerType = "mouse", node = null) => {
+    board.fit();
+    const start = node ? board.screen(node) : { x: 35, y: height - 98 };
+    const end = { x: start.x + 21, y: start.y - 19 };
+    pointer("down", start, node ? $("node" + node.id) : svg, button, pointerType);
+    pointer("move", end, svg, button, pointerType);
+    pointer("up", end, svg, button, pointerType);
+    const moved = Math.hypot(board.pan.x, board.pan.y);
+    board.fit();
+    return moved;
   };
   const tapNode = (n) => {
     const p = board.screen(n);
@@ -148,6 +159,27 @@ async function exercise(width, height) {
       "first wire is the sole build prompt",
     );
     checkIcons();
+    check(panButton === "middle" && panMap(0) === 0, "empty left drag does not move the map by default");
+    check(
+      panMap(1, "mouse", r) > 20 && !pick && !src && s.links.length === 1,
+      "wheel drag over a router pans without wiring",
+    );
+    check(panMap(0, "touch") > 20, "touch panning remains independent of the mouse");
+    click("#menu");
+    check(
+      find('[data-pan="middle"]').getAttribute("aria-pressed") === "true",
+      "menu identifies the default pan button",
+    );
+    click('[data-pan="left"]');
+    check(
+      svg.dataset.panButton === "left" && find('[data-pan="left"]').getAttribute("aria-pressed") === "true",
+      "left button pan is selectable",
+    );
+    click("#modal .close");
+    check(panMap(0) > 20 && panMap(1) === 0, "swapping pan buttons changes the active drag");
+    click("#menu");
+    click('[data-pan="middle"]');
+    click("#modal .close");
     const wish = board.wishes.get(h.id);
     check(!board.tall || wish.x !== 0, "portrait guide and request balloon do not overlap");
     const original = $("line" + s.links[0].id);
@@ -178,15 +210,33 @@ async function exercise(width, height) {
       s.delivered === 6 && find("[data-tool=santa]") && find("[data-tool=security]"),
       "specialists unlock at six",
     );
+    check(!document.querySelector("#dock .requested"), "no prompt before anyone wants a console");
     drag(h3, r);
     step(() => game.homes().length === 4);
     const h4 = game.homes()[3];
     check(h4.job === "game" && s.delivered === 10, "console request at ten");
+    check(
+      find("[data-tool=santa]").classList.contains("requested"),
+      "the first unmet console order lights the Santa category",
+    );
     click("[data-tool=santa]");
     check(
       !$("specialties").hidden && $("specialties").childElementCount === 2 && !modal,
       "category contains both specialists",
     );
+    check(
+      find("[data-build=game]").classList.contains("requested") &&
+        document.querySelectorAll("#dock .requested").length === 1,
+      "the highlight moves to the console specialist alone",
+    );
+    click("[data-build=game]");
+    check(!document.querySelector("#dock .requested"), "placement is free of extra cues");
+    keydown("Escape");
+    check(
+      find("[data-tool=santa]").classList.contains("requested"),
+      "cancelling an unplaced specialist restores the cue",
+    );
+    click("[data-tool=santa]");
     const toolButton = find("[data-build=game]");
     const p = board.screen(validSite("santa"));
     pointer("down", center("[data-build=game]"), toolButton);
@@ -202,6 +252,10 @@ async function exercise(width, height) {
         $("panel").hidden &&
         !shelf,
       "release places only the selected specialist",
+    );
+    check(
+      s.consoleIntroduced && !document.querySelector("#dock .requested"),
+      "the first specialist completes the tutorial",
     );
     board.fit();
     drag(second, r);
@@ -223,7 +277,7 @@ async function exercise(width, height) {
     check(
       [...$("commands").querySelectorAll("button,button span"), $("panel")].every(visible) &&
         rect("#panel").height <= 116,
-      "radial controls and narrow dock fit the viewport",
+      "selection controls and narrow dock fit the viewport",
     );
     click("[data-job=toy]");
     check(
@@ -234,7 +288,18 @@ async function exercise(width, height) {
     check(!changeTo && !second.nextJob && second.job === "game", "cancelling keeps the current specialty");
     click("#commands [data-act=access]");
     check(obj() === game.neighbors(second)[0] && !$("commands").hidden, "inspect the Santa LAN directly");
+    check(
+      $("panel").contains($("commands")) && getComputedStyle(find("#commands .orbit")).display === "none",
+      "cable actions never cover the map",
+    );
+    check(
+      svg.classList.contains("selectedCable") &&
+        $("node" + r.id).classList.contains("selected") &&
+        $("node" + second.id).classList.contains("selected"),
+      "the selected cable marks both endpoints",
+    );
     tapNode(r);
+    check(!svg.classList.contains("selectedCable"), "selecting a station clears cable highlighting");
     const policy = find("[data-policy=game]");
     policy.value = String(second.id);
     policy.dispatchEvent(new Event("change", { bubbles: true }));

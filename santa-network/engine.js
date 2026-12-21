@@ -270,6 +270,7 @@ const Network = (() => {
       nextRisk: 100,
       risk: 0,
       announced: false,
+      consoleIntroduced: false,
       slowUntil: 0,
     };
   }
@@ -1208,6 +1209,8 @@ const Network = (() => {
         return null;
       if (e.ip !== undefined && !Number.isSafeInteger(e.ip)) return null;
     }
+    // v3 saves made before the specialist hint did not have this flag.
+    state.consoleIntroduced = state.consoleIntroduced === true;
     const game = new Game(state);
     if (state.nodes.some((n) => game.neighbors(n).length > portLimit(n))) return null;
     const pendingHomes = new Set();

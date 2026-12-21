@@ -128,6 +128,9 @@ main {
   width: 100%;
   height: 100%;
   touch-action: none;
+  cursor: default;
+}
+#map[data-pan-button="left"] {
   cursor: grab;
 }
 #map:is([data-tool="link"], [data-tool="santa"], [data-tool="router"]) {
@@ -136,7 +139,8 @@ main {
 #map[data-tool="erase"] {
   cursor: no-drop;
 }
-#map.panning {
+#map.panning,
+#map.panning :is(.track, .station) {
   cursor: grabbing;
 }
 #terrain,
@@ -737,6 +741,25 @@ main {
 .tool.warning {
   box-shadow: inset 0 3px var(--red);
 }
+/* The hint follows the order into the category, without covering any slots. */
+#dock button.requested {
+  color: #fff2c1;
+  background: #424a47;
+  box-shadow: inset 0 0 0 2px #f2c35c;
+}
+#dock button.requested :is(.token, .portrait) {
+  filter: drop-shadow(0 0 4px #ffcb5b80);
+  animation: orderGlow 1.95s ease-in-out infinite;
+}
+@keyframes orderGlow {
+  0%,
+  100% {
+    filter: drop-shadow(0 0 2px #ffcb5b44);
+  }
+  50% {
+    filter: drop-shadow(0 0 6px #ffda79da) brightness(1.12);
+  }
+}
 @media (hover: hover) {
   .tool:enabled:hover,
   #specialties button:enabled:hover {
@@ -1086,6 +1109,63 @@ dialog[data-view="settings"] > .close .icon {
   color: var(--muted);
   font-weight: 640;
   min-width: 43px;
+}
+.panLine,
+.panOptions {
+  display: flex;
+  align-items: center;
+}
+.panLine {
+  font-size: 16px;
+  gap: 12px;
+  max-width: 100%;
+  white-space: nowrap;
+}
+.panLine > .icon {
+  width: 32px;
+  height: 25px;
+}
+.panOptions {
+  gap: 2px;
+}
+.panOptions button {
+  min-height: 36px;
+  padding: 0 10px;
+  border-radius: 0;
+  color: var(--muted);
+  font-size: 14px;
+  box-shadow: inset 0 -2px #bdcdd1;
+}
+.panOptions button[aria-pressed="true"] {
+  color: var(--safe);
+  box-shadow: inset 0 -3px var(--safe);
+}
+.panOptions button:hover {
+  background: #dceae7;
+}
+@media (max-width: 525px), (max-height: 520px) and (orientation: landscape) {
+  .panLine {
+    font-size: 13px;
+    gap: 7px;
+  }
+  .panOptions button {
+    font-size: 12px;
+    padding: 0 6px;
+  }
+  .panLine > .icon {
+    height: 22px;
+  }
+}
+@media (max-height: 390px) and (orientation: landscape) {
+  .pauseMenu .panOptions button,
+  .pauseMenu #sound,
+  .pauseMenu > button.creditLink {
+    min-height: 27px;
+    height: 27px;
+  }
+  .pauseMenu .panLine {
+    margin-block: 1px 2px;
+  }
 }
 dialog[data-view="stats"],
 dialog[data-view="areas"] {

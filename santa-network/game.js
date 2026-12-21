@@ -23,12 +23,18 @@ const tools = [
   ["security", "flask-conical", "研究", "技術ツリー"],
 ];
 const key = "santa-network.v3";
+// A reviewer may try several builds on the same workers.dev origin.
+const previewNumbers = new URLSearchParams(location.search).getAll("pr");
+const saveKey =
+  previewNumbers.length === 1 && /^[1-9][0-9]{0,8}$/.test(previewNumbers[0])
+    ? key + ".pr-" + previewNumbers[0]
+    : key;
 let storageReady = true;
 const memory = new Map();
 function read(k, initial) {
   if (memory.has(k)) return JSON.parse(memory.get(k));
   try {
-    return JSON.parse(localStorage.getItem(key + k)) ?? initial;
+    return JSON.parse(localStorage.getItem(saveKey + k)) ?? initial;
   } catch {
     return initial;
   }
@@ -38,7 +44,7 @@ function write(k, data) {
   if (memory.get(k) === text) return;
   memory.set(k, text);
   try {
-    localStorage.setItem(key + k, text);
+    localStorage.setItem(saveKey + k, text);
   } catch {
     storageReady = false;
   }
@@ -51,6 +57,7 @@ function restored(sandbox) {
 }
 let best = read(".best", 0),
   sound = read(".sound", true) === true;
+let panButton = read(".panButton", "middle") === "left" ? "left" : "middle";
 if (!Number.isSafeInteger(best) || best < 0) best = 0;
 const mode = read(".mode", false) === true;
 const saved = restored(mode);
@@ -191,8 +198,12 @@ function showShelf() {
   setTool("select");
   shelf = open;
   updateTools();
-  if (open && document.activeElement?.matches(":focus-visible"))
-    $("specialties").querySelector("button:not(:disabled)")?.focus();
+  if (open && document.activeElement?.matches(":focus-visible")) {
+    const choices = $("specialties");
+    (
+      choices.querySelector(".requested:not(:disabled)") || choices.querySelector("button:not(:disabled)")
+    )?.focus();
+  }
 }
 function toolClicked(id) {
   if (id === "santa") {
@@ -204,6 +215,17 @@ function toolClicked(id) {
     return;
   }
   setTool(id === tool ? "select" : id);
+}
+// Wait for a real console request before drawing attention to the category.
+// Buying a specialist early or changing an existing Santa's job also counts.
+function needsSantaHint() {
+  if (s.sandbox || s.ended || s.consoleIntroduced || !specialist()) return false;
+  if (!s.nodes.some((n) => n.kind === "home" && n.job === "game")) return false;
+  if (s.nodes.some((n) => n.kind === "santa" && (n.job === "game" || n.nextJob === "game"))) {
+    s.consoleIntroduced = true;
+    return false;
+  }
+  return !(tool === "santa" && chosen === "game");
 }
 function updateTools() {
   const bar = $("tools"),
@@ -236,17 +258,26 @@ function updateTools() {
       )
       .join("");
   }
+  const guide = needsSantaHint();
   for (const b of bar.querySelectorAll("button")) {
     const id = b.dataset.tool;
     const selected = shelf ? id === "santa" : id === tool;
     b.classList.toggle("active", selected);
     if (id !== "security") b.setAttribute("aria-pressed", selected);
-    if (id === "santa") b.setAttribute("aria-expanded", shelf);
+    if (id === "santa") {
+      b.setAttribute("aria-expanded", shelf);
+      b.classList.toggle("requested", guide && !shelf);
+      if (guide) b.setAttribute("aria-description", "ゲーム機サンタを待っている家があります");
+      else b.removeAttribute("aria-description");
+    }
     if (id === "router") b.disabled = !game.canPay(COST.router);
     b.classList.toggle("short", !game.canPay(COST[id] || 0));
     if (id === "security") b.classList.toggle("warning", atRisk());
   }
-  for (const b of subs.children) b.disabled = !game.canPay(COST.santa);
+  for (const b of subs.children) {
+    b.disabled = !game.canPay(COST.santa);
+    b.classList.toggle("requested", guide && shelf && b.dataset.build === "game");
+  }
   subs.hidden = !shelf;
   document.body.classList.toggle("shelf", shelf);
   if (shelf) {
@@ -583,6 +614,13 @@ function settings() {
         <button id="sound" data-act="sound" aria-label="${sound && volume ? "消音" : "消音を解除"}">${icon(sound && volume ? "volume-2" : "volume-x")}</button>
         <label for="volume">効果音</label><input id="volume" type="range" min="0" max="100" step="1" value="${Math.round((sound ? volume : 0) * 100)}"><output id="loudness" for="volume">${Math.round((sound ? volume : 0) * 100)}%</output>
       </div>
+      <div class="panLine" role="group" aria-label="地図の移動に使うボタン">
+        ${icon("mouse")}<span>地図移動</span>
+        <span class="panOptions">
+          <button data-pan="middle" aria-pressed="${panButton === "middle"}" title="ホイールを押し込んでドラッグ">ホイール押下</button>
+          <button data-pan="left" aria-pressed="${panButton === "left"}" title="地図の余白を左ドラッグ">左クリック</button>
+        </span>
+      </div>
       ${button("credits", "参考作品・素材", "creditLink")}
       ${storageReady ? "" : '<p class="problem">保存領域が使えません。閉じると進行状況が失われます。</p>'}
     </div>`;
@@ -775,7 +813,13 @@ document.addEventListener("click", (e) => {
   if (!b || b.disabled) return;
   const d = b.dataset;
   if (!["upgrade", "buy", "remove", "sound", "job-confirm"].includes(d.act)) playSound("tap");
-  if (d.act) action(d.act);
+  if (d.pan) {
+    panButton = d.pan === "left" ? "left" : "middle";
+    write(".panButton", panButton);
+    svg.dataset.panButton = panButton;
+    for (const option of $("modal").querySelectorAll("[data-pan]"))
+      option.setAttribute("aria-pressed", option.dataset.pan === panButton);
+  } else if (d.act) action(d.act);
   else if (d.tech) Research.choose(d.tech);
   else if (d.goods || d.period) Reports.filter(game, d);
   else if (d.jump) {
@@ -920,6 +964,7 @@ function tap(n, p, multiple = false) {
 }
 const svg = $("map"),
   pointers = new Map();
+svg.dataset.panButton = panButton;
 let pinch = null,
   lastPlan = null;
 const position = (e) => ({ x: e.clientX, y: e.clientY - svg.getBoundingClientRect().top });
@@ -995,8 +1040,13 @@ dock.addEventListener(
 
 function target(e, p) {
   const id = Number(e.target.closest?.("[data-id]")?.dataset.id);
-  // A directly hit cable wins over the wider magnetic endpoint when erasing.
-  if (tool === "erase" && game.links.has(id)) return game.links.get(id);
+  // Prefer the clicked segment when inspecting a cable. The magnetic area
+  // still wins when a player is wiring up an endpoint, especially by touch.
+  if (
+    (tool === "erase" || (tool === "select" && !s.opening && !src && e.pointerType === "mouse")) &&
+    game.links.has(id)
+  )
+    return game.links.get(id);
   return game.nodes.get(id) || board.nearest(p, 26) || game.links.get(id);
 }
 // Allow a long interconnect without dropping the line to pan the map.
@@ -1038,15 +1088,30 @@ function linkPreview(a, p) {
   const error = game.wireError(a, b);
   board.preview(a, p, b, lastPlan.path, !!error);
 }
+// Suppress native middle-click scrolling on the playfield only. Scrolling the
+// wheel still zooms around the pointer, independent of the pan preference.
+for (const event of ["mousedown", "auxclick"]) {
+  svg.addEventListener(event, (e) => {
+    if (e.button === 1) e.preventDefault();
+  });
+}
 svg.addEventListener("pointerdown", (e) => {
-  if (e.button !== 0 || modal) return;
+  if (modal) return;
+  const mouse = e.pointerType === "mouse";
+  const panOnly = mouse && e.button === 1 && panButton === "middle";
+  if (e.button !== 0 && !panOnly) return;
+  if (panOnly) {
+    e.preventDefault();
+    Dismantle.clear();
+    board.clearPreview();
+  }
 
   if (board.tween) {
     board.queuedFit = true;
     board.tween = null;
   }
   const p = position(e),
-    n = target(e, p);
+    n = panOnly ? null : target(e, p);
   pointers.set(e.pointerId, p);
   svg.setPointerCapture(e.pointerId);
   if (pointers.size === 2) {
@@ -1058,7 +1123,8 @@ svg.addEventListener("pointerdown", (e) => {
     return;
   }
   if (pointers.size > 2) return;
-  if (tool === "erase") {
+  if (panOnly) svg.classList.add("panning");
+  else if (tool === "erase") {
     if (!n) Dismantle.clear();
     else Dismantle.begin(n, mapAnchor(n, p), e);
   }
@@ -1067,8 +1133,10 @@ svg.addEventListener("pointerdown", (e) => {
     n,
     id: e.pointerId,
     moved: false,
+    panOnly,
+    mayPan: panOnly || !mouse || panButton === "left",
     pan: { ...board.pan },
-    start: src || (n && n.kind !== "link" && ["select", "link"].includes(tool) ? n : null),
+    start: panOnly ? null : src || (n && n.kind !== "link" && ["select", "link"].includes(tool) ? n : null),
   };
 });
 svg.addEventListener("pointermove", (e) => {
@@ -1087,11 +1155,11 @@ svg.addEventListener("pointermove", (e) => {
     }
     if (Network.dist(gesture.p, p) > 5) gesture.moved = true;
     if (!gesture.moved) return;
-    if (tool === "router" || tool === "santa") {
+    if (!gesture.panOnly && (tool === "router" || tool === "santa")) {
       const q = snap(p);
       board.ghost(tool, q, !!game.placeError(tool, q.x, q.y), chosen);
     } else if (gesture.start) linkPreview(gesture.start, p);
-    else {
+    else if (gesture.mayPan) {
       svg.classList.add("panning");
       board.manual = true;
       board.tween = null;
@@ -1117,7 +1185,7 @@ function endPointer(e) {
 
   svg.classList.remove("panning");
   board.clearPreview();
-  if (e.type === "pointercancel" || e.type === "lostpointercapture") return;
+  if (drag.panOnly || e.type === "pointercancel" || e.type === "lostpointercapture") return;
   const p = position(e);
   if (!drag.moved || tool === "router" || tool === "santa") tap(drag.n, p, e.shiftKey);
   else if (drag.start) {

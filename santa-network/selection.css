@@ -951,3 +951,222 @@ body:not(.taking) #salvage.away {
     height: 23px;
   }
 }
+
+/* A selected cable is its own highlight: keep both ends and the traffic in
+   view. In the overview, the same controls dock for small stations. */
+.commandLine {
+  display: contents;
+}
+#map.selectedCable .track.selected:not(.removing) .halo {
+  stroke: #223b46;
+  stroke-opacity: 1;
+  stroke-width: calc(var(--line) + var(--focus-border));
+}
+#map.selectedCable .station.selected .halo {
+  fill: #ffe18e;
+}
+#map.selectedCable .track.selected .motion {
+  opacity: 0.96;
+}
+#map.selectedCable .track.selected:not(.removing) .rail {
+  stroke-width: max(var(--line), var(--focus-border));
+}
+#map.selectedCable.far .track.selected:not(.removing) .halo {
+  stroke-width: calc(2 * var(--focus-border));
+}
+#commands.docked {
+  position: static;
+  display: flex;
+  height: auto;
+  width: auto;
+  align-items: stretch;
+  gap: 2px;
+  pointer-events: auto;
+  z-index: auto;
+}
+#commands.docked .orbit {
+  display: none;
+}
+#commands.docked button {
+  position: relative;
+  left: auto;
+  top: auto;
+  transform: none;
+  width: 72px;
+  height: auto;
+  min-height: 44px;
+  gap: 4px;
+  margin: 0;
+  padding: 5px;
+  border: 0;
+  border-radius: 1px;
+  background: var(--slot);
+  box-shadow: none;
+  animation: none;
+  color: white;
+}
+#commands.docked button > .icon {
+  width: 23px;
+  height: 23px;
+  transform: none;
+}
+#commands.docked button span {
+  position: static;
+  transform: none;
+  padding: 0;
+  color: inherit;
+  font-size: 11px;
+  line-height: 1.2;
+  background: none;
+  box-shadow: none;
+  min-width: 0;
+}
+#commands.docked button[data-act="upgrade"] span {
+  font-size: 14px;
+  color: var(--amber);
+}
+#commands.docked button[data-act="upgrade"] > .icon {
+  color: #7fe0c6;
+}
+#commands.docked button[data-act="remove"] > .icon {
+  color: #ff8c81;
+}
+#commands.docked button:disabled {
+  opacity: 0.58;
+}
+#commands.docked button:enabled:is(:hover, :focus-visible) {
+  background: #445d6a;
+}
+#commands.docked button[data-act="remove"]:is(:hover, :focus-visible) {
+  background: #813e3a;
+}
+#commands.docked button[data-act="upgrade"]:enabled:is(:hover, :focus-visible) {
+  background: #216358;
+}
+.inspecting:not(.taking) #salvage:not(.away) {
+  bottom: var(--panel-inset);
+}
+@media (max-width: 940px) {
+  #commands.docked button {
+    width: 59px;
+    gap: 2px;
+  }
+  #panel.hasActions:has(.routeSlots, .jobSlots) .identifier small span {
+    display: none;
+  }
+}
+@media (max-width: 885px) {
+  #panel.hasActions:has(.routeSlots, .jobSlots) {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    min-width: min(375px, calc(100vw - 14px));
+  }
+  #panel.hasActions:has(.routeSlots, .jobSlots) .close {
+    grid-column: 3;
+    grid-row: 1;
+  }
+  #panel.hasActions:has(.routeSlots, .jobSlots) .commandLine {
+    display: flex;
+    gap: 2px;
+    grid-column: 1/-1;
+    grid-row: 2;
+  }
+  #panel.hasActions :is(.routeSlots, .jobSlots) {
+    display: flex;
+    flex: 1;
+    flex-direction: row;
+    gap: 2px;
+    min-width: 0;
+  }
+  #panel.hasActions .jobSlots button {
+    height: auto;
+    width: auto;
+    flex: 1;
+    gap: 3px;
+    font-size: 10px;
+    flex-direction: column;
+  }
+  #panel.hasActions .jobSlots button > .icon {
+    width: 21px;
+    height: 21px;
+  }
+  #panel.hasActions .routeSlots {
+    gap: 5px;
+    padding: 3px 5px;
+  }
+  #panel.hasActions .routeSlots label {
+    flex: 1;
+    gap: 2px;
+    min-width: 0;
+  }
+  #panel.hasActions .routeSlots label > .icon {
+    width: 17px;
+    height: 17px;
+  }
+  #panel.hasActions .routeSlots label > .icon:last-child {
+    width: 11px;
+    right: 2px;
+  }
+  #panel.hasActions .routeSlots select {
+    padding-left: 4px;
+    padding-right: 12px;
+    height: 34px;
+    width: 100%;
+    font-size: 11px;
+  }
+  #commands.docked button > .icon {
+    width: 20px;
+    height: 20px;
+  }
+  #commands.docked button {
+    width: 54px;
+    padding: 3px 2px;
+  }
+}
+@media (max-width: 610px) {
+  #panel.hasActions {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    min-width: min(340px, calc(100vw - 14px));
+  }
+  #panel.hasActions .close {
+    grid-column: 3;
+    grid-row: 1;
+  }
+  #panel.hasActions .commandLine {
+    display: flex;
+    grid-column: 1/-1;
+    grid-row: 2;
+  }
+  #commands.docked {
+    flex: 1;
+  }
+  #commands.docked button {
+    width: auto;
+    min-width: 42px;
+    flex: 1;
+  }
+  #commands.docked button span {
+    font-size: 10px;
+  }
+  #commands.docked button[data-act="upgrade"] span {
+    font-size: 12px;
+  }
+  #commands.docked button[data-act="upgrade"] span .icon {
+    width: 13px;
+    height: 13px;
+  }
+  #panel.hasActions .commandLine:not(:has(.routeSlots, .jobSlots)) button {
+    flex-direction: row;
+    gap: 7px;
+  }
+  #panel.hasActions .commandLine:has(.routeSlots, .jobSlots) #commands {
+    flex: none;
+  }
+  #panel.hasActions .commandLine:has(.routeSlots, .jobSlots) #commands button {
+    width: clamp(44px, 14vw, 59px);
+  }
+  #panel.hasActions:has(.routeSlots, .jobSlots) {
+    min-width: min(350px, calc(100vw - 16px));
+  }
+}

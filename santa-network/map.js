@@ -205,6 +205,7 @@ class Board {
     this.svg.classList.toggle("far", this.g.s.regions > 1 && this.scale < 0.22);
     this.svg.classList.toggle("tiny", this.g.s.regions > 1 && this.scale < 0.105);
     this.svg.style.setProperty("--mark-size", clamp(0.26 / this.scale, 1, 5.5));
+    this.svg.style.setProperty("--focus-border", 3.5 / this.scale);
     const fontSize = clamp(10.5 / this.scale, 17, 79);
     this.svg.style.setProperty("--label-size", fontSize + "px");
     this.placeDistrictNames(fontSize * this.scale);
@@ -900,6 +901,12 @@ class Board {
     this.sel = id;
     for (const el of this.svg.querySelectorAll(".selected")) el.classList.remove("selected");
     ($("node" + id) || $("line" + id))?.classList.add("selected");
+    const cable = this.g.links.get(id);
+    this.svg.classList.toggle("selectedCable", !!cable);
+    if (cable) {
+      $("node" + cable.a)?.classList.add("selected");
+      $("node" + cable.b)?.classList.add("selected");
+    }
     const home = this.g.nodes.get(id);
     if (home?.kind === "home") {
       const order = this.g.pending(home);

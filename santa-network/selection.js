@@ -1,6 +1,6 @@
 "use strict";
-// Keep the action at the actual station or on the clicked segment of a line.
-// Positions in the map and the fixed-size buttons have different scales.
+// Keep a map-space anchor for focus, refund and removal feedback, even when
+// the actions themselves are in the bottom toolbar.
 function mapAnchor(n, p) {
   if (n.kind !== "link") return n;
   const path = board.paths.get(n.id);
@@ -33,6 +33,9 @@ const Inspection = (() => {
     document.querySelector(".primarySelection")?.classList.remove("primarySelection");
     document.body.classList.remove("inspecting");
     commands.hidden = panel.hidden = true;
+    if (panel.contains(commands)) panel.before(commands);
+    commands.classList.remove("docked");
+    panel.classList.remove("hasActions");
     commands.replaceChildren();
     panel.replaceChildren();
     slots = [];
@@ -106,7 +109,20 @@ const Inspection = (() => {
     const w = board.w,
       h = board.h;
     const tight = w <= 470 || h < 510;
-    const radius = clamp(markSize(n) + (tight ? 34 : 41), tight ? 59 : 72, tight ? 87 : 122);
+    // Cables have no station at their midpoint. A wheel there would surround
+    // unrelated houses. Use the selection strip for links and overview scales.
+    const dock = slots.length > 0 && (n.kind === "link" || board.scale * board.unit < 0.63);
+    const changed = dock !== panel.contains(commands);
+    if (changed) {
+      if (dock) panel.querySelector(".commandLine").append(commands);
+      else panel.before(commands);
+      commands.classList.toggle("docked", dock);
+      panel.classList.toggle("hasActions", dock);
+      commands.hidden = false;
+      commands.removeAttribute("style");
+      slots.forEach((btn) => btn.removeAttribute("style"));
+    }
+    const radius = clamp(markSize(n) + (tight ? 33 : 37), tight ? 54 : 58, tight ? 87 : 122);
     const selected = $("node" + n.id);
     if (selected) {
       // Preserve a readable symbol inside the commands on a map with many ASes.
@@ -114,8 +130,9 @@ const Inspection = (() => {
       selected.style.setProperty("--selected-scale", clamp(min / (board.scale * board.unit), 1, 26));
       selected.classList.add("primarySelection");
     }
-    const edge = radius + (tight ? 26 : 32),
+    const edge = dock ? Math.max(23, markSize(n) + 10) : radius + (tight ? 26 : 32),
       bottom = panel.getBoundingClientRect().top;
+    $("salvage").style.setProperty("--panel-inset", h - bottom + 5 + "px");
     let p = board.screen(anchor);
     if (reveal) {
       const top =
@@ -128,8 +145,9 @@ const Inspection = (() => {
           : 14;
       // With three choices the lower two sit at half the radius. Keep the
       // arc above the palette without pushing other stations off the top.
-      const below =
-        slots.length === 3
+      const below = dock
+        ? edge + 8
+        : slots.length === 3
           ? Math.max(radius + 6, radius * 0.5 + (tight ? 48 : 59))
           : 16 + edge + (tight ? 14 : 18);
       const low = bottom - below;
@@ -149,13 +167,14 @@ const Inspection = (() => {
         p = board.screen(anchor);
       }
     }
+    if (dock) return;
     commands.hidden = !slots.length || p.x < -5 || p.x > w + 5 || p.y < 0 || p.y > bottom;
     if (commands.hidden) return;
     commands.style.left = p.x + "px";
     commands.style.top = p.y + "px";
     commands.style.setProperty("--orbit", radius + "px");
     const circle = slots.length === 3 ? [-90, 30, 150] : slots.length === 2 ? [-90, 90] : [-90];
-    if (reveal) spin = turn(p, circle, radius, bottom);
+    if (reveal || changed) spin = turn(p, circle, radius, bottom);
     slots.forEach((btn, i) => {
       const angle = (((circle[i] || 0) + spin) * Math.PI) / 180;
       btn.style.left = Math.round(Math.cos(angle) * radius) + "px";
@@ -266,7 +285,7 @@ const Inspection = (() => {
     anchor = mapAnchor(n, p);
     document.body.classList.add("inspecting");
     const action = n.kind === "santa" ? jobs(n) : n.kind === "router" ? routing(n) : "";
-    panel.innerHTML = `<div id="inspectNote"></div>${identity(n)}${readout(n)}${action}
+    panel.innerHTML = `<div id="inspectNote"></div>${identity(n)}${readout(n)}<div class="commandLine">${action}</div>
       <button data-act="close" class="close" aria-label="選択を解除">${icon("x")}</button>`;
     panel.hidden = false;
     putActions(n);
@@ -421,7 +440,10 @@ const Dismantle = (() => {
   function place() {
     if (!at || !estimate) return;
     const p = board.screen(at);
-    const diameter = subject.kind === "link" ? 52 : clamp(markSize(subject) * 2.18 + 16, 55, 260);
+    const diameter =
+      subject.kind === "link"
+        ? clamp(board.scale * 46, 24, 46)
+        : clamp(markSize(subject) * 2.18 + 16, 40, 260);
     hint.classList.toggle(
       "away",
       p.y + diameter / 2 > board.h - (pick ? 150 : 126) && Math.abs(p.x - board.w / 2) < 235,
@@ -595,6 +617,15 @@ const Dismantle = (() => {
     b.setPointerCapture(e.pointerId);
     begin(obj(), Inspection.anchor, e);
   });
+  // A successful hold replaces the command bar before the finger comes up.
+  // Suppress the compatibility click that would hit the newly exposed tool.
+  commands.addEventListener(
+    "touchstart",
+    (e) => {
+      if (e.cancelable && e.target.closest("[data-act=remove]")) e.preventDefault();
+    },
+    { passive: false },
+  );
   commands.addEventListener("pointermove", (e) => {
     if (moved(e)) clear();
   });
