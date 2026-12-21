@@ -231,6 +231,13 @@ async function exercise(width, height) {
     );
     click("[data-build=game]");
     check(!document.querySelector("#dock .requested"), "placement is free of extra cues");
+    const beforePan = [s.points, s.nodes.length, s.links.length].join();
+    check(
+      panMap(1, "mouse", r) > 20 &&
+        tool === "santa" &&
+        [s.points, s.nodes.length, s.links.length].join() === beforePan,
+      "middle drag during placement pans without buying or cancelling",
+    );
     keydown("Escape");
     check(
       find("[data-tool=santa]").classList.contains("requested"),
@@ -278,6 +285,22 @@ async function exercise(width, height) {
       [...$("commands").querySelectorAll("button,button span"), $("panel")].every(visible) &&
         rect("#panel").height <= 116,
       "selection controls and narrow dock fit the viewport",
+    );
+    board.magnify(2, board.screen(second));
+    board.pan.x += 12 - board.screen(second).x;
+    board.transform();
+    check(
+      pick === second.id &&
+        $("panel").contains($("commands")) &&
+        [...$("commands").querySelectorAll("button")].every(visible),
+      "the selected station keeps its commands on screen when moved against the edge",
+    );
+    board.fit();
+    check(
+      pick === second.id &&
+        !$("commands").hidden &&
+        [...$("commands").querySelectorAll("button")].every(visible),
+      "fitting the map restores usable controls without dropping the selection",
     );
     click("[data-job=toy]");
     check(
@@ -474,7 +497,7 @@ async function exercise(width, height) {
     pointer("down", cursor, eraser);
     check(
       !!Dismantle.holding && Dismantle.update(Dismantle.holding.start + Dismantle.duration + 1),
-      "wheel button holds to remove directly, even when paused",
+      "holding the remove action works directly, even when paused",
     );
     pointer("up", cursor, eraser);
     check(
@@ -487,6 +510,10 @@ async function exercise(width, height) {
         s.points === point0 + estimate.refund &&
         s.lost === lost + estimate.lost,
       "the station and its own links are removed once with the quoted refund and losses",
+    );
+    check(
+      s.consoleIntroduced && !document.querySelector("#dock .requested"),
+      "switching modes and later removing the specialist do not restart the tutorial",
     );
     tapNode(game.nodes.get(r.id));
     const finalHome = game.nodes.get(h4.id);

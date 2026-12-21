@@ -101,28 +101,34 @@ const Inspection = (() => {
     }
     return deg;
   }
-  // Keep the same arrangement as the player zooms. Only nudge the map on
-  // selection, and only if a control would be against a screen edge or HUD.
+  function moveActions(dock) {
+    if (!slots.length || dock === panel.contains(commands)) return;
+    const focused = commands.querySelector("button:focus-visible");
+    if (dock) panel.querySelector(".commandLine").append(commands);
+    else panel.before(commands);
+    commands.classList.toggle("docked", dock);
+    panel.classList.toggle("hasActions", dock);
+    commands.hidden = false;
+    commands.removeAttribute("style");
+    slots.forEach((btn) => btn.removeAttribute("style"));
+    focused?.focus({ preventScroll: true });
+  }
+  // Keep the map still while zooming and panning. If the actions no longer
+  // fit around the selected station, keep them reachable in the bottom bar.
+  let aligning = false;
   function position(reveal = false) {
     const n = obj();
-    if (!n || !anchor || panel.hidden) return;
+    if (!n || !anchor || panel.hidden || aligning) return;
     const w = board.w,
       h = board.h;
     const tight = w <= 470 || h < 510;
     // Cables have no station at their midpoint. A wheel there would surround
     // unrelated houses. Use the selection strip for links and overview scales.
-    const dock = slots.length > 0 && (n.kind === "link" || board.scale * board.unit < 0.63);
-    const changed = dock !== panel.contains(commands);
-    if (changed) {
-      if (dock) panel.querySelector(".commandLine").append(commands);
-      else panel.before(commands);
-      commands.classList.toggle("docked", dock);
-      panel.classList.toggle("hasActions", dock);
-      commands.hidden = false;
-      commands.removeAttribute("style");
-      slots.forEach((btn) => btn.removeAttribute("style"));
-    }
     const radius = clamp(markSize(n) + (tight ? 33 : 37), tight ? 54 : 58, tight ? 87 : 122);
+    const dock =
+      slots.length > 0 &&
+      (n.kind === "link" || board.scale * board.unit < 0.63 || markSize(n) + (tight ? 24 : 28) > radius);
+    if (reveal || dock) moveActions(dock);
     const selected = $("node" + n.id);
     if (selected) {
       // Preserve a readable symbol inside the commands on a map with many ASes.
@@ -163,22 +169,43 @@ const Inspection = (() => {
         board.pan.x += dx;
         board.pan.y += dy;
         board.queuedFit = true;
-        board.transform();
+        aligning = true;
+        try {
+          board.transform();
+        } finally {
+          aligning = false;
+        }
         p = board.screen(anchor);
       }
     }
-    if (dock) return;
-    commands.hidden = !slots.length || p.x < -5 || p.x > w + 5 || p.y < 0 || p.y > bottom;
-    if (commands.hidden) return;
+    if (dock || !slots.length) return;
+    const circle = slots.length === 3 ? [-90, 30, 150] : slots.length === 2 ? [-90, 90] : [-90];
+    const outside = Math.min(p.x, w - p.x, p.y, bottom - p.y) < radius + 4;
+    if (!outside && (reveal || panel.contains(commands))) spin = turn(p, circle, radius, bottom);
+    const offsets = circle.map((deg) => {
+      const angle = ((deg + spin) * Math.PI) / 180;
+      return { x: Math.round(Math.cos(angle) * radius), y: Math.round(Math.sin(angle) * radius) };
+    });
+    const hitsEdge =
+      outside ||
+      offsets.some(({ x, y }) => {
+        const cx = p.x + x,
+          cy = p.y + y;
+        const top =
+          cx < Math.min(244, w * 0.55) + 32 || cx > w - 190 ? (h < 510 ? 48 : w < 580 ? 76 : 99) : 0;
+        return cx < 35 || cx > w - 35 || cy < top + (tight ? 24 : 28) || cy > bottom - (tight ? 38 : 44);
+      });
+    if (hitsEdge !== panel.contains(commands)) {
+      moveActions(hitsEdge);
+      $("salvage").style.setProperty("--panel-inset", h - panel.getBoundingClientRect().top + 5 + "px");
+    }
+    if (hitsEdge) return;
     commands.style.left = p.x + "px";
     commands.style.top = p.y + "px";
     commands.style.setProperty("--orbit", radius + "px");
-    const circle = slots.length === 3 ? [-90, 30, 150] : slots.length === 2 ? [-90, 90] : [-90];
-    if (reveal || changed) spin = turn(p, circle, radius, bottom);
     slots.forEach((btn, i) => {
-      const angle = (((circle[i] || 0) + spin) * Math.PI) / 180;
-      btn.style.left = Math.round(Math.cos(angle) * radius) + "px";
-      btn.style.top = Math.round(Math.sin(angle) * radius) + "px";
+      btn.style.left = offsets[i].x + "px";
+      btn.style.top = offsets[i].y + "px";
     });
   }
   function performanceSpecs(n) {

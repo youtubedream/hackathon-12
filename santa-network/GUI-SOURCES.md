@@ -41,7 +41,7 @@
 |対象|参照した GUI と場面|ここでの採用範囲|
 |---|---|---|
 |設備の周囲の操作|[Kingdom Rush 0:15](https://www.youtube.com/watch?v=tU8rZxYXtiM&t=15s) ・ [Kingdom Rush 1:21](https://www.youtube.com/watch?v=9-lfBGtHnZI&t=81s)|拡大した地図では、設備の周りに使える操作だけを並べる。家や注文に重なりにくい角度を選ぶ。|
-|家、ルーター、サンタ、回線の詳細|[The Battle of Polytopia 2:10](https://www.youtube.com/watch?v=b8XxZ-rHL9U&t=130s) ・ [Upload Labs 日本語実況 11:27](https://www.youtube.com/watch?v=VBngzA-lh90&t=687s)|選択中は下端の建設欄を対象の情報に切り替える。回線と両端を強調し、強化と撤去を同じ欄に収める。縮小時は設備の操作もここへ移す。家なら配送元へ至る経路を地図に残す。|
+|家、ルーター、サンタ、回線の詳細|[The Battle of Polytopia 2:10](https://www.youtube.com/watch?v=b8XxZ-rHL9U&t=130s) ・ [Upload Labs 日本語実況 11:27](https://www.youtube.com/watch?v=VBngzA-lh90&t=687s)|選択中は下端の建設欄を対象の情報に切り替える。回線と両端を強調し、強化と撤去を同じ欄に収める。縮小時や設備が画面端にあるときは、設備の操作もここへ移す。家なら配送元へ至る経路を地図に残す。|
 |強化前後の比較|[Kingdom Rush 1:21](https://www.youtube.com/watch?v=9-lfBGtHnZI&t=81s) ・ [Antimatter Dimensions 5:41](https://www.youtube.com/watch?v=9u3eTWJpQ78&t=341s)|強化の矢印に費用を添える。矢印にポインターやキーボードのフォーカスを合わせると、容量と所要時間の変化を下端に示す。|
 |専門の切り替えとルーターの転送先|[Mindustry 6:05](https://www.youtube.com/watch?v=qTdAqS6dPb0&t=365s) ・ [The Battle of Polytopia 2:10](https://www.youtube.com/watch?v=b8XxZ-rHL9U&t=130s)|下端の専用欄で専門と転送先を選ぶ。ある専門の最後のサンタを変更するときは、受付が止まる家の数と確定操作をその場に出す。|
 |研究ツリーの配置|[The Battle of Polytopia 0:43](https://www.youtube.com/watch?v=b8XxZ-rHL9U&t=43s) ・ [Nodebuster 6:20](https://www.youtube.com/watch?v=EVW3OvXP_d0&t=380s) ・ [Factorio Research](https://wiki.factorio.com/Research)|下の IP から左に経路制御、右にセキュリティを伸ばす。四角と丸で系統を、塗りとチェック、価格、鍵で導入状況を区別する。|
