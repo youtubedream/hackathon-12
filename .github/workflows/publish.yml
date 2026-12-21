@@ -1,0 +1,44 @@
+name: Publish to Workers
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: hackathon-12-production
+  cancel-in-progress: true
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npx --yes pnpm@10 install --frozen-lockfile
+      - run: npm run build
+      - name: Publish build to production
+        env:
+          UPLOAD_KEY: ${{ secrets.HACKATHON_12_UPLOAD_KEY }}
+        run: |
+          node --input-type=module <<'NODE'
+          import { readdirSync, readFileSync, statSync } from 'node:fs'
+          import { gzipSync } from 'node:zlib'
+          const files = {}
+          for (const path of readdirSync('dist', { recursive: true })) {
+            const file = 'dist/' + path
+            if (statSync(file).isFile()) files['/' + path] = gzipSync(readFileSync(file)).toString('base64')
+          }
+          const sha = process.env.GITHUB_SHA
+          const response = await fetch('https://hackathon-12.rumiporu.workers.dev/__publish', {
+            method: 'PUT',
+            headers: { Authorization: 'Bearer ' + process.env.UPLOAD_KEY, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ sha, files })
+          })
+          if (!response.ok || await response.text() !== sha) throw Error('Publish failed: ' + response.status)
+          console.log('Published', sha)
+          NODE
