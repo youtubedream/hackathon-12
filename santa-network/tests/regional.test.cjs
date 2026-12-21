@@ -221,3 +221,65 @@ test("saved routes must be contiguous and the current location must match the ac
     assert.equal(restore(data), null);
   }
 });
+
+test("a redundant backbone only explores each connected AS once before reaching the specialist", () => {
+  const g = new Game(empty(true));
+  const vertex = (i) => {
+    const a = i ? g.openRegion() : region(0);
+    return g.add("router", a.x, a.y, null, true);
+  };
+  let join = vertex(0);
+  const h = g.add("home", 380, 400, "toy", true);
+  g.connect(h, join, 0.5);
+  // Each stage has two paths. Enumerating the combinations grows as 2^stages.
+  const stages = 12;
+  for (let i = 0; i < stages; i++) {
+    const a = vertex(1),
+      b = vertex(1),
+      end = vertex(1);
+    for (const [u, v] of [
+      [join, a],
+      [join, b],
+      [a, end],
+      [b, end],
+    ])
+      assert.ok(g.connect(u, v, 0.5));
+    join = end;
+  }
+  const t = g.add("santa", join.x + 150, join.y, "toy", true);
+  g.connect(join, t, 0.5);
+  g.buyRouting();
+  g.buyRouting();
+  let probes = 0;
+  const cost = g.travelTime.bind(g);
+  g.travelTime = (edge) => {
+    assert.ok(++probes < 200, "revisited redundant paths");
+    return cost(edge);
+  };
+  const route = g.route(h);
+  assert.equal(route.dst, t.id);
+  assert.equal(g.asPath(h, route.route).length, stages * 2 + 1);
+  assert.ok(g.contiguousAreas());
+  const isolated = g.add("router", 870, 400, null, true);
+  const wire = g.connect(isolated, join, 0.5);
+  assert.ok(wire);
+  assert.equal(g.contiguousAreas(), false, "local split invalidates fast path");
+  g.remove(wire);
+  assert.equal(g.contiguousAreas(), true, "topology cache invalidated after removal");
+});
+
+test("extended AS numbers avoid reserved and repeated identifiers; LAN octets remain valid", () => {
+  const ids = new Set(Array.from({ length: 2200 }, (_, i) => asName(i)));
+  assert.equal(ids.size, 2200);
+  assert.ok(!ids.has("AS65535"));
+  assert.equal(asName(1054), "AS65534");
+  assert.equal(asName(1055), "AS4200000000");
+  const g = new Game(empty(true));
+  g.s.nextId = 123456;
+  const r = g.add("router", 500, 360),
+    s = g.add("santa", 240, 360, "game");
+  g.connect(s, r);
+  const parts = g.address(s).split(".").map(Number);
+  assert.equal(parts[0], 10);
+  assert.ok(parts.every((part) => Number.isInteger(part) && part >= 0 && part < 256));
+});

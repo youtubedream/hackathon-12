@@ -1366,6 +1366,7 @@ dialog[data-view="settings"] > .close .icon {
 }
 /* The two branches share one IP node. The graph itself has no card grid. */
 dialog[data-view="security"],
+dialog[data-view="stats"],
 dialog[data-view="areas"] {
   --muted: #a0b6c1;
   --edge: #425a64;
@@ -2414,5 +2415,516 @@ dialog[data-view="areas"] > .secondary {
   .area > i {
     width: 44px;
     height: 44px;
+  }
+}
+/* Delivery statistics. Keep the time series and its queue on one surface. */
+dialog[data-view="stats"] {
+  overflow-y: auto;
+  --muted: #afc3cc;
+  --red: #ff7c72;
+  --edge: #415965;
+  --mint: #8ce0c2;
+  scrollbar-width: thin;
+  scrollbar-color: var(--rule) var(--deep);
+}
+dialog[data-view="stats"] .game {
+  color: #7cbaff;
+}
+dialog[data-view="stats"] .studyHead {
+  border-bottom: 1px solid var(--edge);
+}
+dialog[data-view="stats"] .close {
+  margin-left: auto;
+}
+.reportLayout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(290px, 25vw, 395px);
+  gap: clamp(24px, 4vw, 74px);
+  padding-top: 23px;
+}
+.reportMain {
+  min-width: 0;
+}
+.reportFilters,
+.goodsFilter,
+.timeFilter,
+.volumeLegend,
+.volumeLegend span,
+.outstanding h3 {
+  display: flex;
+  align-items: center;
+}
+.reportFilters {
+  gap: 18px;
+  justify-content: space-between;
+}
+.goodsFilter button,
+.timeFilter button {
+  height: 38px;
+  font-size: 14px;
+  white-space: nowrap;
+}
+.goodsFilter {
+  gap: 20px;
+}
+.goodsFilter button {
+  gap: 6px;
+  color: var(--muted);
+  border-bottom: 3px solid transparent;
+  border-radius: 0;
+  padding: 0 2px;
+}
+.goodsFilter button[aria-pressed="true"] {
+  color: white;
+  border-color: var(--amber);
+}
+.goodsFilter .icon {
+  width: 21px;
+  height: 21px;
+}
+.timeFilter {
+  background: #13262f;
+  gap: 2px;
+  padding: 3px;
+}
+.timeFilter button {
+  padding: 0 16px;
+  height: 32px;
+  font-size: 13px;
+  color: #c1d3db;
+}
+.timeFilter button[aria-pressed="true"] {
+  background: #46606e;
+  color: white;
+}
+.volumeLegend {
+  gap: 28px;
+  margin: 24px 0 17px;
+}
+.volumeLegend span {
+  gap: 6px;
+  color: var(--amber);
+}
+.volumeLegend span + span {
+  color: var(--mint);
+}
+.volumeLegend .icon {
+  height: 20px;
+  width: 20px;
+}
+.volumeLegend b {
+  font-size: 24px;
+  line-height: 1;
+  margin-left: 4px;
+}
+.volumeLegend small {
+  font-size: 13px;
+  color: #cbdae0;
+  align-self: end;
+}
+.volumeLegend > small {
+  margin-left: auto;
+  font-size: 12px;
+}
+.plot {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr);
+  grid-template-rows: clamp(146px, 29dvh, 360px) 30px;
+  color: var(--muted);
+}
+.plot b {
+  font-weight: 570;
+  font-size: 13px;
+}
+.yaxis,
+.xaxis {
+  display: flex;
+  justify-content: space-between;
+}
+.yaxis {
+  flex-direction: column;
+  text-align: right;
+  padding-right: 10px;
+  margin: -9px 0;
+}
+.xaxis {
+  grid-column: 2;
+  align-items: center;
+}
+.traces {
+  position: relative;
+  cursor: crosshair;
+  touch-action: pan-y;
+}
+.traces > svg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+.letterTrace {
+  stroke: var(--amber);
+  stroke-width: 2;
+  stroke-dasharray: 4 4;
+}
+.giftTrace {
+  stroke: var(--mint);
+  stroke-width: 2.4;
+}
+.volumeFill {
+  fill: #78dcb01c;
+}
+.noTraffic {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  padding: 4px 10px;
+  white-space: nowrap;
+  background: var(--deep);
+  font-size: 13px;
+}
+#probe {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  pointer-events: none;
+  border-left: 1px solid #d4e4e9;
+}
+#sampleText {
+  display: block;
+  position: absolute;
+  top: 3px;
+  color: white;
+  background: #0f212bee;
+  white-space: nowrap;
+  font-size: 13px;
+  padding: 6px 10px;
+}
+.outstanding {
+  margin-top: 20px;
+}
+.outstanding h3,
+.reportTotals h3 {
+  border-bottom: 1px solid var(--edge);
+  padding-bottom: 11px;
+  margin: 0;
+  font-size: 17px;
+  letter-spacing: 0.03em;
+}
+.outstanding h3 b {
+  font-size: 16px;
+  color: var(--muted);
+  margin-left: auto;
+}
+.waitList {
+  max-height: clamp(143px, calc(71dvh - 310px), 720px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #536a75 transparent;
+}
+.waitList > p {
+  text-align: center;
+  padding-block: 12px;
+}
+.waitEntry {
+  display: grid;
+  grid-template-columns: 25px minmax(60px, 1fr) minmax(90px, 1.5fr) minmax(98px, 2fr) 54px 19px;
+  width: 100%;
+  gap: 10px;
+  text-align: left;
+  min-height: 44px;
+  border-bottom: 1px solid #344d58;
+  border-radius: 0;
+  font-size: 14px;
+}
+.waitEntry .icon {
+  height: 21px;
+  width: 21px;
+}
+.waitEntry .icon:last-child {
+  color: var(--muted);
+  width: 17px;
+}
+.waitEntry span {
+  color: #bbd0da;
+}
+.waitEntry.urgent span + span,
+.waitEntry.urgent strong {
+  color: var(--amber);
+}
+.waitEntry strong {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.waitEntry:focus-visible {
+  outline-offset: -3px;
+}
+.reportTotals {
+  min-width: 0;
+}
+.reportTotals h3 {
+  margin-bottom: 19px;
+  padding-top: 2px;
+}
+.reportTotals .big {
+  font-size: clamp(28px, 2.6vw, 42px);
+}
+.reportTotals .big .icon {
+  width: 0.75em;
+  height: 0.75em;
+  color: var(--mint);
+}
+.reportTotals .best b {
+  font-size: 17px;
+}
+.reportTotals .health {
+  margin: 23px 0 18px;
+}
+.reportTotals .health > div {
+  background: #3c5662;
+}
+.reportTotals .row {
+  font-size: 14px;
+  min-height: 39px;
+}
+.reportTotals .metrics-list {
+  padding-top: 12px;
+}
+@media (hover: hover) {
+  .waitEntry:hover,
+  .timeFilter button:hover {
+    background-color: #344c59;
+  }
+  .goodsFilter button:hover {
+    color: white;
+  }
+}
+@media (max-width: 1020px) {
+  .reportLayout {
+    grid-template-columns: minmax(0, 1fr) 258px;
+    gap: 24px;
+  }
+  .timeFilter button {
+    padding-inline: 10px;
+  }
+  .goodsFilter {
+    gap: 12px;
+  }
+  .waitEntry {
+    font-size: 13px;
+    gap: 6px;
+    grid-template-columns: 23px minmax(56px, 1fr) minmax(75px, 1fr) minmax(90px, 1.5fr) 46px 16px;
+  }
+  .reportTotals .row {
+    min-height: 36px;
+    font-size: 12px;
+  }
+  .reportTotals .record {
+    gap: 8px;
+  }
+  .reportTotals .best b {
+    font-size: 15px;
+  }
+}
+@media (max-width: 847px) {
+  .reportLayout {
+    display: block;
+    padding-top: 16px;
+  }
+  .reportTotals {
+    margin-top: 25px;
+  }
+  .reportTotals .metrics-list {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    column-gap: 32px;
+  }
+  .reportTotals h3 {
+    margin-bottom: 12px;
+  }
+  .reportTotals .health {
+    margin: 13px 0;
+  }
+  .reportTotals .row {
+    min-height: 31px;
+  }
+  .waitList {
+    max-height: 210px;
+    overscroll-behavior: auto;
+  }
+  .volumeLegend {
+    margin: 15px 0;
+  }
+  .plot {
+    grid-template-rows: clamp(120px, 24dvh, 210px) 30px;
+  }
+  .outstanding {
+    margin-top: 10px;
+  }
+}
+@media (max-width: 580px) {
+  dialog[data-view="stats"] {
+    --gap: 16px;
+    padding-top: max(12px, env(safe-area-inset-top));
+  }
+  .reportFilters {
+    flex-wrap: wrap;
+    gap: 14px;
+  }
+  .goodsFilter,
+  .timeFilter {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .goodsFilter {
+    gap: 8px;
+  }
+  .goodsFilter button {
+    font-size: 13px;
+    gap: 5px;
+    height: 32px;
+  }
+  .timeFilter button {
+    flex: 1;
+    height: 29px;
+    font-size: 12px;
+  }
+  .reportLayout {
+    padding-top: 10px;
+  }
+  .volumeLegend {
+    gap: 14px;
+  }
+  .volumeLegend span {
+    font-size: 12px;
+    gap: 4px;
+  }
+  .volumeLegend b {
+    font-size: 19px;
+  }
+  .volumeLegend small,
+  .volumeLegend > small,
+  .plot b {
+    font-size: 11px;
+  }
+  .volumeLegend .icon {
+    height: 17px;
+    width: 17px;
+  }
+  .plot {
+    grid-template-columns: 26px minmax(0, 1fr);
+    grid-template-rows: clamp(100px, 21dvh, 189px) 27px;
+  }
+  .yaxis {
+    padding-right: 7px;
+  }
+  #sampleText {
+    font-size: 11px;
+    padding: 5px 7px;
+  }
+  .waitEntry {
+    gap: 6px;
+    min-height: 43px;
+    grid-template-columns: 22px 1fr minmax(92px, 1.5fr) 49px 14px;
+  }
+  .waitEntry span:first-of-type {
+    display: none;
+  }
+  .outstanding h3,
+  .reportTotals h3 {
+    font-size: 15px;
+  }
+  .reportTotals .metrics-list {
+    display: block;
+  }
+  .reportTotals .row {
+    font-size: 13px;
+    min-height: 34px;
+  }
+  .reportTotals .big {
+    font-size: 32px;
+  }
+}
+@media (max-width: 369px) {
+  .volumeLegend > small {
+    font-size: 10px;
+  }
+  .volumeLegend span > small {
+    display: none;
+  }
+  .volumeLegend {
+    gap: 9px;
+  }
+  .volumeLegend b {
+    font-size: 17px;
+    margin-left: 1px;
+  }
+  #sampleText {
+    font-size: 10px;
+  }
+  .waitEntry {
+    font-size: 12px;
+  }
+}
+@media (min-width: 651px) and (min-height: 521px) {
+  #panel.left {
+    top: calc(var(--top) + 105px);
+    max-height: calc(100dvh - var(--top) - 146px - var(--height) - var(--bottom));
+  }
+}
+
+@media (max-width: 390px) {
+  .shelf .zoom {
+    visibility: hidden;
+  }
+}
+.techCost {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  position: absolute;
+  bottom: calc(100% + 12px);
+  pointer-events: none;
+  left: 50%;
+  transform: translateX(-50%);
+  color: var(--amber);
+  font-size: clamp(14px, 1.15vw, 18px);
+  font-weight: 760;
+}
+.techCost .icon {
+  width: 1em;
+  height: 1em;
+}
+.techCost.unfunded {
+  color: #c0cfd4;
+}
+.techCost.unfunded .icon {
+  opacity: 0.7;
+}
+@media (max-width: 650px) and (orientation: portrait) {
+  .techCost {
+    left: calc(100% + 12px);
+    bottom: 50%;
+    transform: translateY(50%);
+    font-size: 14px;
+  }
+  .techNode[data-tech^="routing"] .techCost {
+    left: auto;
+    right: calc(100% + 12px);
+  }
+}
+@media (max-width: 352px) and (orientation: portrait) {
+  .techCost {
+    font-size: 12px;
+    gap: 3px;
+  }
+}
+@media (max-height: 520px) and (orientation: landscape) {
+  .techCost {
+    font-size: 11px;
+    bottom: calc(100% + 6px);
   }
 }

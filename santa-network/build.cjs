@@ -45,6 +45,17 @@ function guiReferences() {
     );
   return '<template id="guiReferences">' + content.join("\n") + "</template>";
 }
+// The unbundled index works as a file as well. Generate its reference
+// template from the same Markdown so local users have clickable sources
+// without fetching Markdown or running a server.
+function referenceAsset() {
+  return (
+    "// Generated from GUI-SOURCES.md with node build.cjs --sync-references.\n" +
+    'document.body.insertAdjacentHTML("beforeend",' +
+    JSON.stringify(guiReferences()) +
+    ");\n"
+  );
+}
 function licenses() {
   const rows = fs
     .readdirSync(file("assets/licenses"))
@@ -63,16 +74,19 @@ function bundle() {
   );
   const html = read("index.html")
     .replace(/<link rel="stylesheet" href="style.css"\s*\/?>/, () => `<style>${css}</style>`)
+    .replace('<script src="assets/references.js"></script>', () => guiReferences())
     .replace(/<script src="([^"]+)"><\/script>/g, (_, name) => `<script>${read(name)}</script>`)
-    .replace("</body>", () => licenses() + guiReferences() + "\n</body>");
+    .replace("</body>", () => licenses() + "\n</body>");
   if (/<script src=|<link rel="stylesheet"|url\(["']?assets\//.test(html))
     throw new Error("Some assets were not inlined");
   return html;
 }
-if (require.main === module) {
+if (require.main === module && process.argv[2] === "--sync-references") {
+  fs.writeFileSync(file("assets/references.js"), referenceAsset());
+} else if (require.main === module) {
   const out = path.resolve(process.argv[2] || "Santa-Network.html");
   if (out === file("index.html")) throw new Error("Choose an output file other than index.html");
   fs.writeFileSync(out, bundle());
   console.log(out);
 }
-module.exports = { bundle };
+module.exports = { bundle, referenceAsset };

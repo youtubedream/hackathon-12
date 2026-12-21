@@ -110,7 +110,11 @@ class Board {
     return { scale, center };
   }
   resize() {
-    const { width: w, height: h } = this.svg.getBoundingClientRect();
+    // A freshly mounted or hidden iframe may not have a layout box yet.
+    // The resize observer replaces this provisional viewport once visible.
+    const box = this.svg.getBoundingClientRect();
+    const w = box.width || window.innerWidth || this.w || 320;
+    const h = box.height || window.innerHeight || this.h || 568;
     this.w = w;
     this.h = h;
     this.tall = w < 0.71 * h;
@@ -142,6 +146,20 @@ class Board {
     const regionHeight = this.tall ? Network.AREA_W : Network.AREA_H;
     const fit = Math.min((this.w - 20) / regionWidth, (this.h - (this.h < 520 ? 130 : 210)) / regionHeight);
     this.zoom = clamp(Math.max(fit, 0.275) / this.base, 0.48, this.maxZoom);
+    this.transform();
+    this.draw();
+  }
+  focusHome(n) {
+    this.tween = null;
+    this.manual = true;
+    this.center = this.local(n);
+    this.zoom = clamp(Math.max(this.base, 0.86) / this.base, 0.48, this.maxZoom);
+    // Leave the house visible beside the inspector or above the mobile sheet.
+    const sheet = this.w <= 650 && this.h > 520;
+    const short = this.h <= 520;
+    const x = this.w * (sheet ? 0.5 : short ? 0.68 : 0.63);
+    const y = this.h * (sheet ? 0.27 : 0.47);
+    this.pan = { x: x - this.mid.x, y: y - this.mid.y };
     this.transform();
     this.draw();
   }
@@ -488,8 +506,16 @@ class Board {
     const marks = new Map(),
       placed = [];
     const u = this.unit;
-    const routes = this.g.s.links.map((e) => {
-      const path = this.g.path(e).map((p) => this.local(p));
+    const geometry = this.g.s.links.map((e) => this.g.path(e));
+    if (this.g.s.opening)
+      geometry.push(
+        this.g.plan(
+          this.g.homes()[0],
+          this.g.s.nodes.find((n) => n.kind === "router"),
+        ),
+      );
+    const routes = geometry.map((points) => {
+      const path = points.map((p) => this.local(p));
       const xs = path.map((p) => p.x),
         ys = path.map((p) => p.y);
       return { path, x1: Math.min(...xs), x2: Math.max(...xs), y1: Math.min(...ys), y2: Math.max(...ys) };
@@ -685,7 +711,7 @@ class Board {
       // Print district names on the boundary, away from the balloons of
       // the highest houses. Prefer the left margin unless a line crosses it.
       const residents = this.g.s.nodes.filter((n) => n.region === area.index).map((n) => this.local(n));
-      const anchors = [0.22, 0.5, 0.78];
+      const anchors = [0.28, 0.5, 0.72];
       const rank = (t) => {
         let score = t;
         for (const q of residents) {

@@ -49,7 +49,14 @@ const Network = (() => {
   }
   // Reserve the two documentation ranges, then use private ASN space.
   const asName = (index) =>
-    "AS" + (index < 16 ? 64496 + index : index < 32 ? 65536 + index - 16 : 64512 + index - 32);
+    "AS" +
+    (index < 16
+      ? 64496 + index
+      : index < 32
+        ? 65536 + index - 16
+        : index < 1055
+          ? 64512 + index - 32
+          : 4200000000 + index - 1055);
   const COST = { router: 40, santa: 60, link: 5 };
   const REWARD = 10;
   const LATE = 35,
@@ -59,6 +66,9 @@ const Network = (() => {
   const X = 1200,
     Y = 800,
     DT = 0.05;
+  // Events at an exact second finish the preceding sample. This prevents
+  // the last point from jumping to zero at every whole-second boundary.
+  const sampleSecond = (t) => Math.max(0, Math.ceil(t - 1e-7) - 1);
   const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
   const other = (e, id) => (e.a === id ? e.b : e.a);
   const portLimit = (n) => (n.kind === "router" ? 6 + 3 * n.level : 1);
@@ -252,6 +262,8 @@ const Network = (() => {
       opening: false,
       requests: 0,
       recent: [],
+      history: [],
+      historyFrom: 0,
       lastPenalty: null,
       lastDelivery: null,
       nextHome: 0,
@@ -266,6 +278,10 @@ const Network = (() => {
       this.s = state || empty();
       this.s.rings ??= 0;
       this.s.recent ??= [];
+      // Older v3 saves can continue. Do not fabricate samples for time
+      // before recording started in that game.
+      this.s.history ??= [];
+      this.s.historyFrom ??= sampleSecond(this.s.time);
       this.reindex();
     }
     areas() {
@@ -313,6 +329,72 @@ const Network = (() => {
     event(type, data = {}) {
       this.s.events.push({ type, ...data });
     }
+    // Sparse one-second samples: time, toy requests and deliveries, then
+    // game-console requests and deliveries. A retry is not a new letter.
+    record(home, delivered) {
+      const { history, time } = this.s;
+      const second = sampleSecond(time);
+      if (history.at(-1)?.[0] !== second) history.push([second, 0, 0, 0, 0]);
+      const channel = this.nodes.get(home).job === "toy" ? 1 : 3;
+      history.at(-1)[channel + Number(delivered)]++;
+    }
+    activity(windowSeconds = 60, job = "all") {
+      const end = sampleSecond(this.s.time);
+      const span = [60, 600, 3600].includes(windowSeconds) ? windowSeconds : 60;
+      const start = Math.max(this.s.historyFrom, end - span + 1);
+      const seconds = end - start + 1;
+      const count = Math.min(60, seconds);
+      const boundary = (i) => Math.ceil((i * seconds) / count);
+      const bins = Array.from({ length: count }, (_, i) => ({
+        from: start + boundary(i),
+        seconds: boundary(i + 1) - boundary(i),
+        sent: 0,
+        delivered: 0,
+      }));
+      let sent = 0,
+        delivered = 0;
+      for (const [second, m1, d1, m2, d2] of this.s.history) {
+        if (second < start || second > end) continue;
+        const bin = bins[Math.floor(((second - start) * count) / seconds)];
+        const letters = job === "toy" ? m1 : job === "game" ? m2 : m1 + m2;
+        const gifts = job === "toy" ? d1 : job === "game" ? d2 : d1 + d2;
+        bin.sent += letters;
+        bin.delivered += gifts;
+        sent += letters;
+        delivered += gifts;
+      }
+      return { sent, delivered, bins, seconds };
+    }
+    waitingHomes(job = "all") {
+      const pending = new Map(this.s.orders.map((o) => [o.home, o]));
+      const list = [];
+      for (const h of this.homes()) {
+        if (job !== "all" && h.job !== job) continue;
+        const o = pending.get(h.id);
+        const connected = !!this.parent(h);
+        if (!o && connected) continue;
+        const unreachable = connected && o.phase === "waiting" && !this.route(h);
+        const state = !connected
+          ? "unwired"
+          : unreachable
+            ? "unreachable"
+            : o.late
+              ? "late"
+              : o.phase === "working" && o.at === o.dst
+                ? "working"
+                : o.phase === "queued" || o.phase === "ready"
+                  ? "queue"
+                  : o.phase === "waiting"
+                    ? "waiting"
+                    : o.gift
+                      ? "delivering"
+                      : "request";
+        list.push({ home: h, age: o?.age || 0, state, urgent: !connected || unreachable || !!o?.late });
+      }
+      return list.sort(
+        (a, b) => Number(b.urgent) - Number(a.urgent) || b.age - a.age || a.home.id - b.home.id,
+      );
+    }
     rate() {
       const span = Math.min(RATE_WINDOW, Math.max(1, this.s.time));
       return (this.s.recent.length * REWARD) / span;
@@ -342,7 +424,7 @@ const Network = (() => {
       if (!r) return "未接続";
       return (
         "10." +
-        Math.floor(r.id / 256) +
+        (Math.floor(r.id / 256) % 256) +
         "." +
         (r.id % 256) +
         "." +
@@ -529,7 +611,8 @@ const Network = (() => {
         : n.spent + (n.kind === "link" ? 0 : this.neighbors(n).reduce((s, e) => s + e.spent, 0));
     }
     remove(n) {
-      if (!n || n.kind === "home" || !(n.kind === "link" ? this.links : this.nodes).has(n.id)) return false;
+      if (!n || n.kind === "home" || (n.kind === "link" ? this.links : this.nodes).get(n.id) !== n)
+        return false;
       if (n.starter || this.s.opening) return false;
       const edges = new Set(n.kind === "link" ? [n] : this.neighbors(n));
       this.pay(-this.refund(n));
@@ -600,6 +683,39 @@ const Network = (() => {
     travelTime(e) {
       return Math.max(0.38, e.len / (305 * (1 + e.level * 0.34)));
     }
+    // Topology changes much less often than queue occupancy. Share the
+    // local connectivity test between every request until the next edit.
+    // With connected regions, a path that leaves an AS and comes back
+    // cannot be optimal: an internal replacement uses fewer AS hops.
+    // A deliberately split AS needs the more general label search below.
+    contiguousAreas() {
+      if (this.areaRevision === this.revision) return this.contiguous;
+      this.areaRevision = this.revision;
+      this.contiguous = true;
+      const visited = new Set(),
+        seen = new Set();
+      for (const start of this.s.nodes) {
+        if (start.kind !== "router" || visited.has(start.id) || !this.neighbors(start).length) continue;
+        if (seen.has(start.region)) {
+          this.contiguous = false;
+          break;
+        }
+        seen.add(start.region);
+        const stack = [start];
+        visited.add(start.id);
+        while (stack.length) {
+          const n = stack.pop();
+          for (const e of this.neighbors(n)) {
+            const v = this.nodes.get(other(e, n.id));
+            if (v.kind === "router" && v.region === n.region && !visited.has(v.id)) {
+              visited.add(v.id);
+              stack.push(v);
+            }
+          }
+        }
+      }
+      return this.contiguous;
+    }
     // Keep separate path labels when two routes have visited different ASes.
     // A shorter path that revisits an AS is not necessarily a valid substitute.
     route(home, accepted = 0) {
@@ -608,6 +724,7 @@ const Network = (() => {
       const pinned = accepted || ingress.policy[home.job];
       const dynamic = this.s.routing >= 1,
         transit = this.s.routing >= 2;
+      const singleLabel = transit && this.contiguousAreas();
       const seed = { id: ingress.id, cost: 0, areas: [ingress.region], path: [this.neighbors(home)[0].id] };
       const labels = new Map([[ingress.id, [seed]]]),
         open = [seed];
@@ -642,7 +759,8 @@ const Network = (() => {
             continue;
           }
           const previous = labels.get(v.id) || [];
-          const dominates = (a, b) => compare(a, b) <= 0 && a.areas.every((as) => b.areas.includes(as));
+          const dominates = (a, b) =>
+            compare(a, b) <= 0 && (singleLabel || a.areas.every((as) => b.areas.includes(as)));
           if (previous.some((a) => dominates(a, next))) continue;
           for (const old of previous) if (dominates(next, old)) old.stale = true;
           labels.set(v.id, [...previous.filter((a) => !a.stale), next]);
@@ -706,6 +824,7 @@ const Network = (() => {
         this.s.delivered++;
         this.s.lastDelivery = this.s.time;
         this.s.recent.push(this.s.time);
+        this.record(o.home, true);
         if (!this.s.sandbox) this.s.points += REWARD;
         this.nodes.get(o.home).ready = this.s.time + Math.max(0.85, 1.65 - this.s.security * 0.14);
         this.event("delivered", { id: o.home });
@@ -771,6 +890,7 @@ const Network = (() => {
         if (!o.sent) {
           o.sent = true;
           s.requests++;
+          this.record(o.home, false);
         }
         o.edge = e.id;
         o.phase = "travel";
@@ -898,6 +1018,8 @@ const Network = (() => {
       const s = this.s;
       if (s.ended || s.opening) return;
       s.time += DT;
+      const oldest = sampleSecond(s.time) - 3599;
+      while (s.history.length && s.history[0][0] < oldest) s.history.shift();
       while (s.recent.length && s.recent[0] <= s.time - RATE_WINDOW) s.recent.shift();
       for (const n of this.homes()) if (n.ready <= s.time && !this.pending(n)) this.request(n);
       for (const o of s.orders) {
@@ -967,6 +1089,29 @@ const Network = (() => {
     if (![state.nextHome, state.nextRisk, state.slowUntil].every(Number.isFinite)) return null;
     if (!Array.isArray(state.recent) || state.recent.some((t) => !Number.isFinite(t) || t > state.time))
       return null;
+    const lastSecond = sampleSecond(state.time);
+    if (state.history !== undefined || state.historyFrom !== undefined) {
+      if (
+        !Number.isSafeInteger(state.historyFrom) ||
+        state.historyFrom < 0 ||
+        state.historyFrom > lastSecond ||
+        !Array.isArray(state.history) ||
+        state.history.length > 3600
+      )
+        return null;
+      let previous = Math.max(state.historyFrom - 1, lastSecond - 3600);
+      for (const sample of state.history) {
+        if (
+          !Array.isArray(sample) ||
+          sample.length !== 5 ||
+          !sample.every((x) => Number.isSafeInteger(x) && x >= 0) ||
+          sample[0] <= previous ||
+          sample[0] > lastSecond
+        )
+          return null;
+        previous = sample[0];
+      }
+    }
     const ids = new Set(),
       homes = new Set(),
       validPoint = (p) => p && Number.isFinite(p.x) && Number.isFinite(p.y);

@@ -4,7 +4,7 @@ const assert = require("node:assert/strict");
 const { Script } = require("node:vm");
 const fs = require("node:fs");
 const path = require("node:path");
-const { bundle } = require("../build.cjs");
+const { bundle, referenceAsset } = require("../build.cjs");
 
 test("the portable HTML is self-contained, reproducible and has no visible title banner", () => {
   const page = bundle();
@@ -21,7 +21,7 @@ test("the portable HTML is self-contained, reproducible and has no visible title
     .filter((f) => f.endsWith(".txt"));
   assert.equal(page.match(/<details>/g).length, licenseFiles.length + 4);
   const scripts = [...page.matchAll(/<script>([\s\S]*?)<\/script>/g)];
-  assert.equal(scripts.length, 5);
+  assert.equal(scripts.length, 6);
   for (const [, script] of scripts) assert.doesNotThrow(() => new Script(script));
 });
 
@@ -79,6 +79,9 @@ test("the offline source index contains a timestamped game or original GUI manua
     "研究ツリー",
     "研究内容",
     "配送状況",
+    "通信量のグラフ",
+    "配達待ちの家",
+    "配線しながら",
     "再開",
     "効果音",
     "遊び方",
@@ -128,4 +131,17 @@ test("sound clips are bundled PCM files with no clipped peaks or external downlo
     assert.ok(peak > 1600 && peak < 25000);
     assert.ok(clip.gain > 0 && clip.gain < 1);
   }
+});
+
+test("the unbundled game and offline edition share the indexed GUI sources", () => {
+  const stored = fs.readFileSync(path.join(__dirname, "../assets/references.js"), "utf8");
+  assert.equal(
+    stored,
+    referenceAsset(),
+    "after editing GUI-SOURCES.md run node build.cjs --sync-references",
+  );
+  const template = bundle().match(/<template id="guiReferences">[\s\S]*?<\/template>/)[0];
+  assert.ok(stored.includes(JSON.stringify(template)));
+  assert.equal((template.match(/<p><strong>/g) || []).length, 36);
+  assert.equal((bundle().match(/id="guiReferences"/g) || []).length, 1);
 });

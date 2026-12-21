@@ -1,0 +1,351 @@
+"use strict";
+// Build a local test page. A sandboxed frame with a unique origin prevents
+// these simulated campaigns from reading or writing the player's saves.
+const fs = require("node:fs");
+const { bundle } = require("../build.cjs");
+
+async function exercise() {
+  const results = [];
+  const check = (v, message) => {
+    if (!v) throw Error(message);
+    results.push(message);
+  };
+  const find = (selector) => {
+    const node = document.querySelector(selector);
+    if (!node) throw Error("Missing " + selector);
+    return node;
+  };
+  const click = (selector) => find(selector).click();
+  const rect = (selector) => find(selector).getBoundingClientRect();
+  const center = (selector) => {
+    const r = rect(selector);
+    return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+  };
+  const keydown = (key, el = document) =>
+    el.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key,
+        code: key === " " ? "Space" : "Key" + key.toUpperCase(),
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+  const pointer = (type, p, el = svg) =>
+    el.dispatchEvent(
+      new PointerEvent("pointer" + type, {
+        bubbles: true,
+        clientX: p.x,
+        clientY: p.y,
+        pointerId: 7,
+        pointerType: "mouse",
+        button: 0,
+        buttons: type === "up" ? 0 : 1,
+      }),
+    );
+  const drag = (a, b) => {
+    const p = board.screen(a),
+      q = board.screen(b);
+    pointer("down", p, $("node" + a.id));
+    pointer("move", q);
+    pointer("up", q);
+  };
+  const tapNode = (n) => {
+    const p = board.screen(n);
+    pointer("down", p, $("node" + n.id));
+    pointer("up", p);
+  };
+  const step = (until, limit = 40) => {
+    for (let i = 0; i < limit / Network.DT && !until(); i++) {
+      game.tick();
+      if (s.events.length) handleEvents();
+    }
+    if (!until()) throw Error("Simulation timed out at " + s.time + " s");
+    board.fit();
+    hud();
+  };
+  const validSite = (type) => {
+    const sites = [];
+    for (let x = 140; x < 1070; x += 30)
+      for (let y = 90; y < 728; y += 30) {
+        const world = { x, y },
+          q = board.screen(world);
+        if (
+          q.x < 48 ||
+          q.x > innerWidth - 48 ||
+          q.y < 99 ||
+          q.y > innerHeight - 144 ||
+          game.placeError(type, x, y)
+        )
+          continue;
+        sites.push(world);
+      }
+    return sites.sort((a, b) => Network.dist(a, game.nodes.get(2)) - Network.dist(b, game.nodes.get(2)))[0];
+  };
+  const checkIcons = () =>
+    check(
+      Array.from(document.querySelectorAll("use")).every((u) => !!$(u.getAttribute("href").slice(1))),
+      "all visible SVG symbols resolve",
+    );
+  const checkFit = (label) =>
+    check($("modal").scrollWidth <= $("modal").clientWidth + 1, label + " has no horizontal overflow");
+  try {
+    // Synthetic events do not own a native pointer. The native drag path is
+    // exercised separately in Chrome. Here the test sends each event itself.
+    Element.prototype.setPointerCapture = () => {};
+    sound = false;
+    speed = 0;
+    hud();
+    check(
+      board.w === window.innerWidth && board.h === window.innerHeight && board.w > 0 && board.h > 0,
+      "viewport matches the mounted frame",
+    );
+    const [santa, r, h] = s.nodes;
+    check(
+      game.homes().length === 1 &&
+        s.nodes.length === 3 &&
+        s.links.length === 1 &&
+        !game.parent(h) &&
+        game.parent(santa) === r,
+      "one family and a separate LAN",
+    );
+    check(
+      $("dock").hidden && !!$("exampleWire") && !document.querySelector("header,h1"),
+      "first wire is the sole build prompt",
+    );
+    checkIcons();
+    const wish = board.wishes.get(h.id);
+    check(!board.tall || wish.x !== 0, "portrait guide and request balloon do not overlap");
+    const original = $("line" + s.links[0].id);
+    drag(h, r);
+    check(
+      game.parent(h) === r && !s.opening && s.points === 0 && !$("exampleWire"),
+      "wire starts at the child",
+    );
+    check(original === $("line" + s.links[0].id), "an unrelated line retains its DOM node");
+    step(() => s.orders.some((o) => o.phase === "travel" && !o.gift));
+    check(!!find('#traffic use[href="#i-mail"]'), "letter moves on the route");
+    step(() => s.orders.some((o) => o.phase === "travel" && o.gift));
+    check(s.points === 0 && !!find('#traffic use[href="#i-gift"]'), "gift is visible before any payment");
+    step(() => s.delivered === 1);
+    check(s.points === 10, "first return earns ten points");
+    step(() => game.homes().length === 2);
+    check(
+      s.delivered === 3 && !$("dock").hidden && !document.querySelector("[data-tool=santa]"),
+      "first milestone at three",
+    );
+    const h2 = game.homes()[1];
+    tapNode(h2);
+    tapNode(r);
+    check(game.parent(h2) === r, "two taps connect the second house");
+    step(() => game.homes().length === 3);
+    const h3 = game.homes()[2];
+    check(
+      s.delivered === 6 && find("[data-tool=santa]") && find("[data-tool=security]"),
+      "specialists unlock at six",
+    );
+    drag(h3, r);
+    step(() => game.homes().length === 4);
+    const h4 = game.homes()[3];
+    check(h4.job === "game" && s.delivered === 10, "console request at ten");
+    click("[data-tool=santa]");
+    check(
+      !$("specialties").hidden && $("specialties").childElementCount === 2 && !modal,
+      "category contains both specialists",
+    );
+    const toolButton = find("[data-build=game]");
+    const p = board.screen(validSite("santa"));
+    pointer("down", center("[data-build=game]"), toolButton);
+    pointer("move", p, toolButton);
+    check(!!document.querySelector(".ghost.santa"), "placement preview follows the palette drag");
+    pointer("up", p, toolButton);
+    const second = s.nodes.at(-1);
+    check(
+      second.kind === "santa" &&
+        second.job === "game" &&
+        !game.parent(second) &&
+        !modal &&
+        $("panel").hidden &&
+        !shelf,
+      "release places only the selected specialist",
+    );
+    board.fit();
+    drag(second, r);
+    drag(h4, r);
+    check(game.route(h4)?.dst === second.id, "console order reaches its own specialist");
+    checkIcons();
+    step(() => s.points >= 50);
+    const before = s.points;
+    click("[data-tool=security]");
+    checkFit("research");
+    check(
+      modal === "security" && document.querySelectorAll("[data-tech]").length === 10,
+      "IP and two technology branches",
+    );
+    click('[data-tech="security-0"]');
+    click('[data-act="buy"]');
+    check(
+      s.security === 1 &&
+        s.points === before - 45 &&
+        find('[data-tech="security-0"]').classList.contains("known"),
+      "research charges once",
+    );
+    click("#modal .close");
+    keydown("p");
+    check(modal === "stats" && $("traces"), "P opens the throughput view");
+    click("[data-period='600']");
+    click("[data-goods=game]");
+    checkFit("statistics");
+    check(
+      find("[data-period='600']").getAttribute("aria-pressed") === "true" &&
+        find("[data-goods=game]").getAttribute("aria-pressed") === "true",
+      "period and specialty filters",
+    );
+    keydown("ArrowLeft", $("traces"));
+    check(
+      !$("probe").hidden && $("sampleText").textContent.includes("配達"),
+      "chart cursor reports a time interval",
+    );
+    click("[data-goods=all]");
+    const first = find("[data-jump]");
+    const id = Number(first.dataset.jump);
+    first.click();
+    const target = board.screen(game.nodes.get(id)),
+      panel = rect("#panel");
+    check(!modal && pick === id && $("panel").hidden === false, "waiting row selects its own family");
+    check(
+      target.x > 0 &&
+        target.x < innerWidth &&
+        target.y > 0 &&
+        target.y < innerHeight &&
+        (target.x < panel.left ||
+          target.x > panel.right ||
+          target.y < panel.top ||
+          target.y > panel.bottom),
+      "family remains visible outside the inspector",
+    );
+    click("#panel .close");
+    board.fit();
+    board.magnify(1.5);
+    const point = board.screen(r),
+      edge = { x: 2, y: innerHeight * 0.4 },
+      origin = board.pan.x;
+    pointer("down", point, $("node" + r.id));
+    pointer("move", edge);
+    scrollWire(1000, 0.016);
+    scrollWire(1280, 0.016);
+    check(board.pan.x > origin, "holding a wire near the edge scrolls a zoomed map");
+    window.dispatchEvent(new Event("blur"));
+    check(
+      !gesture && !pointers.size && !$("preview").childElementCount,
+      "interrupted gesture leaves no wire",
+    );
+    board.fit();
+    click("#menu");
+    click("[data-act=switch]");
+    check(s.sandbox && s.opening && game.homes().length === 1, "sandbox starts separately");
+    click("#menu");
+    click("[data-act=switch]");
+    check(
+      !s.sandbox && s.security === 1 && s.points === before - 45 && s.delivered >= 10 && !speed,
+      "normal orders and budget return paused",
+    );
+    click("#menu");
+    click("[data-act=credits]");
+    checkFit("references");
+    check(
+      document.querySelectorAll("#modal .references p").length >= 36,
+      "embedded credits include every interface source",
+    );
+    click("#modal .close");
+    click("[data-act=new]");
+    click("[data-act=retry]");
+    check(
+      s.opening && s.points === 0 && s.delivered === 0 && s.nodes.length === 3 && !modal,
+      "explicit reset restores the opening state",
+    );
+    checkIcons();
+    const offline = new OfflineAudioContext(1, 24000, 24000);
+    const sounds = await Promise.all(
+      Object.values(SOUNDS).map((clip) => {
+        const bytes = Uint8Array.from(atob(clip.sample), (c) => c.charCodeAt(0));
+        return offline.decodeAudioData(bytes.buffer);
+      }),
+    );
+    check(
+      sounds.length === 8 &&
+        sounds.every(
+          (b) =>
+            b.duration > 0 &&
+            b.numberOfChannels === 1 &&
+            b.getChannelData(0).some((v) => Math.abs(v) > 0.05),
+        ),
+      "all eight embedded samples decode in Web Audio",
+    );
+    parent.postMessage({ pass: true, checks: results.length }, "*");
+  } catch (err) {
+    parent.postMessage(
+      {
+        pass: false,
+        checks: results.length,
+        error: err.message,
+        stack: err.stack?.split("\n").slice(0, 4).join("\n"),
+      },
+      "*",
+    );
+  }
+}
+function suite(source) {
+  const sizes = [
+    [320, 568],
+    [390, 844],
+    [709, 761],
+    [844, 390],
+    [1440, 810],
+  ];
+  const frame = document.querySelector("iframe");
+  const log = document.querySelector("pre");
+  let complete = 0;
+  function next() {
+    if (!sizes.length) {
+      log.insertAdjacentText("beforeend", "Finished " + complete + "/5");
+      frame.remove();
+      document.title = "Complete";
+      log.id = "complete";
+      return;
+    }
+    const [width, height] = sizes.shift();
+    frame.width = width;
+    frame.height = height;
+    log.insertAdjacentText("beforeend", width + "×" + height + "   ");
+    // Commit the requested frame dimensions before the sandbox starts.
+    if (frame.clientWidth !== width || frame.clientHeight !== height)
+      throw Error("Frame did not size correctly");
+    frame.srcdoc = source;
+  }
+  addEventListener("message", (e) => {
+    if (e.source !== frame.contentWindow) return;
+    if (e.data.pass) complete++;
+    log.insertAdjacentText(
+      "beforeend",
+      e.data.pass
+        ? "PASS " + e.data.checks + " checks\n"
+        : "FAIL after " + e.data.checks + " checks\n" + e.data.stack + "\n",
+    );
+    next();
+  });
+  next();
+}
+const source = bundle().replace(
+  "</body>",
+  () => "<script>(" + exercise.toString() + ")();</script></body>",
+);
+const doc = `<!doctype html><meta charset="utf-8"><title>Santa Network browser regression suite</title>
+<style>body{font:16px/1.6 system-ui;color:#243b47;background:#f5f9fa}pre{white-space:pre-wrap}iframe{border:0}</style>
+<h2>Santa Network browser regression suite</h2><pre></pre><iframe sandbox="allow-scripts"></iframe>
+<script>(${suite.toString()})(${JSON.stringify(source).replaceAll("<", "\\u003c")})</script>`;
+if (require.main === module) {
+  const dest = process.argv[2];
+  if (!dest || !dest.endsWith(".html") || dest.endsWith("index.html"))
+    throw Error("Supply an output path for the browser tests.");
+  fs.writeFileSync(dest, doc);
+}

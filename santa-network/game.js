@@ -417,6 +417,14 @@ function handleEvents() {
     show("over");
   }
 }
+function stopGesture() {
+  cancelPalette();
+  pointers.clear();
+  gesture = null;
+  pinch = null;
+  board.svg.classList.remove("panning");
+  board.clearPreview();
+}
 function run() {
   setTool("select");
   if (s.ended) show("over");
@@ -430,6 +438,7 @@ function run() {
       board.queuedFit = false;
       board.follow();
     }
+    if (!document.hidden && !modal && gesture?.moved && gesture.start) scrollWire(now, elapsed);
     const moving = board.animate(now);
     if (!modal && !s.ended && !s.opening && speed && !document.hidden) {
       debt += elapsed * speed;
@@ -448,18 +457,26 @@ function run() {
     requestAnimationFrame(draw);
   }
   requestAnimationFrame(draw);
-  window.addEventListener("resize", () => {
-    cancelPalette();
-    gesture = null;
-    pinch = null;
-    pointers.clear();
-    board.clearPreview();
+  function syncViewport() {
+    const rect = board.svg.getBoundingClientRect();
+    if (!rect.width || !rect.height || (rect.width === board.w && rect.height === board.h)) return;
+    stopGesture();
     board.resize();
-  });
+    updateTools();
+    if (modal === "areas") show("areas");
+  }
+  window.addEventListener("resize", syncViewport);
+  if (window.ResizeObserver) new ResizeObserver(syncViewport).observe(board.svg);
+  window.addEventListener("blur", stopGesture);
   window.addEventListener("pagehide", save);
   document.addEventListener("visibilitychange", () => {
-    if (document.hidden) save();
-    else prev = performance.now();
+    if (document.hidden) {
+      stopGesture();
+      save();
+    } else {
+      syncViewport();
+      prev = performance.now();
+    }
   });
   setInterval(save, 5000);
 }
@@ -722,6 +739,7 @@ function techTree() {
     return `<button class="techNode ${learned ? "known" : locked ? "future" : "ready"}" data-tech="${key}" aria-pressed="${studied === key}" style="--column:${i + 2};--row:${branch === "routing" ? 1 : 2}" aria-label="${label}　${status}　${money(cost)}">
       <span class="techIcon">${icon(glyph)}${learned ? icon("check", "seal") : locked ? icon("lock", "seal") : ""}</span>
       <span class="techName">${label}</span>
+      ${learned || locked || s.sandbox ? "" : `<span class="techCost ${game.canPay(cost) ? "" : "unfunded"}">${icon("coin")}${cost}</span>`}
     </button>`;
   };
   const rail = (vertical) => {
@@ -850,13 +868,12 @@ function help() {
     helpTopics
       .map(([ic, h, p]) => `<div class="helpRow">${icon(ic)}<div><h3>${h}</h3><p>${p}</p></div></div>`)
       .join("") +
-    `<p class="sub section">Space で一時停止、数字 1〜6 で道具を選択。Shift で連続設置。Q、Esc、右クリックで解除。余白で移動、ホイール・ピンチで拡大。0 で全体、M で地域を表示します。</p>`
+    `<p class="sub section">Space で一時停止、数字 1〜6 で道具を選択。Shift で連続設置。Q、Esc、右クリックで解除。余白で移動、ホイール・ピンチで拡大。0 で全体、M で地域、P で配送状況を表示します。拡大中は回線を端まで引いて少し待つと地図が動きます。配達待ちの家を選ぶと、その家に移動します。</p>`
   );
 }
 let menuChild = false;
 function show(type) {
-  board.clearPreview();
-  cancelPalette();
+  stopGesture();
   const previous = modal;
   menuChild = modal === "settings" && ["stats", "help", "credits", "confirm"].includes(type);
   modal = type;
@@ -872,10 +889,7 @@ function show(type) {
     if (previous !== "security") studied = nextTopic();
     html = techTree();
   } else if (type === "stats") {
-    html =
-      title("chart-no-axes-column", "配送状況") +
-      stats() +
-      `<p class="sub section">35秒で遅延（評判 −4）、62秒で再送します。ロスは −3、未対策の障害は −8〜16 です。</p>`;
+    html = Reports.render(game, title("chart-no-axes-column", "配送状況", false), stats());
   } else if (type === "settings") {
     html = settings();
   } else if (type === "credits") {
@@ -1071,7 +1085,16 @@ document.addEventListener("click", (e) => {
   if (!["upgrade", "buy", "delete", "sound", "job-confirm"].includes(d.act)) playSound("tap");
   if (d.act) action(d.act);
   else if (d.tech) chooseTech(d.tech);
-  else if (d.area !== undefined) {
+  else if (d.goods || d.period) Reports.filter(game, d);
+  else if (d.jump) {
+    const h = game.nodes.get(Number(d.jump));
+    if (!h) return;
+    menuChild = false;
+    closeModal();
+    setTool("select");
+    board.focusHome(h);
+    inspect(h);
+  } else if (d.area !== undefined) {
     closeModal();
     setTool("select");
     board.focusArea(Number(d.area));
@@ -1296,6 +1319,34 @@ function target(e, p) {
   const id = Number(e.target.closest?.("[data-id]")?.dataset.id);
   return game.nodes.get(id) || board.nearest(p, 26) || game.links.get(id);
 }
+// Allow a long interconnect without dropping the line to pan the map.
+// Dwell near an edge only during a real drag. Never move a fitted map or
+// scroll the intended endpoint out from underneath the pointer.
+function scrollWire(now, elapsed) {
+  const drag = gesture,
+    p = pointers.get(drag.id);
+  if (!board.manual || !p || pinch || s.opening) return;
+  const edge = Math.min(42, board.w * 0.065, board.h * 0.075);
+  const push = (v, size) => clamp(1 - v / edge, 0, 1) - clamp(1 - (size - v) / edge, 0, 1);
+  const dx = push(p.x, board.w),
+    dy = push(p.y, board.h);
+  if (!dx && !dy) {
+    drag.since = 0;
+    return;
+  }
+  const target = board.nearest(p, 38);
+  if (target && target !== drag.start && !game.wireError(drag.start, target)) {
+    drag.since = 0;
+    return;
+  }
+  if (!drag.since) drag.since = now;
+  if (now - drag.since < 220) return;
+  const step = Math.min(0.05, elapsed) * Math.min(board.w * 0.92, 610);
+  board.pan.x += dx * step;
+  board.pan.y += dy * step;
+  board.transform();
+  linkPreview(drag.start, p);
+}
 function linkPreview(a, p) {
   const b = board.nearest(p, 42);
   if (!b || b === a) {
@@ -1406,6 +1457,10 @@ svg.addEventListener(
 document.addEventListener("keydown", (e) => {
   if (e.metaKey || e.ctrlKey || e.altKey || ["SELECT", "INPUT"].includes(e.target.tagName)) return;
   if (modal) {
+    if (modal === "stats" && e.key === "p" && !e.repeat) {
+      closeModal();
+      return;
+    }
     if (modal === "security" && e.target.dataset.tech && e.key.startsWith("Arrow")) {
       const narrow = matchMedia("(max-width:650px) and (orientation:portrait)").matches;
       const down = narrow ? "ArrowRight" : "ArrowDown",
@@ -1432,11 +1487,11 @@ document.addEventListener("keydown", (e) => {
     if (!e.repeat) changeSpeed(!speed ? prior : 0);
   } else if (e.key === "Escape" || e.key === "q") {
     const idle = !gesture && !shelf && !pick && !src && !paletteDrag && tool === "select";
-    cancelPalette();
-    gesture = null;
+    stopGesture();
     if (idle && e.key === "Escape") show("settings");
     else setTool("select");
   } else if (e.key === "?" || e.key === "h") show("help");
+  else if (e.key === "p") show("stats");
   else if (e.key === "m" && s.regions > 1) show("areas");
   else if (e.key === "0") board.fit();
   else if (e.key === "+" || e.key === "=") board.magnify(board.zoom * 1.25);
@@ -1457,4 +1512,5 @@ document.addEventListener("keydown", (e) => {
     tap(n, null);
   }
 });
+Reports.bind($("modal"));
 run();
