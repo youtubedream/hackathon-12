@@ -15,9 +15,9 @@ const snapGrid: [number, number] = [cellSize, cellSize]
 // Coordinates are in grass tiles, independent of the sprite pixel size.
 const places = [
   { id: 'factory', label: 'サンタの工房', wide: [0, 4], tall: [4, 0] },
-  { id: 'hub', label: '仕分け所', wide: [16, 4], tall: [4, 15] },
-  { id: 'red', label: '赤の家', wide: [28, 0], tall: [0, 26] },
-  { id: 'green', label: '緑の家', wide: [28, 8], tall: [8, 26] },
+  { id: 'hub', label: '仕分け所', wide: [20, 4], tall: [4, 20] },
+  { id: 'red', label: '赤の家', wide: [40, 0], tall: [0, 40] },
+  { id: 'green', label: '緑の家', wide: [40, 8], tall: [8, 40] },
 ]
 
 function layout(tall: boolean) {
@@ -73,11 +73,10 @@ function Trail({ id, sourceX: x, sourceY: y, targetX: endX, targetY: endY, selec
   const angle = Math.atan2(dy, dx) * 180 / Math.PI
   const length = Math.hypot(dx, dy)
   const deliveries = game.deliveries.filter(p => p.leg === id && p.progress > 0)
-  const gap = Math.min(12, length * .1)
-  const space = length - gap * 2
-  // Sleighs depart half a trip apart on the first leg and when a queue clears.
-  const shared = id === 'outbound' || deliveries.length > 1
-  const width = Math.min(sleighWidth, space * (shared ? .3 : .5))
+  // Sprites are never scaled. Routes are laid out long enough for sleighs
+  // that depart half a trip apart to stay clear of each other.
+  const gap = 0
+  const travel = Math.max(0, length - gap * 2 - sleighWidth)
   return (
     <>
       <BaseEdge path={line} interactionWidth={32} style={{ stroke: '#30212b', strokeWidth: 12 }} />
@@ -92,9 +91,9 @@ function Trail({ id, sourceX: x, sourceY: y, targetX: endX, targetY: endY, selec
       <g pointerEvents="none" transform={`translate(${x} ${y}) rotate(${angle})`}>
         {deliveries.map(p => {
           const progress = (p.progress - 1) / (legTicks - 1)
-          const offset = gap + width / 2 + (space - width) * progress
+          const offset = pixel(gap + sleighWidth / 2 + travel * progress)
           return (
-            <g key={p.id} transform={`translate(${offset} 0) scale(${width / sleighWidth})`}>
+            <g key={p.id} transform={`translate(${offset} 0)`}>
               <Sleigh green={p.color === 'green'} frame={Math.floor((p.progress - 1) / 4)} />
             </g>
           )
