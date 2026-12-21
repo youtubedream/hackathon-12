@@ -1,11 +1,11 @@
-import { createContext, memo, useContext, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { createContext, memo, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Background, BackgroundVariant, BaseEdge, Controls, Handle, Position, ReactFlow,
   useNodesState, useReactFlow, useViewport,
   type EdgeProps, type NodeProps,
 } from '@xyflow/react'
-import { Building, Gift, Sleigh } from './Art'
-import { initial, routes, tick } from './game'
+import { Building, Gift, Sleigh, sleighWidth } from './Art'
+import { initial, legTicks, routes, tick } from './game'
 
 const GameContext = createContext(initial())
 const portrait = window.matchMedia('(max-aspect-ratio: 1/1)')
@@ -15,9 +15,9 @@ const snapGrid: [number, number] = [cellSize, cellSize]
 // Coordinates are in grass tiles, independent of the sprite pixel size.
 const places = [
   { id: 'factory', label: 'サンタの工房', wide: [0, 4], tall: [4, 0] },
-  { id: 'hub', label: '仕分け所', wide: [14, 4], tall: [4, 12] },
-  { id: 'red', label: '赤の家', wide: [28, 0], tall: [0, 22] },
-  { id: 'green', label: '緑の家', wide: [28, 8], tall: [8, 22] },
+  { id: 'hub', label: '仕分け所', wide: [16, 4], tall: [4, 15] },
+  { id: 'red', label: '赤の家', wide: [28, 0], tall: [0, 26] },
+  { id: 'green', label: '緑の家', wide: [28, 8], tall: [8, 26] },
 ]
 
 function layout(tall: boolean) {
@@ -72,7 +72,12 @@ function Trail({ id, sourceX: x, sourceY: y, targetX: endX, targetY: endY, selec
   const line = useMemo(() => rope(x, y, dx, dy), [x, y, dx, dy])
   const angle = Math.atan2(dy, dx) * 180 / Math.PI
   const length = Math.hypot(dx, dy)
-  const clip = useId()
+  const deliveries = game.deliveries.filter(p => p.leg === id && p.progress > 0)
+  const gap = Math.min(12, length * .1)
+  const space = length - gap * 2
+  // Sleighs depart half a trip apart on the first leg and when a queue clears.
+  const shared = id === 'outbound' || deliveries.length > 1
+  const width = Math.min(sleighWidth, space * (shared ? .3 : .5))
   return (
     <>
       <BaseEdge path={line} interactionWidth={32} style={{ stroke: '#30212b', strokeWidth: 12 }} />
@@ -85,20 +90,15 @@ function Trail({ id, sourceX: x, sourceY: y, targetX: endX, targetY: endY, selec
         </g>
       </g>
       <g pointerEvents="none" transform={`translate(${x} ${y}) rotate(${angle})`}>
-        <clipPath id={clip}>
-          <rect x="-4" y="-40" width={length + 8} height="80" />
-        </clipPath>
-        <g clipPath={`url(#${clip})`}>
-          {game.deliveries.filter(p => p.leg === id && p.progress > 0).map(p => {
-            // The 144px sled enters and leaves through the two ports.
-            const offset = pixel((length + 144) * p.progress / 60) - 72
-            return (
-              <g key={p.id} transform={`translate(${offset} 0)`}>
-                <Sleigh green={p.color === 'green'} frame={Math.floor((p.progress - 1) / 4)} />
-              </g>
-            )
-          })}
-        </g>
+        {deliveries.map(p => {
+          const progress = (p.progress - 1) / (legTicks - 1)
+          const offset = gap + width / 2 + (space - width) * progress
+          return (
+            <g key={p.id} transform={`translate(${offset} 0) scale(${width / sleighWidth})`}>
+              <Sleigh green={p.color === 'green'} frame={Math.floor((p.progress - 1) / 4)} />
+            </g>
+          )
+        })}
       </g>
     </>
   )
