@@ -1,16 +1,34 @@
-# 配布素材・ライセンス
+# 素材と配布条件
 
-すべてローカルに同梱しています。SVG は必要なアイコンを取り出し、サイズと色を画面側で指定できるようシンボル化しました。
+SVG はローカルの `assets/icons.js` にシンボルとして収録しています。ゲーム中に外部サイトから取得するものはありません。個々の素材の著作権とライセンスは各制作者に帰属します。
 
-- [Lucide](https://lucide.dev/) 1.94.0 — Lucide Contributors / Feather, [ISC・MIT](assets/licenses/lucide.txt)。ツールバー、家、ルーター、手紙、プレゼントなど。線幅と色を調整。
-- [Material Design Icons](https://pictogrammers.com/library/mdi/) 7.4.47 — Pictogrammers, [配布条件](assets/licenses/mdi.txt)・[Apache 2.0](assets/licenses/apache-2.0.txt)。クマ、ゲームパッド、針葉樹、時間操作など。色と表示サイズを調整。
-- [OpenMoji](https://openmoji.org/) 17.0.0 の Santa Claus (U+1F385) — all contributors to OpenMoji, [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)。配色、表示範囲、内部 ID を調整。変更したサンタの図も[同じライセンス](assets/licenses/openmoji.txt)で提供します。
-- [Font Awesome Free](https://fontawesome.com/) 7.3.1 の Sleigh — Fonticons, Inc., [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)・[配布条件](assets/licenses/fontawesome.txt)。タイトルのそり。色と表示サイズを調整。
-- [Manrope](https://github.com/sharanda/manrope) — The Manrope Project Authors, [SIL Open Font License 1.1](assets/licenses/manrope.txt)。Fontsource 5.3.2 の Latin variable WOFF2 を使用。和文は端末のフォントを使います。
+## アイコン
 
-## ゲームデザインの参考
+- [Twemoji](https://github.com/jdecked/twemoji) の Santa Claus（U+1F385）と Coin（U+1FA99）。Twitter, Inc. and other contributors。[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) で公開されているグラフィックです。色を変更し、コインの図柄は下記の星に差し替えました。[ライセンス全文](assets/licenses/twemoji.txt)。配布元の [@twemoji/svg](https://github.com/boywithkeyboard/twemoji_svg) 15.0.0 の [MIT 表記](assets/licenses/twemoji-package.txt) も同梱しています。
+- [OpenMoji](https://openmoji.org/) 17.0.0 の [House（U+1F3E0）](https://github.com/hfg-gmuend/openmoji/blob/master/color/svg/1F3E0.svg)。All contributors to OpenMoji。[CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)。屋根、窓、扉の色と線幅、表示範囲、内部 ID を調整しました。変更した `i-cabin` の図も[同じライセンス](assets/licenses/openmoji.txt)で提供します。
+- [Lucide](https://lucide.dev/) 1.94.0。Lucide Contributors / Feather。[ISC・MIT](assets/licenses/lucide.txt)。封筒、ギフトの外枠、消しゴム、設定、研究、ヘルプなど。シンボル化し、色と線幅を調整しました。
+- [Material Design Icons](https://pictogrammers.com/library/mdi/) 7.4.47。Pictogrammers。[配布条件](assets/licenses/mdi.txt)・[Apache 2.0](assets/licenses/apache-2.0.txt)。クマ、ゲームパッド、松、星、手、回線、無線、時間操作、盾など。色、表示範囲、組み合わせを調整しました。
 
-- [Mini Metro](https://store.steampowered.com/app/287980/Mini_Metro/) の路線図と直感的な敷設
-- [Factorio](https://store.steampowered.com/app/427520/Factorio/) の搬送量の管理と設備の拡張
-- [Upload Labs](https://store.steampowered.com/app/3606890/Upload_Labs/) のノード単位の設定
-- [Revolution Idle](https://store.steampowered.com/app/2763740/Revolution_Idle/) の円形の進捗と段階的な強化
+## 書体
+
+- [Outfit](https://github.com/Outfitio/Outfit-Fonts) の可変ウェイト Latin WOFF2。The Outfit Project Authors。[SIL Open Font License 1.1](assets/licenses/outfit.txt)。Fontsource 5.3.1。
+- [M PLUS Rounded 1c](https://fonts.google.com/specimen/M+PLUS+Rounded+1c) の日本語 Bold WOFF2。The Rounded M+ Project Authors。[SIL Open Font License 1.1](assets/licenses/rounded.txt)。Fontsource 5.3.1 から使用する文字を抽出しました。
+
+## 音
+
+[Wyzowl SFX Kit 1.0.0](https://github.com/wyzowl/sfx-kit) の効果音を [@fastmotion/sfx 0.7.0](https://www.npmjs.com/package/@fastmotion/sfx) 経由で取得しました。素材は [CC0 1.0](assets/licenses/sfx.txt) です。音の前後の無音、ピッチ、音量と帯域を調整し、24 kHz、モノラルの WAV に変換して `assets/sounds.js` に収録しています。
+
+|用途|元の音源名|
+|---|---|
+|操作|click-button-soft|
+|配線|click-latch-soft|
+|設置|foley-wood-touch|
+|撤去|props-book-close|
+|強化|mechanical-latch-light|
+|初配達・節目|notification-success-warm|
+|家の出現|pop-small-in|
+|警告|notification-failure-knock|
+
+## 参照した作品
+
+画面と操作に関するゲーム別の参照先は [GUI-SOURCES.md](GUI-SOURCES.md) に掲載しています。各動画は外部サイトへのリンクです。参考ゲームの音源、画像、ソースコードは同梱していません。

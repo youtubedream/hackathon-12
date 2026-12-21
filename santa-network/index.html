@@ -2,79 +2,82 @@
 <html lang="ja">
   <head>
     <meta charset="utf-8" />
-    <meta
-      name="viewport"
-      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
-    />
-    <meta name="theme-color" content="#fafbf8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <meta name="theme-color" content="#f6f9f8" />
     <title>Santa Network — サンタの配送ネットワーク</title>
     <link rel="icon" href="data:," />
     <link rel="stylesheet" href="style.css" />
   </head>
-  <body>
-    <header>
-      <h1><span data-icon="sleigh"></span>Santa Network</h1>
-      <div class="metrics">
-        <button class="stat" data-act="stats" title="配送状況を見る">
-          <span data-icon="gift"></span><span>配達数<strong id="score">0</strong></span>
-        </button>
-        <div class="stat">
-          <span data-icon="coins"></span
-          ><span
-            >ポイント<strong><b id="points">120</b> <small>pt</small></strong></span
-          >
-        </div>
-        <button class="stat" data-act="stats" title="評判とトラブルを見る">
-          <span data-icon="heartfull"></span><span>評判<strong id="rep">100</strong></span>
-        </button>
-        <button class="stat" data-act="security" title="セキュリティを強化">
-          <span data-icon="shield-check"></span
-          ><span
-            >セキュリティ<strong>Lv. <b id="level">0</b></strong></span
-          >
-        </button>
-      </div>
-      <div class="controls">
-        <div class="speeds" aria-label="ゲーム速度">
-          <button data-speed="0" aria-label="一時停止" title="一時停止（Space）">
-            <span data-icon="stop"></span>
-          </button>
-          <button data-speed="1" aria-label="等速で再生" title="再生（Space）">
-            <span data-icon="playfull"></span>
-          </button>
-          <button data-speed="2" aria-label="2倍速" title="2倍速"><span data-icon="speed"></span></button>
-        </div>
-        <button data-act="help" title="遊び方（?）" aria-label="遊び方">
-          <span data-icon="circle-help"></span>
-        </button>
-        <button data-act="settings" title="設定" aria-label="設定">
-          <span data-icon="settings"></span>
-        </button>
-      </div>
-    </header>
+  <body class="opening">
     <main>
       <svg
         id="map"
         xmlns="http://www.w3.org/2000/svg"
         role="application"
-        aria-label="配送マップ。家からルーターまでドラッグして回線を接続します。"
+        aria-label="配送マップ。子供の家からルーターへドラッグ、または両端を順に選ぶと回線をつなげます。"
       >
         <g id="terrain"></g>
+        <g id="regions" aria-hidden="true"></g>
         <g id="tracks"></g>
+        <g id="guide" aria-hidden="true"></g>
         <g id="preview"></g>
         <g id="traffic"></g>
         <g id="stations"></g>
         <g id="fx"></g>
       </svg>
+      <div id="frost" aria-hidden="true"></div>
+      <section id="balance" aria-label="配送実績">
+        <button class="wallet" data-act="stats" aria-label="配送状況">
+          <span data-icon="coin"></span>
+          <span class="purse"
+            ><b id="points">0</b><small>pt</small>
+            <span id="income" hidden></span>
+          </span>
+        </button>
+        <div class="counts">
+          <button data-act="stats" id="deliveries" title="配達数と配送状況">
+            <span data-icon="giftfull"></span><b id="score">0</b>
+          </button>
+          <button data-act="stats" id="reputation" title="評判">
+            <span data-icon="heartfull"></span><b id="rep">100</b>
+          </button>
+          <button data-act="security" id="security" title="セキュリティ" hidden>
+            <span data-icon="strong"></span><b id="level">0</b>
+          </button>
+        </div>
+      </section>
+      <nav class="controls" aria-label="時間とメニュー">
+        <button id="toggle" data-act="toggle" aria-label="一時停止" title="一時停止（Space）">
+          <span data-icon="stop"></span>
+        </button>
+        <button id="pace" data-act="pace" aria-label="ゲーム速度" title="ゲーム速度を変更">
+          1<span>×</span>
+        </button>
+        <button data-act="settings" id="menu" aria-label="メニュー" title="メニュー">
+          <span data-icon="menu"></span>
+        </button>
+      </nav>
       <div id="modeTag"></div>
       <div id="notice" role="status"></div>
-      <div id="hint" aria-live="polite"></div>
-      <div class="legend">
-        <span><span data-icon="mail"></span>手紙</span>
-        <span><span data-icon="gift"></span>プレゼント</span>
+      <div id="hint"></div>
+      <button hidden id="risk" data-act="security"></button>
+      <button id="growth" data-act="stats" title="次の家までの配達数">
+        <span id="goaltext" class="goaltext">次の家まで</span>
+        <span id="ticks" aria-hidden="true"></span>
+        <span class="goalcount"><b id="done">0</b><i>/</i><span id="total">3</span></span>
+        <span data-icon="addhome"></span>
+      </button>
+      <div id="dock" hidden>
+        <nav id="specialties" aria-label="サンタの専門" hidden></nav>
+        <nav id="tools" aria-label="建設ツール"></nav>
       </div>
-      <nav id="tools" aria-label="建設ツール"></nav>
+      <button class="help" data-act="help" title="遊び方（?）" aria-label="遊び方">
+        <span data-icon="circle-help"></span>
+      </button>
       <div class="zoom">
+        <button id="areaMap" data-act="areas" aria-label="地域マップ" title="地域マップ（M）" hidden>
+          <span data-icon="map"></span>
+        </button>
         <button data-zoom="-" aria-label="縮小" title="縮小（−）"><span data-icon="minus"></span></button>
         <button data-zoom="reset" aria-label="全体表示" title="全体表示（0）">
           <span data-icon="scan"></span>
@@ -82,10 +85,10 @@
         <button data-zoom="+" aria-label="拡大" title="拡大（+）"><span data-icon="plus"></span></button>
       </div>
       <aside hidden id="panel" aria-label="選択した設備"></aside>
-      <div id="popover" hidden></div>
     </main>
     <dialog id="modal" aria-labelledby="modal-title"></dialog>
     <script src="assets/icons.js"></script>
+    <script src="assets/sounds.js"></script>
     <script src="engine.js"></script>
     <script src="map.js"></script>
     <script src="game.js"></script>
