@@ -5,7 +5,6 @@ import {
   type EdgeProps, type NodeProps,
 } from '@xyflow/react'
 import { Building, Gift, Sleigh } from './Art'
-import Grove from './Grove'
 import { initial, routes, tick } from './game'
 
 const GameContext = createContext(initial())
@@ -122,7 +121,6 @@ const Ground = memo(function Ground() {
       }} />
       <Background className="grid-lines" variant={BackgroundVariant.Lines}
         gap={cellSize} color="#355f36" />
-      <Grove />
     </>
   )
 })
