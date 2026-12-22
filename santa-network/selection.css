@@ -1224,3 +1224,73 @@ body:not(.taking) #salvage.away {
   #inspectNote:has([data-expand]) button { padding-inline: 5px; }
   #inspectNote:has([data-expand]) { gap: 4px; font-size: 11px; }
 }
+
+#commands:not(.docked) button[data-act="info"] > .icon {
+  transform: none;
+  stroke-width: 2.1;
+  width: 66%;
+  height: 66%;
+}
+#commands:not(.docked) button[data-act="info"] span { display: none; }
+#commands button[data-act="info"]:is(:hover, :focus) > span {
+  display: block;
+  position: absolute;
+  left: 50%;
+  top: auto;
+  bottom: calc(100% + 4px);
+  transform: translateX(-50%);
+  font-size: 11px;
+  background: var(--deep);
+  padding: 3px 6px;
+  color: white;
+  border-radius: 3px;
+  box-shadow: 0 0 0 1px white;
+  pointer-events: none;
+}
+#commands button[data-act="info"]:is(:hover, :focus) > span::after { content: "（解説）"; }
+#commands.docked button[data-act="info"]:is(:hover, :focus) > span {
+  left: auto;
+  right: 0;
+  transform: none;
+}
+#commands[inert]:not(.docked) { visibility: hidden; }
+#partInfo {
+  position: absolute;
+  z-index: 5;
+  width: min(322px, 100vw - 20px);
+  background: white;
+  border-radius: 8px;
+  box-shadow: 0 4px 20px #1f303a29, 0 0 0 1px #1f303a24;
+  overflow: auto;
+  overscroll-behavior: contain;
+  user-select: text;
+  padding: 15px;
+  line-height: 1.65;
+}
+#infoTitle {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0 30px 0 0;
+  font-size: 16px;
+  line-height: 1.4;
+}
+#infoTitle .icon { color: var(--safe); }
+#partInfo button {
+  position: absolute;
+  right: 5px;
+  top: 5px;
+  width: 40px;
+  height: 40px;
+  border-radius: 4px;
+  color: var(--muted);
+}
+#partInfo button:hover { background: var(--light); }
+#partInfo p { margin: 10px 0 0; }
+#partInfo p:last-child {
+  background: #e9f6f2;
+  border-radius: 4px;
+  padding: 9px 12px;
+  font-size: 13px;
+}
+#partInfo b { display: block; color: #066959; }

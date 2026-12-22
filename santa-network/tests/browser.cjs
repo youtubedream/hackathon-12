@@ -146,6 +146,12 @@ async function exercise(width, height) {
         board.h,
     );
     const [santa, r, h] = s.nodes;
+    const reachable = (selector) => {
+      const { x, y } = center(selector);
+      return find(selector).contains(document.elementFromPoint(x, y));
+    };
+    const infoButton = '#commands [data-act="info"]';
+    const closeInfo = '#partInfo [data-act="close-info"]';
     check(
       game.homes().length === 1 &&
         s.nodes.length === 3 &&
@@ -183,6 +189,47 @@ async function exercise(width, height) {
     const wish = board.wishes.get(h.id);
     check(!board.tall || wish.x !== 0, "portrait guide and request balloon do not overlap");
     const original = $("line" + s.links[0].id);
+    check(!$("noTraffic").hidden && reachable("#resizeLog"), "empty traffic log stays accessible");
+    const beforeInfo = JSON.stringify(s);
+    for (const [part, name] of [
+      [r, "ルーター"],
+      [h, "家"],
+      [santa, "サンタ"],
+      [s.links[0], "ケーブル"],
+    ]) {
+      if (part.kind === "link") Inspection.open(part);
+      else tapNode(part);
+      check(reachable(infoButton), name + " has an accessible Info command");
+      click(infoButton);
+      check(
+        $("infoTitle").textContent.startsWith(name) &&
+          reachable(closeInfo) &&
+          $("partInfo").textContent.includes("試してみよう"),
+        name + " has its own explanation and experiment",
+      );
+      if (part === h) {
+        tapNode(r);
+        check($("partInfo").hidden && obj() === r && !game.parent(h), "switching while reading never wires");
+      } else {
+        if (part === r) keydown("Escape");
+        else click(closeInfo);
+        check(
+          !modal &&
+            $("partInfo").hidden &&
+            obj() === part &&
+            reachable(infoButton) &&
+            (!document.hasFocus() || document.activeElement === find(infoButton)),
+          "closing Info restores the selection and its commands",
+        );
+        if (part === r) {
+          tapNode(h);
+          check(obj() === h && !game.parent(h), "reading one part then choosing another does not wire them");
+        }
+      }
+      click("#panel .close");
+      board.fit();
+    }
+    check(JSON.stringify(s) === beforeInfo, "reading all four explanations has no simulation side effects");
     drag(h, r);
     check(
       game.parent(h) === r && !s.opening && s.points === 0 && !$("exampleWire"),
@@ -195,12 +242,31 @@ async function exercise(width, height) {
     check(s.points === 0 && !!find('#traffic use[href="#i-gift"]'), "gift is visible before any payment");
     step(() => s.delivered === 1);
     check(s.points === 10, "first return earns ten points");
+    handleEvents();
+    const logRows = $("trafficRows").rows;
+    check(
+      logRows.length === 2 &&
+        logRows[0].cells[2].textContent === "家 " + h.id &&
+        logRows[1].cells[2].textContent === "サンタ " + santa.id &&
+        logRows[0].cells[3].textContent === logRows[1].cells[2].textContent &&
+        logRows[1].cells[6].textContent.startsWith("依頼 1"),
+      "the same request travels both ways and another frame cannot duplicate rows",
+    );
     step(() => game.homes().length === 2);
     check(
       s.delivered === 3 && !$("dock").hidden && !document.querySelector("[data-tool=santa]"),
       "first milestone at three",
     );
     const h2 = game.homes()[1];
+    check(
+      logRows.length === 4 &&
+        logRows[0].dataset.no === "3" &&
+        reachable("#resizeLog") &&
+        (rect("#trafficLog").bottom <= rect("#tools").top ||
+          rect("#trafficLog").left >= rect("#tools").right) &&
+        reachable("[data-tool=router]"),
+      "latest four entries leave the construction toolbar usable",
+    );
     tapNode(h2);
     tapNode(r);
     check(game.parent(h2) === r, "two taps connect the second house");
@@ -295,6 +361,11 @@ async function exercise(width, height) {
         [...$("commands").querySelectorAll("button")].every(visible),
       "the selected station keeps its commands on screen when moved against the edge",
     );
+    check(reachable(infoButton), "edge Info is reachable");
+    click(infoButton);
+    check(reachable(closeInfo) && visible($("partInfo")), "edge explanation fits on the map");
+    keydown("Escape");
+    check(pick === second.id && !modal, "Escape from an edge explanation keeps the selected specialist");
     board.fit();
     check(
       pick === second.id &&
@@ -585,10 +656,87 @@ async function exercise(width, height) {
     );
     checkIcons();
     click("#modal .close");
+    click("#modal .close");
+    // Only fixtures have HTTP statuses. Ordinary game losses stay game results.
+    const fixture = (no, status) => ({
+      no,
+      status,
+      time: no,
+      home: 3,
+      dst: 1,
+      requestId: no,
+      type: "sent",
+      gift: false,
+    });
+    s.traffic = [fixture(1, 200), fixture(2, 400)];
+    TrafficLog.reset();
+    const checkStatuses = () => {
+      for (const [index, expected, color] of [
+        [0, "200 OK", "rgb(228, 255, 199)"],
+        [1, "400 Bad Request", "rgb(36, 36, 36)"],
+      ]) {
+        const row = logRows[index];
+        const result = row.cells[5];
+        check(
+          result.textContent === expected &&
+            getComputedStyle(row).backgroundColor === color &&
+            result.getBoundingClientRect().right <= rect("#trafficLog").right + 1 &&
+            getComputedStyle(result).backgroundColor === "rgba(0, 0, 0, 0)",
+          "entire HTTP row including result is readable: " + expected,
+        );
+      }
+    };
+    checkStatuses();
+    click("#resizeLog");
+    checkStatuses();
+    if (width <= 834)
+      check(rect("#trafficLog").bottom === height, "on phones the expanded log is a bottom sheet");
+    const historyView = $("trafficHistory");
+    const following = () => historyView.scrollHeight - historyView.clientHeight - historyView.scrollTop <= 1;
+    const append = (no) => {
+      s.traffic.push(fixture(no));
+      if (s.traffic.length > 500) s.traffic.shift();
+      TrafficLog.sync(s.traffic);
+    };
+    for (let i = 3; i < 500; i++) s.traffic.push(fixture(i));
+    append(500);
+    check(logRows.length === 500 && following(), "expanded log follows incoming rows");
+    historyView.scrollTop = 1000;
+    const past = logRows[50];
+    const y = past.getBoundingClientRect().top;
+    append(501);
+    check(
+      past.isConnected && past.getBoundingClientRect().top === y && !$("latest").hidden,
+      "reading an older entry survives eviction of the oldest one",
+    );
+    click("#resizeLog");
+    click("#resizeLog");
+    check(
+      logRows[49].getBoundingClientRect().top === y && !$("latest").hidden,
+      "shrinking and reopening keeps the reader's place",
+    );
+    const zoom = board.zoom;
+    historyView.dispatchEvent(new WheelEvent("wheel", { deltaY: 100, bubbles: true }));
+    check(board.zoom === zoom, "scrolling traffic does not move the map");
+    click("#latest");
+    append(502);
+    check(following() && $("latest").hidden, "latest button resumes following");
+    keydown("Escape");
+    check(!modal && logRows.length === 4 && logRows[3].dataset.no === "502", "Escape only shrinks the log");
+    click("#resizeLog");
+    check(logRows.length === 500 && logRows[0].dataset.no === "3", "resizing preserves retained history");
+    click("#resizeLog");
+    click("#menu");
     click("[data-act=new]");
     click("[data-act=retry]");
     check(
-      s.opening && s.points === 0 && s.delivered === 0 && s.nodes.length === 3 && !modal,
+      s.opening &&
+        s.points === 0 &&
+        s.delivered === 0 &&
+        s.nodes.length === 3 &&
+        !modal &&
+        !logRows.length &&
+        !$("noTraffic").hidden,
       "explicit reset restores the opening state",
     );
     checkIcons();

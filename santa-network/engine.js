@@ -267,6 +267,8 @@ const Network = (() => {
       started: false,
       opening: false,
       requests: 0,
+      nextRequestId: 1,
+      traffic: [],
       recent: [],
       history: [],
       historyFrom: 0,
@@ -345,6 +347,24 @@ const Network = (() => {
     }
     event(type, data = {}) {
       this.s.events.push({ type, ...data });
+    }
+    // Snapshot both endpoints before retry() clears the route or a server
+    // disappears. The delivery journal has its own incident retention policy.
+    orderEvent(type, o, reason) {
+      const { traffic, time } = this.s;
+      const entry = {
+        no: (traffic.at(-1)?.no ?? 0) + 1,
+        time,
+        type,
+        requestId: o.requestId,
+        home: o.home,
+        dst: o.dst ?? null,
+        gift: o.gift,
+        reason,
+      };
+      traffic.push(entry);
+      if (traffic.length > 500) traffic.shift();
+      this.event(type, { ...entry, id: o.home, route: type === "delivered" ? o.route : undefined });
     }
     // Store facts, never rendered text. A busy town retains incident records
     // even if many deliveries finish in the same second.
@@ -782,7 +802,9 @@ const Network = (() => {
       ).length;
       let lost = affected;
       if (s.routing >= 4 && affected) {
-        const copy = new Game(JSON.parse(JSON.stringify({ ...s, events: [], history: [], recent: [] })));
+        const copy = new Game(
+          JSON.parse(JSON.stringify({ ...s, events: [], history: [], recent: [], traffic: [] })),
+        );
         copy.remove(copy.nodes.get(n.id) || copy.links.get(n.id));
         lost = copy.s.lost - s.lost;
       }
@@ -990,6 +1012,7 @@ const Network = (() => {
     request(home) {
       if (this.pending(home)) return this.pending(home);
       const o = {
+        requestId: this.s.nextRequestId++,
         sent: false,
         home: home.id,
         age: 0,
@@ -1018,7 +1041,7 @@ const Network = (() => {
         this.s.lost++;
         this.penalize(3, "パケットロス", o.home, reason);
         this.report("loss", o.home, { reason, at: o.at });
-        this.event("loss", { id: o.home });
+        this.orderEvent("loss", o, reason);
       }
       delete o.lookup;
       Object.assign(o, {
@@ -1045,7 +1068,7 @@ const Network = (() => {
         this.report("delivered", o.home, { dst: o.dst, seconds: o.age, hops: o.route.length });
         if (!this.s.sandbox) this.s.points += REWARD;
         this.nodes.get(o.home).ready = this.s.time + Math.max(0.85, 1.65 - this.s.security * 0.14);
-        this.event("delivered", { id: o.home, route: o.route });
+        this.orderEvent("delivered", o);
         o.phase = "done";
         return;
       }
@@ -1062,7 +1085,7 @@ const Network = (() => {
         s.late++;
         this.penalize(4, "配達の遅延", o.home, "late");
         this.report("late", o.home, { at: o.at, edge: o.edge || 0 });
-        this.event("late", { id: o.home });
+        this.orderEvent("late", o);
       }
       if (o.age >= TIMEOUT && s.started) {
         this.retry(o, true, "timeout");
@@ -1111,6 +1134,7 @@ const Network = (() => {
       if (o.phase === "ready") {
         const e = this.links.get(o.route[o.step]);
         if (this.passengers(e).length >= capacity(e)) return;
+        if (!o.gift && o.step === 0) this.orderEvent(o.sent ? "resent" : "sent", o);
         if (!o.sent) {
           o.sent = true;
           s.requests++;
@@ -1340,6 +1364,29 @@ const Network = (() => {
     const count = (n) => Number.isSafeInteger(n) && n >= 0;
     const riskIndex = (r) => count(r) && r < TECH.length;
     const result = ["hit", "blocked", "limited"];
+    if (!count(s.nextRequestId) || !s.nextRequestId || !Array.isArray(s.traffic) || s.traffic.length > 500)
+      return false;
+    for (const [i, row] of s.traffic.entries()) {
+      const prev = s.traffic[i - 1];
+      if (
+        !row ||
+        !count(row.no) ||
+        !row.no ||
+        (prev && row.no !== prev.no + 1) ||
+        !Number.isFinite(row.time) ||
+        row.time < (prev?.time ?? 0) ||
+        row.time > s.time ||
+        !count(row.requestId) ||
+        !row.requestId ||
+        row.requestId >= s.nextRequestId ||
+        !homes.has(row.home) ||
+        (row.dst !== null && !count(row.dst)) ||
+        typeof row.gift !== "boolean" ||
+        !["sent", "resent", "late", "loss", "delivered"].includes(row.type) ||
+        (row.type === "loss" && !["timeout", "full", "removed"].includes(row.reason))
+      )
+        return false;
+    }
     if (
       !count(s.queries) ||
       !count(s.cacheHits) ||
@@ -1534,6 +1581,15 @@ const Network = (() => {
     }
     // v3 saves made before the specialist hint did not have this flag.
     state.consoleIntroduced = state.consoleIntroduced === true;
+    // Older saves have in-flight letters but no per-request journal.
+    if (state.traffic === undefined && state.nextRequestId === undefined) {
+      state.traffic = [];
+      state.nextRequestId = state.requests + 1;
+      for (const order of state.orders) {
+        if (!order || typeof order !== "object") return null;
+        order.requestId = state.nextRequestId++;
+      }
+    }
     const game = new Game(state);
     for (const n of state.nodes) {
       const peers = [];
@@ -1545,10 +1601,15 @@ const Network = (() => {
     }
     if (!validRecords(game, homes)) return null;
     const pendingHomes = new Set();
+    const pendingIds = new Set();
     for (const order of state.orders) {
       if (!order || !homes.has(order.home) || pendingHomes.has(order.home) || !nodeMap.has(order.at))
         return null;
       pendingHomes.add(order.home);
+      const id = order.requestId;
+      if (!Number.isSafeInteger(id) || id <= 0 || id >= state.nextRequestId || pendingIds.has(id))
+        return null;
+      pendingIds.add(id);
       if (order.lookup) {
         const { id, hit, until } = order.lookup;
         if (

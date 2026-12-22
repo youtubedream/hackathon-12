@@ -1,0 +1,176 @@
+#trafficLog {
+  position: absolute;
+  right: var(--pad);
+  bottom: calc(var(--bottom) + 48px);
+  width: 320px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  border-radius: 5px;
+  background: #fff;
+  box-shadow: 0 1px 0 #15273238, 0 3px 12px #142a351f, 0 0 0 1px #26394426;
+  font-size: 12px;
+}
+.trafficBar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-left: 11px;
+  background: var(--deep);
+  color: #fff;
+}
+.trafficBar .icon {
+  width: 18px;
+  height: 18px;
+}
+#trafficTitle {
+  flex: 1;
+  font-size: 13px;
+  margin: 0;
+  white-space: nowrap;
+}
+.trafficBar button {
+  height: 34px;
+  min-width: 40px;
+  border-left: 1px solid var(--rule);
+  border-radius: 0;
+}
+#trafficLog :focus-visible { outline-offset: -3px; }
+#latest {
+  background: var(--safe);
+  padding: 0 9px;
+  gap: 3px;
+}
+.trafficBar button:is(:hover, :focus-visible) { background: var(--rule); }
+#resizeLog[aria-expanded="true"] path:first-child,
+#resizeLog[aria-expanded="false"] path:last-child { display: none; }
+#noTraffic {
+  margin: 0;
+  color: var(--muted);
+  padding: 14px 4px;
+  text-align: center;
+}
+#trafficHistory {
+  overflow: hidden;
+  overflow-anchor: none;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  user-select: text;
+}
+#trafficHistory table,
+#trafficHistory :is(thead, tbody) {
+  display: block;
+  border-spacing: 0;
+}
+#trafficHistory thead {
+  position: sticky;
+  top: 0;
+  background: var(--light);
+  z-index: 1;
+}
+#trafficHistory tr {
+  display: grid;
+  align-items: stretch;
+  grid-template-columns: 4.6em 7.6em 1fr 1fr 7em 10em 3fr;
+  white-space: nowrap;
+  color: #172033;
+}
+#trafficHistory :is(th, td) {
+  display: flex;
+  align-items: center;
+  padding: 0 7px;
+  height: 26px;
+  border-right: 1px solid #17203318;
+}
+#trafficHistory th { height: 32px; font-weight: 760; color: var(--ink); }
+#trafficHistory td:nth-child(-n+2) {
+  font: 600 1em ui-monospace, Menlo, Consolas, monospace;
+  justify-content: flex-end;
+}
+#trafficHistory td:nth-child(6) { font-weight: 780; }
+#trafficHistory tr.request { background: #e7e6ff; }
+#trafficHistory tr.success { background: #e4ffc7; }
+#trafficHistory tr.delay { background: #fff3c4; color: #382d00; }
+#trafficHistory tr.error { background: #242424; color: #ff9696; }
+#trafficHistory tr.error td { border-color: #ffffff24; }
+#trafficLog:not(.expanded) :is(thead, td:first-child, td:nth-child(5), td:last-child) { display: none; }
+#trafficLog:not(.expanded) tr {
+  grid-template-columns: 4.8em auto auto 8.6em;
+}
+#trafficLog:not(.expanded) td {
+  padding: 0 5px;
+  height: 22px;
+  justify-content: center;
+}
+#trafficLog:not(.expanded) td:nth-child(3) {
+  border: 0;
+  justify-content: flex-end;
+  padding-right: 0;
+}
+#trafficLog:not(.expanded) td:nth-child(3)::after { content: "→"; margin-left: 5px; }
+#trafficLog:not(.expanded) td:nth-child(4) { justify-content: flex-start; }
+
+@media (max-width: 1200px) {
+  .advanced #trafficLog { bottom: calc(var(--bottom) + var(--height) + 10px); }
+  .opening #trafficLog { bottom: calc(var(--bottom) + clamp(55px, 8.9vh, 98px) + 38px); }
+}
+@media (max-width: 960px) {
+  #trafficLog {
+    right: calc(var(--pad) + 42px);
+    width: min(320px, 100vw - var(--pad) - 50px);
+  }
+  .advanced #trafficLog { bottom: calc(var(--bottom) + var(--height) + 43px); }
+  .opening #trafficLog { right: var(--pad); width: min(320px, 100vw - 2 * var(--pad)); }
+}
+@media (max-width: 390px), (max-height: 520px) and (orientation: landscape) {
+  #trafficLog:not(.expanded) { font-size: 11px; }
+  #trafficLog:not(.expanded) td { padding-inline: 3px; }
+}
+@media (max-width: 1620px) {
+  .inspecting #trafficLog { bottom: var(--inspection-inset); }
+}
+@media (max-width: 765px) {
+  .inspecting #trafficLog { right: 10px; width: min(320px, 100vw - 20px); }
+}
+@media (max-height: 520px) and (max-width: 960px) and (orientation: landscape) {
+  #trafficLog:not(.expanded) { width: 254px; right: calc(var(--pad) + 36px); }
+  #trafficLog:not(.expanded) td { height: 19px; }
+  .opening:not(.inspecting) #trafficLog:not(.expanded) { bottom: calc(var(--bottom) + 62px); }
+  .advanced:not(.inspecting) #trafficLog:not(.expanded) { bottom: calc(var(--bottom) + var(--height) + 32px); }
+}
+#trafficLog.expanded {
+  width: 75vw;
+  height: 65%;
+  z-index: 6;
+  font-size: 13px;
+}
+#trafficLog.expanded #trafficHistory { overflow: auto; touch-action: pan-x pan-y; }
+#trafficLog.expanded .trafficBar button { height: 40px; }
+#trafficLog.expanded #trafficTitle { font-size: 15px; }
+#trafficLog.expanded table { min-width: 835px; }
+@media (max-width: 1100px), (max-height: 520px) {
+  #trafficLog.expanded {
+    right: 0;
+    bottom: 0;
+    width: 100%;
+    border-radius: 8px 8px 0 0;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+}
+@media (max-width: 834px) {
+  #trafficLog.expanded { font-size: 12px; }
+  #trafficLog.expanded table { min-width: 0; }
+  #trafficLog.expanded tr {
+    grid-template-columns: 3.7em 4.4em 1fr 1fr 8.7em;
+    grid-template-areas: "no time source dest result" "kind kind detail detail detail";
+  }
+  #trafficLog.expanded :is(td, th) { height: 23px; padding: 0 4px; }
+  #trafficLog.expanded tr > :nth-child(5) { grid-area: kind; }
+  #trafficLog.expanded tr > :nth-child(6) { grid-area: result; }
+  #trafficLog.expanded tr > :nth-child(7) { grid-area: detail; font-size: 11px; }
+  #trafficLog.expanded th:nth-child(2) { font-size: 0; }
+  #trafficLog.expanded th:nth-child(2)::after { content: "時刻"; font-size: 12px; }
+  #trafficLog.expanded td:nth-child(-n+4),
+  #trafficLog.expanded td:nth-child(6) { font-size: clamp(10px, 3vw, 12px); }
+}

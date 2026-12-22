@@ -93,14 +93,24 @@ class Board {
       ymax = Math.max(...ys);
     const count = this.g.s.nodes.length;
     const { w, h } = this,
-      landscape = h < 520;
+      landscape = h <= 520 && w > h;
+    // Reserve the compact log's footprint even before the first letter so
+    // incoming rows never move a target. Short screens fit beside the log.
+    const mapWidth = landscape ? Math.max(220, w - (w <= 960 ? 310 : 365)) : w;
     const wide = w >= 930 && count >= 6;
     const top = landscape ? 54 : w < 540 ? 90 : wide ? 81 : 100;
-    const bottom = landscape ? 78 : count <= 3 ? 118 : w < 540 ? 123 : wide ? 124 : 129;
-    const padX = clamp(w * (count <= 3 ? 0.179 : count < 6 ? 0.125 : 0.067), Math.min(w * 0.143, 55), 250);
+    let bottom = count <= 3 ? 118 : 190;
+    if (landscape) bottom = 78;
+    else if (w <= 960) bottom = count <= 3 ? 210 : 242;
+    else if (w <= 1200) bottom = 220;
+    const padX = clamp(
+      mapWidth * (count <= 3 ? 0.179 : count < 6 ? 0.125 : 0.067),
+      Math.min(mapWidth * 0.143, 55),
+      250,
+    );
     const padY = Math.max(18, Math.min((h - top - bottom) * 0.22, landscape ? 34 : count > 6 ? 56 : 77));
     const outside = this.g.s.regions > 1;
-    const availableX = w - (outside ? Math.min(62, 2 * padX) : 2 * padX),
+    const availableX = mapWidth - (outside ? Math.min(62, 2 * padX) : 2 * padX),
       availableY = h - top - bottom - (outside ? Math.min(padY, 62) : padY * 2);
     const scale = Math.max(
       0.009,
@@ -112,7 +122,7 @@ class Board {
       ),
     );
     const center = { x: (xmin + xmax) / 2, y: (ymin + ymax) / 2 };
-    this.mid = { x: w / 2, y: top + (h - top - bottom) / 2 + (count > 3 ? 5 : -10) };
+    this.mid = { x: mapWidth / 2, y: top + (h - top - bottom) / 2 + (count > 3 ? 5 : -10) };
     return { scale, center };
   }
   resize() {

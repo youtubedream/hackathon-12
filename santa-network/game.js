@@ -517,6 +517,7 @@ function finish(message, id = 0, redraw = true, clip = "improve") {
   save();
 }
 function handleEvents() {
+  TrafficLog.sync(s.traffic);
   for (const e of s.events) {
     if (e.type === "delivered") {
       if (practice && !practice.done && practice.achieved(e)) {
@@ -588,6 +589,7 @@ function stopGesture() {
   board.clearPreview();
 }
 function run() {
+  TrafficLog.reset();
   board.onTransform = () => {
     if (pick) Inspection.position();
     if (Dismantle.subject) Dismantle.place();
@@ -852,6 +854,7 @@ function loadGame(next, pace, preferred) {
   game = next;
   shownStage = game.stage();
   s = game.s;
+  TrafficLog.reset();
   board.g = game;
   board.sel = 0;
   $("fx").replaceChildren();
@@ -959,6 +962,12 @@ function action(act) {
       break;
     case "locate":
       Inspection.locate();
+      break;
+    case "info":
+      Inspection.explain();
+      break;
+    case "close-info":
+      Inspection.dismiss();
       break;
     case "remove":
       if (n && !modal && !Dismantle.holding) Dismantle.preview(n, Inspection.anchor);
@@ -1179,19 +1188,17 @@ function tap(n, p, multiple = false) {
     setTool("select");
     return;
   }
-  if (hw.device(obj()) && ["santa", "home"].includes(n.kind) && !game.parent(n)) {
-    wire(obj(), n);
-    return;
+  // A first tap also exposes Info on the initial map and unwired homes.
+  // Reading Info cancels the shortcut so inspecting the next part is safe.
+  const first = obj();
+  const unwired = (v) => ["santa", "home"].includes(v.kind) && !game.neighbors(v).length;
+  if (Inspection.pairOnTap && first !== n && n.kind !== "link") {
+    if (unwired(first) || ((hw.device(first) || (s.opening && first.kind === "santa")) && unwired(n))) {
+      wire(first, n);
+      return;
+    }
   }
-  if (
-    (s.opening && (n.kind === "router" || n.kind === "santa")) ||
-    ((n.kind === "santa" || n.kind === "home") && !game.neighbors(n).length)
-  ) {
-    setTool("link");
-    chooseSource(n);
-    return;
-  }
-  Inspection.open(n, p);
+  Inspection.open(n, p, true);
 }
 const svg = $("map"),
   pointers = new Map();
@@ -1463,7 +1470,12 @@ svg.addEventListener(
   { passive: false },
 );
 document.addEventListener("keydown", (e) => {
-  if (e.metaKey || e.ctrlKey || e.altKey || ["SELECT", "INPUT"].includes(e.target.tagName)) return;
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  if (!modal && e.key === "Escape" && (e.repeat || TrafficLog.collapse() || Inspection.dismiss())) {
+    e.preventDefault();
+    return;
+  }
+  if (["SELECT", "INPUT"].includes(e.target.tagName)) return;
   if (modal) {
     if (modal === "stats" && e.key === "p" && !e.repeat) {
       closeModal();
@@ -1479,7 +1491,11 @@ document.addEventListener("keydown", (e) => {
     Inspection.cancelJob();
     return;
   }
-  if (e.code === "Space" && e.target.closest?.("#commands button,#panel button,#hardware button")) return;
+  if (
+    e.code === "Space" &&
+    e.target.closest?.("#commands button,#panel button,#hardware button,#partInfo,#trafficLog")
+  )
+    return;
   if (e.code === "Space") {
     e.preventDefault();
     if (!e.repeat) changeSpeed(!speed ? prior : 0);

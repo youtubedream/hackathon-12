@@ -8,6 +8,7 @@
     <link rel="icon" href="data:," />
     <link rel="stylesheet" href="style.css" />
     <link rel="stylesheet" href="selection.css" />
+    <link rel="stylesheet" href="traffic.css" />
     <link rel="stylesheet" href="scenes.css" />
   </head>
   <body class="opening">
@@ -90,8 +91,35 @@
         </button>
         <button data-zoom="+" aria-label="拡大" title="拡大（+）"><span data-icon="plus"></span></button>
       </div>
+      <aside id="trafficLog" aria-labelledby="trafficTitle">
+        <div class="trafficBar">
+          <span data-icon="list-ordered"></span>
+          <h2 id="trafficTitle">通信ログ</h2>
+          <button id="latest" hidden>最新へ<span data-icon="chevron-down"></span></button>
+          <button id="resizeLog" aria-expanded="false" aria-controls="trafficHistory" aria-label="通信ログを拡大">
+            <svg aria-hidden="true" class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+              stroke-linejoin="round" stroke-linecap="round">
+              <path d="M14 4h6v6M20 4l-7 7M4 14v6h6M4 20l7-7"/>
+              <path d="M14 4v6h6M14 10l7-7M4 14h6v6M10 14l-7 7"/>
+            </svg>
+          </button>
+        </div>
+        <div id="trafficHistory">
+          <table aria-label="ゲーム内の通信履歴">
+            <thead>
+              <tr>
+                <th>No.</th><th>ゲーム内時刻</th><th>送信元</th><th>宛先</th>
+                <th>種別</th><th>結果</th><th>説明</th>
+              </tr>
+            </thead>
+            <tbody id="trafficRows"></tbody>
+          </table>
+          <p id="noTraffic">通信が始まるとここに表示されます</p>
+        </div>
+      </aside>
       <nav hidden id="commands" aria-label="この設備の操作"></nav>
       <aside hidden id="panel" aria-label="選択した設備"></aside>
+      <aside id="partInfo" hidden role="dialog" aria-labelledby="infoTitle"></aside>
       <div id="salvage" hidden role="status"></div>
       <svg id="holdDial" hidden aria-hidden="true" viewBox="-52 -52 104 104">
         <circle r="47" class="blank" />
@@ -109,6 +137,7 @@
     <script src="practice.js"></script>
     <script src="map.js"></script>
     <script src="reports.js"></script>
+    <script src="traffic.js"></script>
     <script src="selection.js"></script>
     <script src="scenes.js"></script>
     <script src="game.js"></script>

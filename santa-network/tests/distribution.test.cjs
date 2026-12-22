@@ -21,7 +21,7 @@ test("the portable HTML is self-contained, reproducible and has no visible title
     .filter((f) => f.endsWith(".txt"));
   assert.equal(page.match(/<details>/g).length, licenseFiles.length + 4);
   const scripts = [...page.matchAll(/<script>([\s\S]*?)<\/script>/g)];
-  assert.equal(scripts.length, 11);
+  assert.equal(scripts.length, 12);
   for (const [, script] of scripts) assert.doesNotThrow(() => new Script(script));
 });
 

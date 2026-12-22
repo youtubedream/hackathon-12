@@ -22,12 +22,89 @@ const obj = () => game.nodes.get(pick) || game.links.get(pick);
 
 const Inspection = (() => {
   const panel = $("panel"),
-    commands = $("commands");
+    commands = $("commands"),
+    info = $("partInfo");
+  const explanations = {
+    router: [
+      "ルーター",
+      "宛先を見て、データを次にどこへ送るか決める機器です。家とサンタの間で、手紙やプレゼントを中継します。",
+      "家からサンタまで線をたどって、どのルーターを通るか調べよう。",
+    ],
+    home: [
+      "家（クライアント）",
+      "クライアントは、必要なものを頼む側です。家から出る手紙がリクエスト（依頼）にあたります。",
+      "通信ログで、手紙を出した家とプレゼントの届け先を比べよう。",
+    ],
+    santa: [
+      "サンタ（サーバー）",
+      "サーバーは、依頼を受けて結果を返す側です。サンタは手紙を読み、専門に合ったプレゼントを作って返します。",
+      "サンタが作れる品物と、家の吹き出しにある希望の品を見比べよう。",
+    ],
+    link: [
+      "ケーブル（リンク）",
+      "リンクは、機器どうしをつなぐ通信の通り道です。同じ回線に手紙やプレゼントが集中すると、順番待ちが起こります。",
+      "選んだ線の両端と、下の「通行中」の数を確認しよう。",
+    ],
+    relay: [
+      "中継点",
+      "複数の家からの線をまとめる機器です。サンタへ向かう手紙は、中継点から先の回線を共有します。",
+      "中継点の先の回線を選んで、何通の手紙が同時に通るか見てみよう。",
+    ],
+    firewall: [
+      "FW（ファイアウォール）",
+      "通信を調べて、通してよいかを判断する機器です。悪い子が送る大量の手紙を減らしたり、止めたりできます。",
+      "「監視のみ」と「受信制限」で、回線の混み方を比べよう。",
+    ],
+    dns: [
+      "DNS",
+      "名前から通信相手のアドレス（宛先）を調べる仕組みです。サンタの宛先をしばらく覚えて、次の問い合わせに早く答えます。",
+      "同じ品物を頼む家で「配送テスト」を開き、宛先を調べる時間を比べよう。",
+    ],
+    switch: [
+      "DC スイッチ",
+      "DC はサーバーを集めた施設、データセンターの略です。スイッチは施設内の機器をつなぎ、手紙を担当のサンタに届けます。",
+      "「PC 増設」でサンタを増やして、製作待ちの数を比べよう。",
+    ],
+    isp: [
+      "ISP",
+      "インターネットへの接続を提供する事業者です。ここでは地域の家の回線をまとめ、ほかの地域と手紙をやり取りします。",
+      "別の地域のサンタへ向かう手紙が、どこから地域を出るか調べよう。",
+    ],
+    transit: [
+      "中継 AS",
+      "AS は同じ方針で管理されるネットワークのまとまりです。中継 AS は、直接つながっていない地域どうしの手紙を運びます。",
+      "地域を直接つないだときと、配送テストで通る地域の数を比べよう。",
+    ],
+    ix: [
+      "IX（交換点）",
+      "ネットワークどうしが直接通信を交換する場所です。ここを通ると、別の事業者に手紙の中継を頼まずに済みます。",
+      "緑の線をたどって、どの地域どうしがつながったか確認しよう。",
+    ],
+    border: [
+      "DC 境界ルーター",
+      "DC はサーバーを集めた施設、データセンターの略です。外のネットワークと施設の間で、手紙やプレゼントを振り分けます。",
+      "外から届いた手紙が、どのサンタへ進むか線をたどろう。",
+    ],
+    onu: [
+      "ONU",
+      "家の側で光信号と電気信号を変換する機器です。家やルーターを光回線につなぎ、手紙を通信事業者へ送ります。",
+      "家の側から水色の線をたどって、反対側の機器を見つけよう。",
+    ],
+    olt: [
+      "OLT",
+      "通信事業者の側で光回線をまとめる機器です。複数の家から光で届いた手紙を、地域のネットワークに中継します。",
+      "水色の線をたどり、何台の機器がこの OLT につながっているか数えよう。",
+    ],
+  };
   let anchor,
     signal,
+    pairOnTap = false,
     slots = [],
     spin = 0;
   function close() {
+    dismiss(false);
+    pairOnTap = false;
+    if ($("inspectNote")) observer?.unobserve($("inspectNote"));
     anchor = null;
     changeTo = null;
     document.querySelector(".primarySelection")?.classList.remove("primarySelection");
@@ -67,9 +144,11 @@ const Inspection = (() => {
       add("from", "wire", home && game.parent(n) ? "つなぎ替え" : "接続");
     if ((home || n.kind === "santa") && game.parent(n)) add("access", "ethernet-port", "回線");
     if (game.canRemove(n)) add("remove", "eraser", "長押しで撤去", "撤去");
-    commands.innerHTML = actions.length ? `<i class="orbit" aria-hidden="true"></i>` + actions.join("") : "";
+    add("info", "info", "Info（解説）", "Info");
+    commands.innerHTML = `<i class="orbit" aria-hidden="true"></i>` + actions.join("");
     slots = [...commands.querySelectorAll("button")];
-    commands.hidden = !slots.length;
+    slots.at(-1).setAttribute("aria-haspopup", "dialog");
+    commands.hidden = false;
   }
   // Rotate the whole control group as one. Prefer the top slot for upgrades,
   // but avoid covering another station, a request balloon or the selected home.
@@ -87,7 +166,8 @@ const Inspection = (() => {
     }
     let best = Infinity,
       deg = 0;
-    for (let rot = -150; rot <= 165; rot += 15) {
+    // The last slot is Info. Keep it on the right even on a busy map.
+    for (let rot = -30; rot <= 30; rot += 15) {
       let cost = Math.abs(rot) * 0.4;
       for (const a of angles) {
         const angle = ((a + rot) * Math.PI) / 180;
@@ -115,6 +195,45 @@ const Inspection = (() => {
     slots.forEach((btn) => btn.removeAttribute("style"));
     focused?.focus({ preventScroll: true });
   }
+  function explain() {
+    const n = obj();
+    if (!n || !info.hidden) return;
+    const [name, description, experiment] = explanations[n.kind];
+    pairOnTap = false;
+    Dismantle.clear();
+    info.innerHTML = `<h2 id="infoTitle">${icon("info")}${name}とは？</h2>
+      <button data-act="close-info" aria-label="解説を閉じる">${icon("x")}</button>
+      <p>${description}</p><p><b>試してみよう</b>${experiment}</p>`;
+    panel.inert = commands.inert = true;
+    info.hidden = false;
+    info.scrollTop = 0;
+    position();
+    info.querySelector("button").focus({ preventScroll: true });
+  }
+  function dismiss(restoreFocus = true) {
+    if (info.hidden) return false;
+    info.hidden = true;
+    panel.inert = commands.inert = false;
+    if (restoreFocus) {
+      position();
+      commands.querySelector("[data-act=info]").focus({ preventScroll: true });
+    }
+    return true;
+  }
+  function placeInfo(p, n, bottom) {
+    const gap = markSize(n) + 14;
+    const width = info.offsetWidth;
+    const right = p.x + gap + width <= board.w - 10;
+    const left = p.x - gap - width >= 10;
+    const x = right ? p.x + gap : left ? p.x - gap - width : p.x - width / 2;
+    const log = $("trafficLog").getBoundingClientRect();
+    const safeBottom = x + width >= log.left && log.top > 225 ? Math.min(bottom, log.top) : bottom;
+    info.style.maxHeight = safeBottom - 20 + "px";
+    const height = info.offsetHeight;
+    const y = right || left ? p.y - height / 2 : p.y > safeBottom / 2 ? p.y - gap - height : p.y + gap;
+    info.style.left = clamp(x, 10, board.w - width - 10) + "px";
+    info.style.top = clamp(y, 10, safeBottom - height - 10) + "px";
+  }
   // Keep the map still while zooming and panning. If the actions no longer
   // fit around the selected station, keep them reachable in the bottom bar.
   let aligning = false;
@@ -138,12 +257,21 @@ const Inspection = (() => {
       selected.style.setProperty("--selected-scale", clamp(min / (board.scale * board.unit), 1, 26));
       selected.classList.add("primarySelection");
     }
-    const edge = dock ? Math.max(23, markSize(n) + 10) : radius + (tight ? 26 : 32),
-      // The supplemental bar belongs to the inspector too. Keep the orbit
-      // above its buttons, including when the map is panned and re-docked.
-      bottom = $("inspectNote").getBoundingClientRect().top || panel.getBoundingClientRect().top;
-    $("salvage").style.setProperty("--panel-inset", h - bottom + 5 + "px");
+    const edge = dock ? Math.max(23, markSize(n) + 10) : radius + (tight ? 26 : 32);
+    const toolbar = $("inspectNote").getBoundingClientRect().top || panel.getBoundingClientRect().top;
+    $("salvage").style.setProperty("--panel-inset", h - toolbar + 5 + "px");
+    const log = $("trafficLog");
+    log.style.setProperty("--inspection-inset", h - toolbar + 8 + "px");
     let p = board.screen(anchor);
+    if (!info.hidden) {
+      placeInfo(p, n, toolbar);
+      return;
+    }
+    const bounds = log.getBoundingClientRect();
+    const bottom =
+      !log.classList.contains("expanded") && p.x + edge >= bounds.left
+        ? Math.min(toolbar, bounds.top - 6)
+        : toolbar;
     if (reveal) {
       const top =
         p.x < Math.min(242, w * 0.55) + edge || p.x > w - 158 - edge
@@ -153,8 +281,7 @@ const Inspection = (() => {
               ? 76
               : 99
           : 14;
-      // With three choices the lower two sit at half the radius. Keep the
-      // arc above the palette without pushing other stations off the top.
+      // Leave room for command captions above the palette and traffic log.
       const below = dock
         ? edge + 8
         : slots.length === 3
@@ -183,7 +310,9 @@ const Inspection = (() => {
       }
     }
     if (dock || !slots.length) return;
-    const circle = [[-90], [-90, 90], [-90, 30, 150], [-90, 0, 90, 180]][slots.length - 1];
+    const circle = [[0], [-90, 0], [-105, 135, 0], [-90, 180, 90, 0], [-72, -144, 144, 72, 0]][
+      slots.length - 1
+    ];
     const outside = Math.min(p.x, w - p.x, p.y, bottom - p.y) < radius + 4;
     if (!outside && (reveal || panel.contains(commands))) spin = turn(p, circle, radius, bottom);
     const offsets = circle.map((deg) => {
@@ -197,7 +326,7 @@ const Inspection = (() => {
           cy = p.y + y;
         const top =
           cx < Math.min(244, w * 0.55) + 32 || cx > w - 190 ? (h < 510 ? 48 : w < 580 ? 76 : 99) : 0;
-        return cx < 35 || cx > w - 35 || cy < top + (tight ? 24 : 28) || cy > bottom - (tight ? 38 : 44);
+        return cx < 35 || cx > w - 42 || cy < top + (tight ? 24 : 28) || cy > bottom - (tight ? 38 : 44);
       });
     if (hitsEdge !== panel.contains(commands)) {
       moveActions(hitsEdge);
@@ -315,10 +444,11 @@ const Inspection = (() => {
       <div class="interval"><span>${a.time}</span><b id="duration"><strong id="effectiveTime">${a.duration}</strong><small> 秒</small></b></div>
     </div>`;
   }
-  function open(n, p) {
+  function open(n, p, allowPair = false) {
     if (!n || s.ended) return;
     setTool("select");
     clearNotice();
+    pairOnTap = allowPair;
     pick = n.id;
     board.select(pick);
     board.focusDst = null;
@@ -328,6 +458,7 @@ const Inspection = (() => {
     panel.innerHTML = `<div id="inspectNote"></div>${identity(n)}${readout(n)}<div class="commandLine">${action}</div>
       <button data-act="close" class="close" aria-label="選択を解除">${icon("x")}</button>`;
     panel.hidden = false;
+    observer?.observe($("inspectNote"));
     putActions(n);
     signal = "";
     values();
@@ -491,14 +622,22 @@ const Inspection = (() => {
     brief();
   }
   for (const ev of ["pointerover", "pointerout", "focusin", "focusout"]) commands.addEventListener(ev, hover);
+  const observer = window.ResizeObserver && new ResizeObserver(() => position());
+  observer?.observe(panel);
+  observer?.observe($("trafficLog"));
   return {
     open,
     close,
+    explain,
+    dismiss,
     values,
     position,
     locate,
     confirmJob,
     cancelJob,
+    get pairOnTap() {
+      return pairOnTap;
+    },
     get anchor() {
       return anchor;
     },
