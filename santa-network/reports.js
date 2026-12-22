@@ -159,7 +159,7 @@ const Reports = (() => {
           const glyph =
             n.kind === "santa" ? "santa" : n.kind === "home" ? "cabin" : Network.devices[n.kind].icon;
           return `<li>
-        <button class="testLine" data-focus="${e.id}">${icon("wire")}回線 ${e.id}<span>${busy}/${Network.capacity(e)} 通行中</span><b>${transit.toFixed(2)} 秒</b></button>
+        <button class="testLine" data-focus="${e.id}">${e.medium === "radio" ? icon("tower") + "無線" : icon("wire") + "回線"} ${e.id}<span>${e.medium === "radio" ? Network.bandwidth(e) / 1000 + " kbps 共有" : busy + "/" + Network.capacity(e) + " 通行中"}</span><b>${transit.toFixed(2)} 秒</b></button>
         <button class="testNode" data-focus="${n.id}">${icon(glyph)}${Diagnostics.label(n)} ${n.id}<span>処理・待機 ${queued}</span><b>${work.toFixed(2)} 秒</b></button>
       </li>`;
         })

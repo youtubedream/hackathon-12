@@ -228,6 +228,16 @@ main {
 .station .wish {
   pointer-events: auto;
 }
+/* Access links are managed by the base station. Keep the map clear until
+   the player selects a station or follows a household's delivery. */
+.cell.online { opacity: .38; }
+.cell.selected, .cell.placing { opacity: 1; }
+.far .cell:not(.selected, .placing) { opacity: .15; }
+.track.air > path:nth-child(2), .track.air .motion { display: none; }
+.track.air .rail { stroke-width: calc(var(--line) * .48); opacity: .5; }
+.track.air:is(.selected,:focus-visible,:hover) .rail { opacity: 1; }
+.track.air .halo { stroke-width: var(--line); }
+.far .track.air:not(.selected) { opacity: .15; }
 .track.replacing {
   opacity: 0.26;
 }

@@ -634,11 +634,14 @@ function handleEvents() {
         if (count === 4) notice("ゲーム機の注文です。「サンタ」でゲーム機を選び、ルーターにつなごう");
         else if (count === 5)
           notice("名前で届く注文です。DNS をルーターにつなぐと次の問い合わせが速くなります");
+        else if (count === 6)
+          notice("基地局を解放！「ルーター」で選び、上流に1本つなぐと圏内の家が自動で加入します");
         else if (count === 7) notice("「研究」で通信を守る技術を準備できます");
         else if (game.needsTLS(newHome)) notice("鍵の家には HTTPS が必要です。「研究」で TLS を導入しよう");
         else if (s.outside?.home === e.id) notice("町の外に家が増えました。家から線を引いてみよう");
         else if (count === Network.HOMES_PER_AREA * 2 + 1) notice("光回線の町です。まず家と ONU をつなごう");
       }
+      if (game.parent(newHome)?.kind === "radio") board.float(newHome.id, "無線接続");
       playSound("home");
     } else if (e.type === "recovered") {
       board.float(e.id, "迂回");
@@ -778,6 +781,7 @@ function stats(over = false) {
     ${over ? `<p class="problem">最後の原因　${s.lastPenalty?.cause || "評判低下"}　−${s.lastPenalty?.amount || 0}</p>` : ""}
     <div class="metrics-list">
       ${row("接続済みの家", connected + " / " + homes.length + " 軒")}
+      ${game.radios.length ? row("基地局 / 無線加入", game.radios.length + " 局 / " + homes.filter((h) => game.parent(h)?.kind === "radio").length + " 軒") : ""}
       ${s.regions > 1 ? row("地域 / 地域間接続", s.regions + " / " + s.links.filter((e) => game.peering(e)).length) : ""}
       ${s.routing >= 4 ? row("迂回成功", format(s.recovered) + " 件") : ""}
       ${row("希望別の軒数", icon("toy", "toy") + " " + byJob("toy") + "　" + icon("game", "game") + " " + byJob("game"))}
@@ -1277,7 +1281,8 @@ function wire(a, b) {
   if (!e) return;
   clearNotice();
   setTool("select");
-  finish("", e.id, true, "cable");
+  const site = [a, b].find((n) => n.kind === "radio");
+  finish(site ? "基地局に " + game.radioLoad(site) + " 軒が無線接続" : "", e.id, true, "cable");
 }
 function build(kind, p, multiple = false) {
   const error = game.placeError(kind, p.x, p.y);
@@ -1290,7 +1295,7 @@ function build(kind, p, multiple = false) {
   if (!n) return false;
   clearNotice();
   setTool(multiple && game.canPay(COST[kind]) ? kind : "select");
-  finish("", n.id, true, "build");
+  finish(n.kind === "radio" ? hw.radioGuide(n) + " の順に接続しましょう" : "", n.id, true, "build");
   return true;
 }
 function tap(n, p, multiple = false) {

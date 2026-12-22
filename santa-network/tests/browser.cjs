@@ -1019,8 +1019,8 @@ async function exercise(width, height, checkpoint) {
     const savedBanks = banks();
     click(".help");
     check(
-      document.querySelectorAll("[data-practice]").length === 7,
-      "the guide links all seven practice maps",
+      document.querySelectorAll("[data-practice]").length === 8,
+      "the guide links all eight practice maps",
     );
     click("[data-practice=relay]");
     for (const [lesson, next] of [
@@ -1030,7 +1030,8 @@ async function exercise(width, height, checkpoint) {
       ["isp", "peering"],
       ["peering", "firewall"],
       ["firewall", "tls"],
-      ["tls", null],
+      ["tls", "radio"],
+      ["radio", null],
     ]) {
       check(practice?.id === lesson && modal === "mission" && s.sandbox, "opened practice " + lesson);
       checkFit(lesson + " introduction");
@@ -1040,7 +1041,10 @@ async function exercise(width, height, checkpoint) {
       if (lesson === "relay") {
         click("[data-tool=router]");
         const list = [...document.querySelectorAll("#deviceList button")];
-        check(list.length === 11 && list.every(visible), "every network device is available and fits");
+        check(
+          list.length === Object.keys(Network.devices).length && list.every(visible),
+          "every network device is available and fits",
+        );
         const initialTop = rect("#deviceList").top;
         for (const item of list) deviceHint(item.dataset.device);
         check(
@@ -1112,6 +1116,29 @@ async function exercise(width, height, checkpoint) {
         check(s.attack.status === "limited", "acceptance limit eases congestion");
         click("[data-filter=block]");
         check(s.attack.status === "blocked", "an on-path firewall blocks the flood");
+      }
+      if (lesson === "radio") {
+        const r = s.nodes.find((n) => n.kind === "router");
+        check(
+          !!document.querySelector("#radioZones circle") && game.radioLoad(goal) === 0,
+          "offline site still shows coverage",
+        );
+        board.ghost("radio", { x: goal.x, y: goal.y }, false, null);
+        check(
+          !!$("preview").querySelector(".cell.placing circle") &&
+            $("preview").querySelectorAll(":scope > circle").length === 4,
+          "station preview marks all four eligible homes",
+        );
+        board.clearPreview();
+        drag(goal, r);
+        check(
+          game.radioLoad(goal) === 4 && !game.parent(game.homes().at(-1)),
+          "one cable connects four in-range homes",
+        );
+        check(document.querySelectorAll(".track.air").length === 4, "wireless access is visually distinct");
+        tapNode(goal);
+        check($("inspectNote").textContent.includes("共有"), "the station explains shared airtime");
+        checkFit("radio details");
       }
       if (lesson === "tls") {
         check(accessible(practice.home), "the protected house remains selectable");

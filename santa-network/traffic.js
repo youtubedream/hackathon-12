@@ -239,7 +239,11 @@ const TrafficLog = (() => {
       append("b", label(hop.src, hop.from) + " → " + label(hop.dest, hop.to), row);
       append("time", (hop.ms / 1000).toFixed(2) + " 秒", row);
       const extra = hop.wait ? " ・ 送出待ち " + (hop.wait / 1000).toFixed(2) + " 秒" : "";
-      append("small", "回線 " + hop.edge + " ・ " + hop.kbps + " kbps" + extra, row);
+      append(
+        "small",
+        (hop.radio ? "無線・共有 " : "回線 ") + hop.edge + " ・ " + hop.kbps + " kbps" + extra,
+        row,
+      );
       if (hop.homeMs) append("small", "内訳　家庭用ルーター " + hop.homeMs + " ms", row);
       const providers = [hop.fromAS, hop.toAS].filter((id) => id !== undefined);
       if (providers.length) append("small", providers.map(Network.asName).join(" → "), row);

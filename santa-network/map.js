@@ -604,9 +604,29 @@ class Board {
     }
     return marks;
   }
+  // Distances live in world space. Clip a cell to its service district even
+  // when the phone layout rotates the map or the camera zooms out.
+  cell(site, preview = false) {
+    if (site.region == null) return "";
+    const center = this.local(Network.region(site.region)),
+      p = this.local(site);
+    const w = this.tall ? Network.AREA_H : Network.AREA_W;
+    const h = this.tall ? Network.AREA_W : Network.AREA_H;
+    const radius = Network.hw.radioRange(site);
+    const active = !preview && this.g.radioOnline(site);
+    const tint = Network.devices.radio.color;
+    const id = "serviceArea" + site.id;
+    return `<g class="cell ${preview ? "placing" : active ? "online" : ""}" id="cell${site.id}" pointer-events="none">
+      <clipPath id="${id}"><rect x="${center.x - w / 2}" y="${center.y - h / 2}" width="${w}" height="${h}"/></clipPath>
+      <g clip-path="url(#${id})" fill="${tint}" stroke="${tint}">
+       <circle cx="${p.x}" cy="${p.y}" r="${radius}" fill-opacity=".075" stroke-width="1.6" stroke-dasharray="6 6" vector-effect="non-scaling-stroke"/>
+       <circle cx="${p.x}" cy="${p.y}" r="${radius * 0.7}" fill-opacity=".06" stroke-opacity=".4" stroke-width="1" vector-effect="non-scaling-stroke"/>
+      </g></g>`;
+  }
   appearance(e) {
     const a = this.g.nodes.get(e.a),
       b = this.g.nodes.get(e.b);
+    if (e.medium === "radio") return Network.devices.radio.color;
     if (e.medium === "fiber") return "#078db1";
     if (e.medium === "peer") return "#16845e";
     if (e.medium === "transit") return "#8055ad";
@@ -721,7 +741,7 @@ class Board {
       const short =
         n.id && (kind === "isp" || kind === "ix")
           ? label + " " + n.id
-          : { switch: "SW", transit: "AS", border: "DC", relay: "中継" }[kind] || label;
+          : { switch: "SW", transit: "AS", border: "DC", relay: "中継", radio: "基地局" }[kind] || label;
       html = `<rect class="halo" x="-40" y="-40" width="80" height="80" rx="24" fill="#c9dce1"/>
         <rect x="-29" y="-25" width="58" height="58" rx="15" fill="${spec.color}" stroke="${INK}" stroke-width="3.5"/>
         <rect x="-29" y="-29" width="58" height="57" rx="15" fill="white" stroke="${INK}" stroke-width="3.5"/>
@@ -916,6 +936,7 @@ class Board {
         this.dialMap.delete(id);
       }
     }
+    $("radioZones").innerHTML = this.g.radios.map((n) => this.cell(n)).join("");
     const added = [];
     let tracks = "";
     for (const e of this.g.s.links) {
@@ -925,11 +946,12 @@ class Board {
       old?.el.remove();
       added.push({ e, color });
       const d = curved(this.g.path(e).map((p) => this.local(p)));
-      tracks += `<g id="line${e.id}" class="track ${e.id === newId ? "new" : ""}" data-id="${e.id}" tabindex="0" role="button" aria-label="回線 ${e.a} – ${e.b}">
+      const air = e.medium === "radio";
+      tracks += `<g id="line${e.id}" class="track ${air ? "air" : e.id === newId ? "new" : ""}" data-id="${e.id}" tabindex="0" role="button" aria-label="${air ? "無線" : "回線"} ${e.a} – ${e.b}">
         <path d="${d}" stroke="transparent" stroke-width="var(--hit)"/>
         <path d="${d}" stroke="${PAPER}" stroke-width="var(--keyline)"/>
         <path d="${d}" stroke="${color}" stroke-opacity=".25" stroke-width="var(--halo)" class="halo"/>
-        <path d="${d}" stroke="${color}" stroke-width="var(--line)" pathLength="1" class="rail"/>
+        <path d="${d}" stroke="${color}" stroke-width="var(--line)" ${air ? 'stroke-dasharray="2 11"' : 'pathLength="1"'} class="rail"/>
         ${this.g.peering(e) ? `<path d="${d}" stroke="#f6f9f8" stroke-width="2.6" class="peer"/>` : ""}
         <path d="${d}" stroke="white" stroke-width="2.8" stroke-dasharray="5 19" opacity=".65" class="motion" vector-effect="non-scaling-stroke"/>
       </g>`;
@@ -1005,6 +1027,19 @@ class Board {
       $("node" + cable.b)?.classList.add("selected");
     }
     const home = this.g.nodes.get(id);
+    const site =
+      home?.kind === "radio"
+        ? home
+        : home?.kind === "home"
+          ? this.g.parent(home)
+          : cable?.medium === "radio"
+            ? this.g.radioSite(cable)
+            : null;
+    if (site?.kind === "radio") {
+      $("cell" + site.id)?.classList.add("selected");
+      $("node" + site.id)?.classList.add("selected");
+      if (home === site) for (const e of this.g.neighbors(site)) $("line" + e.id)?.classList.add("selected");
+    }
     if (home?.kind === "home") {
       const order = this.g.pending(home);
       const route = order?.route.length ? order : this.g.route(home);
@@ -1050,6 +1085,17 @@ class Board {
     body.removeAttribute("role");
     body.removeAttribute("tabindex");
     body.removeAttribute("aria-label");
+    if (kind === "radio") {
+      sample.region = this.g.regionAt(p)?.index;
+      preview.insertAdjacentHTML("afterbegin", this.cell(sample, true));
+      if (!bad)
+        for (const h of this.g.radioCandidates(sample).slice(0, Network.hw.radioSlots(sample))) {
+          preview.insertAdjacentHTML(
+            "beforeend",
+            `<circle transform="${tr(this.local(h))}" r="${40 * this.unit}" fill="none" stroke="#1686ba" stroke-width="2" vector-effect="non-scaling-stroke"/>`,
+          );
+        }
+    }
     body.classList.add("ghost");
     body.classList.toggle("invalid", bad);
     if (bad)

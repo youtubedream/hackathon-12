@@ -45,6 +45,11 @@ const Inspection = (() => {
       "リンクは、機器どうしをつなぐ通信の通り道です。同じ回線に手紙やプレゼントが集中すると、順番待ちが起こります。",
       "上下別々に送れる全二重の回線です。通信ログの「通過した経路」で帯域とパケット数を比べよう。",
     ],
+    radio: [
+      "無線基地局",
+      "固定無線アクセス（FWA）は家と基地局の間を電波でつなぐ方式です。家には受信機を内蔵。基地局から先は有線で、町の外では ISP も必要です。",
+      "圏内の家は同じ電波を順番に使います。外周部は速度が半分です。通信ログで送出待ちを比べ、混雑したら基地局を強化するか、一部の家を有線に戻そう。",
+    ],
     relay: [
       "中継点",
       "複数の家からの線をまとめる機器です。サンタへ向かう手紙は、中継点から先の回線を共有します。",
@@ -125,7 +130,7 @@ const Inspection = (() => {
       actions.push(`<button data-act="${action}" aria-label="${label}" ${disabled ? "disabled" : ""}>
         ${icon(glyph)}<span>${caption || label}</span></button>`);
     };
-    if (!home && !s.opening && n.level < 3) {
+    if (!home && n.medium !== "radio" && !s.opening && n.level < 3) {
       const cost = upgradeCost(n);
       add(
         "upgrade",
@@ -198,7 +203,7 @@ const Inspection = (() => {
   function explain() {
     const n = obj();
     if (!n || !info.hidden) return;
-    const [name, description, experiment] = explanations[n.kind];
+    const [name, description, experiment] = explanations[n.medium === "radio" ? "radio" : n.kind];
     pairOnTap = false;
     Dismantle.clear();
     info.innerHTML = `<h2 id="infoTitle">${icon("info")}${name}とは？</h2>
@@ -389,7 +394,9 @@ const Inspection = (() => {
       santa = n.kind === "santa";
     const ends = link ? [game.nodes.get(n.a), game.nodes.get(n.b)] : [];
     const exchange = link && ends.every((v) => v.kind === "isp" || hw.exchange(v));
-    const medium = { fiber: "光回線", peer: "IX 接続", transit: "中継AS接続" }[n.medium];
+    const medium = { radio: "無線アクセス", fiber: "光回線", peer: "IX 接続", transit: "中継AS接続" }[
+      n.medium
+    ];
     const type = link
       ? medium ||
         (exchange
@@ -412,7 +419,15 @@ const Inspection = (() => {
           : n.kind === "isp" || n.kind === "transit"
             ? asName(hw.area(n))
             : "第" + (n.region + 1) + "地域";
-    const glyph = link ? "wire" : home ? "cabin" : santa ? "santa" : devices[n.kind].icon;
+    const glyph = link
+      ? n.medium === "radio"
+        ? "tower"
+        : "wire"
+      : home
+        ? "cabin"
+        : santa
+          ? "santa"
+          : devices[n.kind].icon;
     const title = link
       ? ends.map(nodeName).join(" ↔ ")
       : santa
@@ -438,7 +453,13 @@ const Inspection = (() => {
         <span>${n.kind === "link" ? "通行中" : "処理・待機"} <b id="busy"></b></span>
         <div class="sockets" aria-hidden="true">${"<i></i>".repeat(max)}</div>
       </div>
-      ${isRouter ? `<div class="ports"><span>ポート</span><b>${game.neighbors(n).length} / ${portLimit(n)}</b></div>` : ""}
+      ${
+        n.kind === "radio"
+          ? `<div class="ports"><span>無線加入</span><b id="radioLoad"></b></div>`
+          : isRouter
+            ? `<div class="ports"><span>ポート</span><b>${game.neighbors(n).length} / ${portLimit(n)}</b></div>`
+            : ""
+      }
       <div class="interval"><span>${a.time}</span><b id="duration"><strong id="effectiveTime">${a.duration}</strong><small> 秒</small></b></div>
     </div>`;
   }
@@ -471,9 +492,12 @@ const Inspection = (() => {
     const btn = commands.querySelector("[data-act=upgrade]");
     if (n.kind !== "home" && btn && (btn.matches(":hover,:focus-visible") || signal === "upgrade")) {
       const cost = upgradeCost(n);
+      const hint =
+        n.kind === "radio"
+          ? "最大 " + hw.radioSlots({ ...n, level: n.level + 1 }) + " 軒 ・ 範囲拡大 ・ 帯域2倍"
+          : performanceSpecs(n).title;
       content =
-        `<b>強化</b>${performanceSpecs(n).title}` +
-        (btn.disabled ? `<em>あと ${format(cost - game.spendable())} pt</em>` : "");
+        `<b>強化</b>${hint}` + (btn.disabled ? `<em>あと ${format(cost - game.spendable())} pt</em>` : "");
     } else if (n.nextJob) content = jobName(n.nextJob) + "に変更予約中　" + jobName(n.job) + "で取消";
     else if (n.kind === "home") {
       const reason = Diagnostics.blocked(game, n, game.route(n));
@@ -488,11 +512,17 @@ const Inspection = (() => {
               ? "町の境界へ線を引こう"
               : hw.accessHint(n)
           : reason?.summary ||
-            (parent?.kind === "isp"
-              ? "家庭用ルーター内蔵 ・ ISP " + parent.id
-              : n.named
-                ? (s.security >= 2 ? "HTTPS" : "HTTP") + "・名前で配送"
-                : "");
+            (parent?.kind === "radio"
+              ? "無線 ・ 基地局 " +
+                parent.id +
+                " ・ " +
+                Network.bandwidth(game.neighbors(n)[0]) / 1000 +
+                " kbps"
+              : parent?.kind === "isp"
+                ? "家庭用ルーター内蔵 ・ ISP " + parent.id
+                : n.named
+                  ? (s.security >= 2 ? "HTTPS" : "HTTP") + "・名前で配送"
+                  : "");
       const probe = button("probe", icon("route") + "配送テスト");
       content =
         (hint ? "<span>" + hint + "</span>" : "") +
@@ -500,7 +530,16 @@ const Inspection = (() => {
         probe;
     } else if (n.kind === "link" && game.slowdown(n) > 1)
       content = "悪い子の大量通信　片道の所要時間 ×" + game.slowdown(n);
-    else if (n.kind === "link")
+    else if (n.medium === "radio")
+      content = "無線 ・ " + Network.bandwidth(n) / 1000 + " kbps ・ 送受信で共有。強化は基地局から";
+    else if (n.kind === "radio") {
+      content = !game.radioOnline(n)
+        ? hw.radioGuide(n) + " ・ 圏内の未接続 " + game.radioCandidates(n).length + " 軒"
+        : "共有 " +
+          Network.radioRate(n) / 1000 +
+          " kbps ・ 外周は半速 ・ " +
+          (game.radioLoad(n) === hw.radioSlots(n) ? "満員" : "新しい家も自動接続");
+    } else if (n.kind === "link")
       content = "全二重 ・ 片方向 " + Network.bandwidth(n) / 1000 + " kbps ・ " + capacity(n) + " 枠";
     else if (n.kind === "switch") {
       const price = COST.santa + COST.link;
@@ -613,6 +652,7 @@ const Inspection = (() => {
         board.focusDst = o.route;
       }
     } else {
+      if (n.kind === "radio") setText("radioLoad", game.radioLoad(n) + " / " + hw.radioSlots(n));
       const line = n.kind === "link";
       const busy = line
         ? game.passengers(n).length

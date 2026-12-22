@@ -141,3 +141,27 @@ test("sandbox maps never start the guided contract or hold growth", () => {
   assert.equal(g.s.outside, null);
   assert.ok(Object.keys(hw.devices).every((k) => hw.allowed(g.s, k)));
 });
+
+test("an active base station leaves the two ISP lessons manual and admits the next house", () => {
+  const g = playToBorder();
+  const t = g.s.outside;
+  g.s.points += 500;
+  assert.ok(g.signISP());
+  const area = g.areas()[1];
+  const base = g.add("radio", area.x, area.y, null, true);
+  const isp = g.nodes.get(t.local);
+  for (let i = 0; i < 3; i++) assert.ok(g.upgrade(base));
+  assert.ok(g.wire(base, isp));
+  assert.equal(g.radioLoad(base), 0);
+  assert.equal(g.ispWires().length, 2);
+  for (const [a, b] of g.ispWires()) assert.ok(g.wire(a, b));
+  until(g, () => !!t.trial);
+  const tenth = g.nodes.get(t.trial.id);
+  assert.equal(g.parent(tenth), undefined);
+  assert.equal(t.trial.attempts.length, 0);
+  assert.ok(g.wire(tenth, isp));
+  until(g, () => t.trial.delivered !== undefined);
+  while (g.homes().length < 11) assert.ok(g.spawn());
+  assert.equal(g.parent(g.homes()[10]), base);
+  assert.ok(reload(g));
+});

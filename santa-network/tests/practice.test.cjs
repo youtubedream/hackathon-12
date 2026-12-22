@@ -23,6 +23,11 @@ const solve = {
     ),
   firewall: ({ game, target }) => game.setFilter(target, "block"),
   tls: ({ game }) => game.buyTech(),
+  radio: ({ game, target }) =>
+    game.wire(
+      target,
+      game.s.nodes.find((n) => n.kind === "router"),
+    ),
 };
 
 function play(lesson, seconds) {

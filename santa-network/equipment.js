@@ -56,6 +56,17 @@ const Equipment = (() => {
       2,
       "LAN 内で家を束ねるスイッチです。別の LAN へはルーターが必要です。",
     ),
+    radio: node(
+      "基地局",
+      "tower",
+      "#2778b5",
+      45,
+      7,
+      2,
+      0.12,
+      3,
+      "圏内の家を自動接続。基地局から最初の町はルーター、隣町は ISP、光の町は ONU へ。",
+    ),
     firewall: node(
       "FW",
       "brick-wall",
@@ -169,7 +180,14 @@ const Equipment = (() => {
   };
   const sameLan = (a, b) => a.region === b.region && a.lan !== undefined && a.lan === b.lan;
   const optical = (home) => home.region >= 2;
+  // One wired uplink, the remaining slots are fixed wireless subscribers.
+  const radioSlots = (n) => portLimit(n) - 1;
+  const radioRange = (n) => 390 + n.level * 75;
+  const radioUplink = (n) => (optical(n) ? "onu" : n.region ? "isp" : "router");
+  const radioGuide = (n) =>
+    "基地局 → " + (optical(n) ? "ONU → OLT → ISP" : n.region ? "ISP" : "拠点ルーター");
   function accessHint(home, parent) {
+    if (parent?.kind === "radio") return "家 〰 " + radioGuide(parent);
     if (optical(home) || parent?.kind === "onu") return "家 → ONU → OLT → ISP";
     if (parent?.kind === "isp") return "家（家庭用ルーター内蔵）→ ISP " + parent.id;
     if (home.region) return "家（家庭用ルーター内蔵）→ ISP";
@@ -208,6 +226,16 @@ const Equipment = (() => {
       return "同じ地域の設備へ。地域をまたぐ回線は ISP 同士でつなぎます";
     const has = (kind) => a.kind === kind || b.kind === kind;
     const mate = (kind) => (a.kind === kind ? b : a);
+    if (has("radio")) {
+      const site = a.kind === "radio" ? a : b;
+      const peer = mate("radio");
+      if (peer.kind === "home")
+        return Math.hypot(peer.x - site.x, peer.y - site.y) <= radioRange(site)
+          ? ""
+          : "圏外です。基地局を近くに置くか、強化してください";
+      if (peer.kind === radioUplink(site) || (!site.region && peer.kind === "relay")) return "";
+      return radioGuide(site) + " の順につなぎます";
+    }
     if (has("onu"))
       return ["home", "router", "olt"].includes(mate("onu").kind)
         ? ""
@@ -233,6 +261,13 @@ const Equipment = (() => {
     return "";
   }
   function socketError(n, peer, neighbors) {
+    if (n.kind === "radio") {
+      if (peer.kind === "home")
+        return neighbors.filter((v) => v.kind === "home").length >= radioSlots(n)
+          ? "基地局が満員です。強化するか別の基地局を置きます"
+          : "";
+      return neighbors.some((v) => v.kind !== "home") ? "基地局の上流回線は1本です" : "";
+    }
     if (neighbors.length >= portLimit(n)) {
       const label = devices[n.kind]?.label;
       if (n.kind === "santa") return "このサンタの LAN は接続済みです";
@@ -246,6 +281,8 @@ const Equipment = (() => {
     return "";
   }
   function medium(a, b) {
+    if ((a.kind === "radio" && b.kind === "home") || (a.kind === "home" && b.kind === "radio"))
+      return "radio";
     if ((a.kind === "onu" && b.kind === "olt") || (a.kind === "olt" && b.kind === "onu")) return "fiber";
     if (a.kind === "ix" || b.kind === "ix") return "peer";
     if (a.kind === "transit" || b.kind === "transit") return "transit";
@@ -270,6 +307,10 @@ const Equipment = (() => {
     subnet,
     sameLan,
     optical,
+    radioRange,
+    radioSlots,
+    radioUplink,
+    radioGuide,
     accessHint,
     accessStep,
     allowed,
