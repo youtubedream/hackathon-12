@@ -172,8 +172,8 @@ const Inspection = (() => {
     info.style.left = clamp(x, 10, board.w - width - 10) + "px";
     info.style.top = clamp(y, 10, safeBottom - height - 10) + "px";
   }
-  // Keep the map still while zooming and panning. If the actions no longer
-  // fit around the selected station, keep them reachable in the bottom bar.
+  // Keep the map still while zooming and panning. On selection, reveal
+  // the station above the bottom bar without covering its actions.
   let aligning = false;
   function position(reveal = false) {
     // The log can resize before game.js has set up the map.

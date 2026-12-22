@@ -66,7 +66,7 @@ const Remedy = (() => {
     if (jam) {
       const next = n.kind === "link" ? game.nodes.get(Network.other(n, jam.from)) : null;
       const where = next ? Care.label(game.nodes.get(jam.from)) + " → " + Care.label(next) : Care.label(n);
-      base = `<span class="jammed">${where}　${jam.count} 通待ち</span>`;
+      base = `<span class="jammed">${where}　${jam.count}件待ち</span>`;
     } else if (n.standby) base = "予備回線　通常の配送には使いません";
     const choices = Care.offers(game, n).filter((o) => o.id !== "upgrade" && o.id !== "block");
     const action = choices.find((o) => ["resume", "wall", "standby", "hook", "automatic"].includes(o.id));

@@ -156,6 +156,15 @@ async function exercise(width, height, mode) {
       return b.width > 0 && b.height > 0 && getComputedStyle(el).visibility !== "hidden";
     };
     const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+    // Camera updates only run on rendered frames. Timer callbacks may
+    // outnumber those frames by a wide margin on a busy renderer.
+    const untilPainted = async (ready, label) => {
+      for (let i = 0; i < 150 && !ready(); i++) await new Promise(requestAnimationFrame);
+      if (!ready()) throw Error("Camera did not settle: " + label);
+    };
+    const localView = () => untilPainted(() => !Globe.open && $("planet").hidden, "local map");
+    const worldView = () => untilPainted(() => Globe.rise === 1 && !$("planet").hidden && document.body.classList.contains("onGlobe"), "Earth");
+    const districtClosed = () => untilPainted(() => !Atlas.open && $("atlas").hidden, "district exit");
     const half = (n) => 40 * board.unit * board.scale;
     // A press on a control, with the click the browser would add.
     const press = (el, p = null, type = "mouse") => {
@@ -538,7 +547,7 @@ async function exercise(width, height, mode) {
       check(find('[data-zoom="-"]').title.includes("地球"), "the minus button now leads to the globe");
       for (let i = 0; i < 90; i++) roll(svg, 100);
       check(Globe.level === 0, "one unbroken swipe reaches the world scale");
-      for (let i = 0; i < 60 && (Globe.rise < 1 || $("planet").hidden || !document.body.classList.contains("onGlobe")); i++) await wait(50);
+      await worldView();
       await wait(120);
       check(Globe.rise === 1 && !$("planet").hidden && inView("#worldDock") && reachable('#worldDock [data-do="tool:town"]'), "scrolling on reaches the globe");
       check(!visible(find("#tools")) || getComputedStyle($("dock")).visibility === "hidden", "building tools step aside");
@@ -555,7 +564,7 @@ async function exercise(width, height, mode) {
       check(shade[3] === 255, "the globe is painted");
       for (let i = 0; i < 60 && Globe.open; i++) roll($("planet"), -100);
       check(!Globe.open, "zooming in on the first town returns without pressing a button");
-      for (let i = 0; i < 40 && Globe.open; i++) await wait(100);
+      await localView();
       check(!Globe.open && !board.svg.style.transform && $("planet").hidden, "the town returns");
       check(board.zoom >= board.minZoom, "continues into a valid local map");
     }
@@ -587,13 +596,13 @@ async function exercise(width, height, mode) {
       check(["areas", "orbit"].every((act) => inView('#atlas [data-act="' + act + '"]') && reachable('#atlas [data-act="' + act + '"]')), "both ways out can be pressed");
       check(getComputedStyle($("dock")).visibility === "hidden", "building tools step aside for the map");
       names[2].click();
-      for (let i = 0; i < 30 && Atlas.open; i++) await wait(50);
+      await districtClosed();
       const p = board.screen(game.areas()[2]);
       check(!Atlas.open && $("atlas").hidden && Math.abs(p.x - board.mid.x) < 60 && Math.abs(p.y - board.mid.y) < 90, "pressing a town goes there " + JSON.stringify([p, board.mid]));
       keydown("m");
       check(Atlas.open, "M opens it as well");
       keydown("Escape");
-      for (let i = 0; i < 30 && Atlas.open; i++) await wait(50);
+      await districtClosed();
       check(!Atlas.open && board.zoom === 1, "Escape returns to the whole network");
     }
 
@@ -658,7 +667,7 @@ async function exercise(width, height, mode) {
       g.homes().slice(0, 7).forEach((h) => g.connect(h, g.s.nodes[1]));
       loadGame(g, 0, 1);
       Globe.launch();
-      for (let i = 0; i < 60 && Globe.rise < 1; i++) await wait(50);
+      await worldView();
       const n = Realm.net, go = (cmd) => {
         const b = document.createElement("button");
         b.dataset.do = cmd;
@@ -739,7 +748,7 @@ async function exercise(width, height, mode) {
       }
       n.s.event = null;
       go("tool:town");
-      for (let i = 0; i < 60 && Globe.open; i++) await wait(50);
+      await localView();
       check(!Globe.open && g.homes().length === total && !document.body.classList.contains("onGlobe"), "the first town is still the same");
     }
 
@@ -836,7 +845,6 @@ async function exercise(width, height, mode) {
       const bar = (id) => find('#fleet [data-fleet="' + id + '"]');
       check(inView("#fleet"), "the bar for several towns is on screen " + place("#fleet"));
       bar("all").click();
-      await wait(120);
       check(document.querySelectorAll("#atlas .signs button.picked").length === 3, "all three towns are chosen");
       bar("place").click();
       await landed();
@@ -853,7 +861,6 @@ async function exercise(width, height, mode) {
       const p = Atlas.screen(spot);
       pointer("down", p, canvas, 0, "touch");
       pointer("up", p, canvas, 0, "touch");
-      await wait(60);
       check(!game.radios.length, "a finger only shows it first");
       check(!bar("build").hidden && inView("#fleet") && [...document.querySelectorAll("#fleet button")].filter(visible).every((b) => {
         const r = b.getBoundingClientRect(), f = rect("#fleet");
@@ -866,8 +873,12 @@ async function exercise(width, height, mode) {
       const money = s.points;
       toggle.click();
       check(!s.autoWire && $("autoWire").getAttribute("aria-checked") === "false" && s.points === money, "AUTO OFF is shared and does not commit a preview");
+      const noAuto = game.bulkPlan("radio", [0, 1, 2], spot.dx, spot.dy);
+      const manualQuote = find("#fleet p").textContent;
+      check(!noAuto.wire && manualQuote.includes("回線 0 yen") && manualQuote.includes("合計 " + Units.words(noAuto.price)),
+        "the manual quote is visible on the same tap: " + manualQuote);
       toggle.click();
-      await wait(85);
+      check($("fleet").textContent === text, "AUTO restores the complete quote before the next tap");
       check(s.autoWire && !bar("build").hidden, "switching the estimate keeps its placement");
       bar("build").click();
       check(game.radios.length === plan.ready.length && new Set(game.radios.map((n) => n.region)).size === game.radios.length, "one station in each town");
@@ -878,7 +889,7 @@ async function exercise(width, height, mode) {
       check(!!Network.restore(JSON.parse(JSON.stringify(s))), "and it can be saved");
       keydown("Escape");
       if (Atlas.open) keydown("Escape");
-      for (let i = 0; i < 80 && Atlas.open; i++) await wait(50);
+      await districtClosed();
       check(!Atlas.open, "Escape lets go of the towns, then leaves the map");
     }
 
@@ -923,7 +934,7 @@ async function exercise(width, height, mode) {
       const edge = game.areas()[8], here = Atlas.screen(edge);
       check(document.querySelectorAll("#atlas [data-area]").length === 9, "regional planning includes every opened plot");
       rollAt(find("#atlas canvas"), here, -100);
-      for (let i=0; i<55 && Atlas.open; i++) await wait(50);
+      await districtClosed();
       check(!Atlas.open && Network.dist(board.screen(edge),board.mid) < 95, "the wheel enters the ninth town, not the original one");
       const home = game.homes().at(-1);
       tapNode(home);
@@ -939,15 +950,15 @@ async function exercise(width, height, mode) {
       check(Network.dist(board.screen(home),before) < .05, "a zoom round trip does not move the home");
       const count = game.market.census().total, delivered = s.delivered;
       Globe.launch();
-      for (let i=0; i<45 && Globe.rise !== 1; i++) await wait(50);
+      await worldView();
       click('#worldDock [data-do="tool:town"]');
-      for (let i=0; i<50 && Globe.open; i++) await wait(50);
+      await localView();
       check(!Globe.open && Network.dist(board.screen(edge),board.mid)<95, "returning from Earth remembers the far town");
       check(s.delivered === delivered && game.market.census().total === count, "zoom cannot grant a delivery or a subscriber");
       click("#areaMap");
       await landed();
       click('#atlas [data-area="4"]');
-      for (let i=0; i<55 && Atlas.open; i++) await wait(50);
+      await districtClosed();
       check(!Atlas.open && Network.dist(board.screen(game.areas()[4]),board.mid)<95, "the fifth town opens from the named map button");
     }
 
@@ -986,7 +997,7 @@ async function exercise(width, height, mode) {
       Night.hud();
       check(!$("abroad"), "no extra floating button is needed to reach the world");
       for (let i = 0; i < 120 && Globe.rise < 1; i++) board.scroll(-0.12, board.mid);
-      for (let i = 0; i < 60 && Globe.rise < 1; i++) await wait(100);
+      await worldView();
       check(Globe.rise === 1, "and leads up to the globe");
       const homes = g.homes().length;
       speed = 1;
@@ -994,7 +1005,7 @@ async function exercise(width, height, mode) {
       check(game.away === true && game.homes().length === homes, "nobody moves in while the player is there");
       speed = 0;
       Globe.land();
-      for (let i = 0; i < 40 && (Globe.open || Globe.rise > 0); i++) await wait(100);
+      await localView();
       check(!Globe.open, "and back again");
     }
 
@@ -1136,6 +1147,7 @@ async function exercise(width, height, mode) {
       check(sign.textContent.includes(Care.label(from)) && sign.textContent.includes(Care.label(to)) && /\d+件/.test(sign.textContent), "its sign names the direction and the count: " + sign.textContent);
       check(document.querySelectorAll(".track.jammed").length === s.jams.filter((j) => game.links.has(j.part)).length, "no other line is marked");
       jump(c.trunk.id);
+      check(text("#inspectNote").includes(jam.count + "件待ち"), "the bottom strip and the map agree on the unit and count");
       check(text("#inspectNote").includes("→") && reachable('#commands [data-act="upgrade"]'), "the bottom strip names the affected direction and offers one upgrade");
       click('#commands [data-act="upgrade"]');
       while (c.trunk.level < 3) game.upgrade(c.trunk);

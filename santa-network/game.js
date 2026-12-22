@@ -1139,6 +1139,7 @@ function action(act) {
     case "auto":
       if (s.works < 1) break;
       s.autoWire = !s.autoWire;
+      Atlas.refreshSelection();
       hud();
       save();
       break;

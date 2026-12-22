@@ -1160,7 +1160,8 @@ body:not(.taking) #salvage.away {
 #panel .identifier b { overflow: hidden; text-overflow: ellipsis; }
 #panel .identity, #panel .identifier { min-width: 0; }
 #panel .ports, #panel .loadout, #panel .identity { font-variant-numeric: tabular-nums; }
-#panel #inspectNote .jammed { color: #ffe298; font-weight: 750; }
+#panel #inspectNote .jammed { color: #893e14; font-weight: 750; text-shadow: none; }
+#panel #inspectNote:has(button) .jammed { color: #ffe298; }
 #partInfo p { font-size: 13px; }
 #partInfo .facts { display: grid; gap: 4px; margin-top: 12px; }
 #partInfo .fact { display: flex; flex-wrap: wrap; gap: 3px 8px; justify-content: space-between; font-size: 12px; border-top: 1px solid #d8e3e5; padding-top: 4px; }

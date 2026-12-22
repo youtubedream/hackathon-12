@@ -112,6 +112,7 @@ const Atlas = (() => {
       spot = null;
     } else picked.clear();
     drag = null;
+    refreshSelection();
     return true;
   }
   function establish() {
@@ -154,6 +155,13 @@ const Atlas = (() => {
       pinned = false;
       spot = null;
     }
+    refreshSelection();
+  }
+  // Keep the price, active buttons and selected town names in the same
+  // input event. Terrain rendering may take longer than the next tap.
+  function refreshSelection() {
+    if (!open || leaving) return;
+    label();
     tray();
   }
   function tray() {
@@ -635,17 +643,18 @@ const Atlas = (() => {
   function tick(now) {
     frame = 0;
     if (!open) return;
-    const dt = clamp((now - last) / 1000, 0, 0.05);
     last = now;
     if (fly) {
-      fly.t = Math.min(1, fly.t + dt / fly.time);
-      const k = ease(fly.t);
+      // A camera move has no physical state to integrate. Finish on time
+      // even if painting several towns cost us a few animation frames.
+      const t = clamp((now - fly.start) / fly.duration, 0, 1);
+      const k = ease(t);
       cam = {
         x: mix(fly.from.x, fly.to.x, k),
         y: mix(fly.from.y, fly.to.y, k),
         scale: Math.exp(mix(Math.log(fly.from.scale), Math.log(fly.to.scale), k)),
       };
-      if (fly.t >= 1) {
+      if (t >= 1) {
         const { done } = fly;
         fly = null;
         if (done) return done();
@@ -654,7 +663,9 @@ const Atlas = (() => {
     paint();
     frame = requestAnimationFrame(tick);
   }
-  const go = (to, time, done) => (fly = { from: cam, to, time: reduced.matches ? 0.01 : time, done, t: 0 });
+  function go(to, seconds, done) {
+    fly = { from: cam, to, start: performance.now(), duration: reduced.matches ? 1 : seconds * 1000, done };
+  }
   function show() {
     if (open || modal || s.ended || s.guide) return;
     if (Globe.open) Globe.close();
@@ -755,6 +766,7 @@ const Atlas = (() => {
         else { picked.clear(); Villages.close(); }
       }
     }
+    refreshSelection();
   });
   canvas.addEventListener("pointercancel", () => (drag = null));
   canvas.addEventListener("pointerleave", () => {
@@ -789,6 +801,7 @@ const Atlas = (() => {
     if (held) {
       spot = e.type === "pointerup" ? aim(place(e)) : null;
       armed = pinned = !!spot;
+      refreshSelection();
     }
   };
   for (const event of ["pointerup", "pointercancel", "lostpointercapture"]) handle.addEventListener(event, drop);
@@ -866,6 +879,7 @@ const Atlas = (() => {
     close,
     visit,
     command,
+    refreshSelection,
     unselect,
     get flying() {
       return !!fly;
