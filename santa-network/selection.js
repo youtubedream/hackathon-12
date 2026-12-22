@@ -14,7 +14,7 @@ function markSize(n) {
   return (
     size *
     board.scale *
-    board.unit *
+    board.stationUnit(n) *
     (board.svg.classList.contains("far") ? clamp(0.26 / board.scale, 1, 5.5) : 1)
   );
 }
@@ -68,7 +68,7 @@ const Inspection = (() => {
     isp: [
       "ISP",
       "複数の家が加入できるネットワークです。ISP ごとに異なる AS 番号があり、同じ地域にも複数の ISP を置けます。",
-      "別の地域のサンタへ向かう手紙が、どこから地域を出るか調べよう。",
+      "複数の家から同じ ISP に線を引きます。光の地域では、OLT から ISP へつなぎます。",
     ],
     transit: [
       "中継 AS",
@@ -250,13 +250,18 @@ const Inspection = (() => {
     const radius = clamp(markSize(n) + (tight ? 33 : 37), tight ? 54 : 58, tight ? 87 : 122);
     const dock =
       slots.length > 0 &&
-      (n.kind === "link" || board.scale * board.unit < 0.63 || markSize(n) + (tight ? 24 : 28) > radius);
+      (n.kind === "link" ||
+        board.scale * board.stationUnit(n) < 0.63 ||
+        markSize(n) + (tight ? 24 : 28) > radius);
     if (reveal || dock) moveActions(dock);
     const selected = $("node" + n.id);
     if (selected) {
       // Preserve a readable symbol inside the commands on a map with many ASes.
       const min = (n.kind === "santa" ? 25 : 18) / (n.kind === "santa" ? 48 : 35);
-      selected.style.setProperty("--selected-scale", clamp(min / (board.scale * board.unit), 1, 26));
+      selected.style.setProperty(
+        "--selected-scale",
+        clamp(min / (board.scale * board.stationUnit(n)), 1, 26),
+      );
       selected.classList.add("primarySelection");
     }
     const edge = dock ? Math.max(23, markSize(n) + 10) : radius + (tight ? 26 : 32);
@@ -389,7 +394,9 @@ const Inspection = (() => {
       santa = n.kind === "santa";
     const ends = link ? [game.nodes.get(n.a), game.nodes.get(n.b)] : [];
     const exchange = link && ends.every((v) => v.kind === "isp" || hw.exchange(v));
-    const medium = { fiber: "光回線", peer: "IX 接続", transit: "中継AS接続" }[n.medium];
+    const medium = n.mounted
+      ? "取付回線"
+      : { fiber: "光回線", peer: "IX 接続", transit: "中継AS接続" }[n.medium];
     const type = link
       ? medium ||
         (ends.some((t) => t.kind === "home") && ends.some((t) => t.kind === "santa")
@@ -413,8 +420,8 @@ const Inspection = (() => {
           ? "交換点"
           : n.kind === "isp" || n.kind === "transit"
             ? asName(hw.area(n))
-            : game.mounted(n)
-              ? "サンタ " + Network.other(game.mounted(n), n.id) + " に取付済み"
+            : game.mountLink(n)
+              ? "サンタ " + Network.other(game.mountLink(n), n.id) + " に取付済み"
               : "第" + (n.region + 1) + "地域";
     const glyph = link ? "wire" : home ? "cabin" : santa ? "santa" : devices[n.kind].icon;
     const title = link
@@ -481,10 +488,16 @@ const Inspection = (() => {
     } else if (n.nextJob) content = jobName(n.nextJob) + "に変更予約中　" + jobName(n.job) + "で取消";
     else if (n.kind === "home") {
       const reason = Diagnostics.blocked(game, n, game.route(n));
+      const parent = game.parent(n);
       const hint =
         reason?.code === "unwired"
           ? hw.accessHint(n)
-          : reason?.summary || (n.named ? (s.security >= 2 ? "HTTPS" : "HTTP") + "・名前で配送" : "");
+          : reason?.summary ||
+            (parent?.kind === "isp"
+              ? "家庭用ルーター内蔵 ・ ISP " + parent.id
+              : n.named
+                ? (s.security >= 2 ? "HTTPS" : "HTTP") + "・名前で配送"
+                : "");
       const probe = button("probe", icon("route") + "配送テスト");
       content = (hint ? "<span>" + hint + "</span>" : "") + probe;
     } else if (n.kind === "link" && game.slowdown(n) > 1)
@@ -524,8 +537,20 @@ const Inspection = (() => {
         : names.length
           ? "キャッシュ中　" + names.join("・")
           : "名前の問い合わせ待ち";
-    } else if (game.mounted(n)) {
-      const joint = game.mounted(n);
+    } else if (n.kind === "ix") {
+      const peers = game.neighbors(n).map((e) => game.nodes.get(Network.other(e, n.id)));
+      const networks = new Set(peers.map((v) => v.asIndex));
+      if (peers.length) {
+        const status =
+          peers.length === 1
+            ? "ISP " + peers[0].id + " のみ接続中。もう一方の ISP をつなぎます"
+            : networks.size === 1
+              ? "同じ " + asName(peers[0].asIndex) + " です。ISP 同士を直接つなぎます"
+              : networks.size + " AS ・ ISP " + peers.length + " 台が接続中";
+        content = '<span class="deviceRole">' + status + "</span>";
+      }
+    } else if (game.mountLink(n)) {
+      const joint = game.mountLink(n);
       const other = game.nodes.get(Network.other(joint, n.id));
       content =
         "<span>" +

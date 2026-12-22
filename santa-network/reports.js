@@ -188,7 +188,7 @@ const Reports = (() => {
         <b>家　LAN ${h.lan + 1} ・ ${g.address(h)}/24</b>
         ${rows.length ? `<b>サンタ　LAN ${rows.at(-1).n.lan + 1} ・ ${g.address(rows.at(-1).n)}/24</b>` : ""}
         <span>家庭用ルーター内蔵${rows.length && g.homeForwarding(rows[0].e) ? " ・ 片道 0.10 秒（回線時間に含む）" : ""}</span>
-        ${rows.length ? "" : `<span>${Network.hw.accessHint(h)}</span>`}
+        <span>${Network.hw.accessHint(h, g.parent(h))}</span>
       </div>
       ${rows.length ? leg(rows, false) + leg(test.back, true) : ""}
       <p class="sub">現在の配線で待ち時間を除いた往復を試算します。実際の復路は製作完了時に決まり、通信ログの配達行で確認できます。</p>`

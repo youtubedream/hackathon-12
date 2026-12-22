@@ -26,6 +26,7 @@
         <g id="traffic"></g>
         <g id="stations"></g>
         <g id="preview"></g>
+        <g id="mountGuide" pointer-events="none" aria-hidden="true"></g>
         <g id="fx"></g>
       </svg>
       <div id="frost" aria-hidden="true"></div>
@@ -91,9 +92,6 @@
         </button>
         <button data-zoom="+" aria-label="拡大" title="拡大（+）"><span data-icon="plus"></span></button>
       </div>
-      <div id="trafficSnap" hidden aria-hidden="true">
-        <span><i></i><span id="trafficSnapLabel"></span></span>
-      </div>
       <aside id="trafficLog" aria-labelledby="trafficTitle">
         <div class="trafficBar">
           <h2 id="trafficTitle">
@@ -102,7 +100,6 @@
             </svg>
             通信ログ
           </h2>
-          <span id="trafficHint" hidden>行を選んで詳細を表示</span>
           <label id="trafficSearchBox">
             <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
               <circle cx="10" cy="10" r="6.5"/><path d="m15 15 6 6"/>
@@ -111,17 +108,13 @@
           </label>
           <button id="trafficFilter" aria-pressed="false" hidden>遅延・損失のみ</button>
           <button id="latest" hidden><span id="trafficNew"></span>最新へ<span data-icon="chevron-down"></span></button>
-          <button id="maximizeLog" aria-label="画面内で最大化" title="画面内で最大化" hidden>
-            <svg aria-hidden="true" class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linejoin="round">
-              <path d="M4 4h16v16H4z"/><path d="M4 8h12v12H4zM8 8V4h12v12h-4"/>
-            </svg>
-          </button>
-          <button id="resizeLog" aria-expanded="false" aria-controls="trafficBody" aria-label="通信ログを拡大">
+          <button id="resizeLog" aria-expanded="false" aria-controls="trafficBody" aria-label="通信ログを開く" title="通信ログを開く">
             <svg aria-hidden="true" class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"
               stroke-linejoin="round" stroke-linecap="round">
               <path d="M14 4h6v6M20 4l-7 7M4 14v6h6M4 20l7-7"/>
-              <path d="M4 17h16"/>
+              <path d="M6 6l12 12M6 18 18 6"/>
             </svg>
+            <span>閉じる</span>
           </button>
         </div>
         <div id="trafficBody">
@@ -176,7 +169,6 @@
           <span>時刻はゲーム開始からの分・秒</span>
           <span class="trafficKeys">↑ ↓ で移動　 Esc で戻る</span>
         </div>
-        <div id="trafficGrip" aria-hidden="true" title="ドラッグでサイズ変更"></div>
       </aside>
       <nav hidden id="commands" aria-label="この設備の操作"></nav>
       <aside hidden id="panel" aria-label="選択した設備"></aside>

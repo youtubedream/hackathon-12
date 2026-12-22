@@ -10,6 +10,12 @@ const solve = {
   relay: ({ game, home, target }) => game.wire(home, target),
   capacity: ({ game, target }) => game.upgrade(target),
   dc: ({ game, target }) => game.expandDC(target, "game"),
+  mount: ({ game, target }) => {
+    const router = game.s.nodes.find((n) => n.kind === "router");
+    const peer = game.s.nodes.find((n) => n.kind === "isp" && n.region === target.region);
+    assert.equal(game.attachRouter(target, "left", router), router);
+    return game.wire(peer, router);
+  },
   peering: ({ game, target }) =>
     game.wire(
       target,
@@ -46,6 +52,7 @@ test("each guided problem is visible through the ordinary delivery test", () => 
     ["relay", "unwired"],
     ["capacity", "link"],
     ["dc", "specialty"],
+    ["mount", "lan"],
     ["firewall", "attack"],
     ["tls", "tls"],
   ]) {

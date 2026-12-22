@@ -121,6 +121,34 @@ const Diagnostics = (() => {
       );
     return null;
   }
+  function invalidExchange(g, home) {
+    if (!g.s.nodes.some((n) => n.kind === "ix")) return null;
+    // Diagnose only a path to this household's requested server. An unrelated
+    // pair of local ISP connections on another IX is not the cause.
+    const candidate = g.route(home, 0, { probeLocalIX: true });
+    if (!candidate) return null;
+    const nodes = g.stops(home, candidate.route);
+    for (let i = 1; i < nodes.length - 1; i++) {
+      const a = nodes[i - 1],
+        ix = nodes[i],
+        b = nodes[i + 1];
+      if (ix.kind !== "ix" || a.asIndex !== b.asIndex) continue;
+      return issue(
+        "sameAsIx",
+        "ISP " + a.id + " → IX " + ix.id + " → ISP " + b.id + " は通れません",
+        "両方の ISP が同じ " +
+          net.asName(a.asIndex) +
+          " にあります。IX は異なる AS の交換点です。" +
+          "ISP " +
+          a.id +
+          " と ISP " +
+          b.id +
+          " を直接つなぐか、別の AS の ISP につなぎます。",
+        ix,
+      );
+    }
+    return null;
+  }
   function blocked(g, h, path) {
     const parent = g.parent(h);
     if (!parent)
@@ -164,7 +192,7 @@ const Diagnostics = (() => {
       return issue(
         "lan",
         specialty + "の LAN が未接続",
-        "サンタからルーターか DC スイッチへ線を引きましょう。",
+        "サンタの側面にルーターを取り付けるか、ルーターや DC スイッチへ線を引きます。",
         servers[0],
       );
     if (g.s.routing < 2 && g.route(h, 0, { transit: true }))
@@ -175,13 +203,15 @@ const Diagnostics = (() => {
         null,
         "routing-1",
       );
+    const invalid = invalidExchange(g, h);
+    if (invalid) return invalid;
     const peering = exchangeIssue(
       g,
       h,
       h.policy[h.job] ? servers.filter((v) => v.id === h.policy[h.job]) : servers,
     );
     if (peering) return peering;
-    if (h.region || servers.every((n) => n.region !== h.region))
+    if (h.region || parent.kind === "isp" || servers.every((n) => n.region !== h.region))
       return issue(
         "uplink",
         "ISP からサンタへ届きません",

@@ -19,7 +19,10 @@ const Network = (() => {
     ["DiffServ", 1998, 155, "手紙を出して20秒以上経った注文をルーターの待ち列で優先します。", "list-ordered"],
     ["高速迂回", 2008, 265, "回線の撤去時に、同じサンタへ別の経路があればロスを防ぎます。", "split"],
   ];
-  const MOUNT_GAP = 80;
+  // Distance between the two block centers in map units. Camera changes
+  // never move the physical ports or change the cost of a delivery.
+  const MOUNT_DISTANCE = 80;
+  const faces = { left: [-1, 0], right: [1, 0], top: [0, -1], bottom: [0, 1] };
   const HOMES_PER_AREA = 8,
     AREA_W = 1080,
     AREA_H = 800;
@@ -589,7 +592,7 @@ const Network = (() => {
     stage() {
       return hw.stage(this.s);
     }
-    mounted(n) {
+    mountLink(n) {
       if (!n || !["santa", "router"].includes(n.kind)) return null;
       return this.adj.get(n.id)?.find((e) => e.mounted) || null;
     }
@@ -608,71 +611,27 @@ const Network = (() => {
         const along = Math.abs(horizontal ? dx : dy),
           across = Math.abs(horizontal ? dy : dx);
         if (along < 37 || along > 110 || across > 44) continue;
-        const x = santa.x + (horizontal ? Math.sign(dx) * MOUNT_GAP : 0);
-        const y = santa.y + (horizontal ? 0 : Math.sign(dy) * MOUNT_GAP);
-        const d = dist(point, { x, y });
+        const d = Math.hypot(along - MOUNT_DISTANCE, across);
         if (d >= distance) continue;
         distance = d;
-        best = { santa, router, x, y };
+        const face = horizontal ? (dx < 0 ? "left" : "right") : dy < 0 ? "top" : "bottom";
+        best = this.routerMount(santa, face, router);
       }
-      if (!best) return null;
-      const { santa, x, y } = best;
-      const line = this.neighbors(santa).find((e) => this.nodes.get(other(e, santa.id)).kind !== "home");
-      let error = "";
-      if (line && (!router || other(line, santa.id) !== router.id))
-        error = "このサンタの LAN は使用中です。別のサンタか空きポートを選んでください";
-      else if (router && this.mounted(router) && this.mounted(router) !== line)
-        error = "取り付け済みのルーターです。別のサンタへは中心まで線を引きます";
-      else if (router && !line && this.portError(router, santa)) error = this.portError(router, santa);
-      else if ((router && router.region !== santa.region) || this.regionAt(best)?.index !== santa.region)
-        error = "サンタと同じ地域の面を選んでください";
-      else error = this.placeError("router", x, y, best);
-      return { ...best, line, error };
+      return best || null;
     }
-    mountRouter(point, existing = null) {
-      // Recheck both ports, balance and clearance on release. No purchase
-      // or movement takes place while previewing or after a rejected drop.
-      const plan = this.mountPlan(point, existing);
-      if (!plan || plan.error) return null;
-      const { santa, x, y } = plan;
-      const router = existing || this.add("router", x, y, null, false, plan);
-      if (!router) return null;
-      router.x = x;
-      router.y = y;
-      // Keep IDs, levels and in-flight packets on all existing lines.
-      for (const e of this.neighbors(router)) {
-        const a = this.nodes.get(e.a),
-          b = this.nodes.get(e.b);
-        e.path =
-          e === plan.line
-            ? bends(a, b, 0.5)
-            : planWire(
-                a,
-                b,
-                this.s.nodes,
-                this.s.links.filter((v) => v !== e).map((v) => this.path(v)),
-              );
-        e.len = pathLength(e.path);
-      }
-      const line = plan.line || this.connect(router, santa, 0.5, false, true);
-      line.mounted = true;
-      this.revision++;
-      this.refreshDefense();
-      return router;
-    }
-    placeError(kind, x, y, mount = null) {
+    placeError(kind, x, y, host = null, moving = null) {
       if (hw.device({ kind }) && kind !== "router" && !hw.allowed(this.s, kind))
         return "ステージ " + devices[kind].unlock + " で解放されます";
       if (!Number.isFinite(x) || !Number.isFinite(y)) return "地図の内側に置いてください";
-      if (!mount?.router && !this.canPay(COST[kind] || 0)) return "ポイントが足りません";
+      if (!moving && !this.canPay(COST[kind] || 0)) return "ポイントが足りません";
       const area = this.regionAt({ x, y });
       if (!area || Math.abs(x - area.x) > AREA_W / 2 - 32 || Math.abs(y - area.y) > AREA_H / 2 - 50)
         return "地域の内側に置いてください";
       if (
         this.s.nodes.some(
           (n) =>
-            n !== mount?.santa &&
-            n !== mount?.router &&
+            n !== host &&
+            n !== moving &&
             dist(n, { x, y }) < (kind === "santa" || n.kind === "santa" ? 121 : 103),
         )
       )
@@ -680,18 +639,21 @@ const Network = (() => {
       if (
         this.s.links.some(
           (e) =>
-            (!mount?.router || (e.a !== mount.router.id && e.b !== mount.router.id)) &&
+            e.a !== moving?.id &&
+            e.b !== moving?.id &&
             pathDistance({ x, y }, this.path(e)) < (kind === "santa" ? 49 : 39),
         )
       )
         return "回線から少し離してください";
       return "";
     }
-    add(kind, x, y, job, initial = false, mount = null) {
+    add(kind, x, y, job, initial = false) {
       if (!hw.device({ kind }) && (!["home", "santa"].includes(kind) || !["toy", "game"].includes(job)))
         return null;
-      if (!initial && this.placeError(kind, x, y, mount)) return null;
-      const spent = initial ? 0 : COST[kind] || 0;
+      if (!initial && this.placeError(kind, x, y)) return null;
+      return this.insertNode(kind, x, y, job, initial ? 0 : COST[kind] || 0);
+    }
+    insertNode(kind, x, y, job, spent) {
       this.pay(spent);
       const n = {
         kind,
@@ -715,6 +677,58 @@ const Network = (() => {
       this.adj.set(n.id, []);
       this.revision++;
       return n;
+    }
+    // Preview and drop validate the same placement. The router and the short
+    // LAN connection still own their normal port, upgrade and refund records.
+    routerMount(santa, face, router = null) {
+      if (santa?.kind !== "santa" || this.nodes.get(santa.id) !== santa || !Object.hasOwn(faces, face))
+        return null;
+      if (router && (router.kind !== "router" || this.nodes.get(router.id) !== router)) return null;
+      const [dx, dy] = faces[face];
+      const x = santa.x + dx * MOUNT_DISTANCE,
+        y = santa.y + dy * MOUNT_DISTANCE;
+      const link = router && this.neighbors(router).find((e) => other(e, router.id) === santa.id);
+      const price = (router ? 0 : COST.router) + (link ? 0 : this.linkPrice(santa, router));
+      let error = "";
+      if (this.s.ended) error = "配送が終了しています";
+      else if (!this.canPay(price)) error = "取り付けには回線を含めて " + price + " pt 必要です";
+      else if (router && router.region !== santa.region) error = "同じ地域のルーターを使います";
+      else if (this.regionAt({ x, y })?.index !== santa.region) error = "地域の内側の面に取り付けます";
+      else if (router && this.mountLink(router) && !link?.mounted)
+        error = "取り付け済みのルーターです。別のサンタへは回線を引きます";
+      else if (link?.mounted && router.x === x && router.y === y) error = "すでに取り付けられています";
+      else if (!link)
+        error =
+          this.portError(santa, router || { kind: "router" }) ||
+          (router ? this.portError(router, santa) : "");
+      error ||= this.placeError("router", x, y, santa, router);
+      return { santa, face, router, x, y, link, price, error };
+    }
+    attachRouter(santa, face, router = null) {
+      const site = this.routerMount(santa, face, router);
+      if (!site || site.error) return null;
+      const { x, y } = site;
+      if (!router) router = this.insertNode("router", x, y, null, COST.router);
+      else {
+        // Re-route the drawn cables, preserving link IDs, paid upgrades and
+        // any packets already travelling on these links.
+        router.x = x;
+        router.y = y;
+        const cables = this.neighbors(router);
+        const paths = this.s.links.filter((e) => !cables.includes(e)).map((e) => this.path(e));
+        for (const e of cables) {
+          const a = this.nodes.get(e.a),
+            b = this.nodes.get(e.b);
+          e.path = e === site.link ? bends(a, b, 0.5) : planWire(a, b, this.s.nodes, paths);
+          e.len = pathLength(e.path);
+          paths.push(e.path);
+        }
+      }
+      const link = site.link || this.connect(router, santa, 0.5);
+      link.mounted = true;
+      this.revision++;
+      this.refreshDefense();
+      return router;
     }
     path(e) {
       return e.path || bends(this.nodes.get(e.a), this.nodes.get(e.b), e.bend);
@@ -769,18 +783,18 @@ const Network = (() => {
       const endpoint = [a, b].find((n) => n?.kind === "home") || [a, b].find((n) => n?.kind === "santa");
       return endpoint?.starter ? 0 : COST.link;
     }
-    connectError(a, b, mounted = false) {
+    connectError(a, b) {
       if (!a || !b || a === b || this.nodes.get(a.id) !== a || this.nodes.get(b.id) !== b)
         return "別の接続先を選んでください";
       if (this.neighbors(a).some((e) => other(e, a.id) === b.id)) return "すでに接続されています";
       const error = hw.pairError(a, b) || this.portError(a, b) || this.portError(b, a);
       if (error) return error;
-      if (!mounted && !this.canPay(this.linkPrice(a, b))) return "ポイントが足りません";
+      if (!this.canPay(this.linkPrice(a, b))) return "ポイントが足りません";
       return "";
     }
-    connect(a, b, bend, initial = false, mounted = false) {
-      if (this.connectError(a, b, mounted)) return null;
-      const spent = initial || mounted ? 0 : this.linkPrice(a, b);
+    connect(a, b, bend, initial = false) {
+      if (this.connectError(a, b)) return null;
+      const spent = initial ? 0 : this.linkPrice(a, b);
       this.pay(spent);
       const path = typeof bend === "number" ? bends(a, b, bend) : this.plan(a, b);
       const e = {
@@ -1096,7 +1110,11 @@ const Network = (() => {
         this.findPath(home, new Map([[this.address(server), 0]]), { inbound: true, bytes })?.route || null
       );
     }
-    findPath(home, directory, { inbound = false, bytes = 424, transit: allowTransit = false } = {}) {
+    findPath(
+      home,
+      directory,
+      { inbound = false, bytes = 424, transit: allowTransit = false, probeLocalIX = false } = {},
+    ) {
       const ingress = this.parent(home);
       const first = this.neighbors(home)[0].id;
       if (ingress.kind === "santa")
@@ -1133,7 +1151,7 @@ const Network = (() => {
           if (access < 0) continue;
           const nextArea = provider(v);
           if (v.kind === "transit" && !transit) continue;
-          if (router.kind === "ix" && nextArea === cur.areas.at(-1)) continue;
+          if (router.kind === "ix" && nextArea === cur.areas.at(-1) && !probeLocalIX) continue;
           const crossing = nextArea !== null && cur.areas.at(-1) !== nextArea;
           if (crossing && ((!transit && cur.areas.length > 1) || cur.areas.includes(nextArea))) continue;
           const areas = crossing ? [...cur.areas, nextArea] : cur.areas;
@@ -1291,7 +1309,8 @@ const Network = (() => {
       };
       const homeDelay = this.homeForwarding(e);
       if (homeDelay) o.flight.homeMs = Math.round(1000 * homeDelay);
-      const fromAS = provider(from), toAS = provider(to);
+      const fromAS = provider(from),
+        toAS = provider(to);
       if (fromAS !== null) o.flight.fromAS = fromAS;
       if (toAS !== null) o.flight.toAS = toAS;
       delete o.readySince;
@@ -1894,7 +1913,8 @@ const Network = (() => {
           santa.kind !== "santa" ||
           mountedRouters.has(router.id) ||
           (a.x !== b.x && a.y !== b.y) ||
-          Math.abs(dist(a, b) - MOUNT_GAP) > 0.001
+          Math.abs(dist(a, b) - MOUNT_DISTANCE) > 0.001 ||
+          Math.abs(e.len - MOUNT_DISTANCE) > 0.001
         )
           return null;
         mountedRouters.add(router.id);
@@ -2053,6 +2073,10 @@ const Network = (() => {
         const nodes = game.stops(home, forward);
         let access = 0;
         for (let i = 1; i < nodes.length; i++) {
+          if (nodes[i - 1].kind === "ix" && nodes[i - 2]?.asIndex === nodes[i].asIndex) {
+            access = -1;
+            break;
+          }
           access = hw.accessStep(home, access, nodes[i - 1], nodes[i]);
           if (access < 0) break;
         }
@@ -2114,6 +2138,7 @@ const Network = (() => {
     AREA_W,
     AREA_H,
     HOMES_PER_AREA,
+    MOUNT_DISTANCE,
     COST,
     goal,
     REWARD,

@@ -452,3 +452,34 @@ test("malformed metadata is rejected; the operation journal is bounded", () => {
     assert.equal(restore(data), null);
   }
 });
+
+test("the delivery test identifies just the unusable IX on this home's route", () => {
+  const { g, r, t, h } = opening();
+  const isp = add(g, "isp", 880, 195);
+  const other = add(g, "isp", 645, 180);
+  const exchange = add(g, "ix", 765, 90);
+  const unused = add(g, "ix", 990, 540);
+  chain(g, isp, unused, add(g, "isp", 910, 680));
+  assert.ok(g.wire(h, isp));
+  assert.notEqual(inspect(g, h).problem.code, "sameAsIx", "the other IX leads nowhere");
+  chain(g, isp, exchange, other, r);
+  // Two access points of one AS cannot peer. Distinct providers on this
+  // same tile get different numbers by default and work without a bypass.
+  const originalAS = other.asIndex;
+  other.asIndex = isp.asIndex;
+  const before = structuredClone(g.s);
+  const test = inspect(g, h);
+  assert.equal(test.problem.code, "sameAsIx");
+  assert.equal(test.problem.target, exchange);
+  assert.deepEqual(test.rows, []);
+  assert.deepEqual(g.s, before, "a diagnosis cannot send a real letter");
+  assert.equal(g.route(h), null);
+  assert.equal(g.reply(h, t), null);
+  assert.ok(test.problem.summary.includes("ISP " + isp.id + " → IX " + exchange.id + " → ISP " + other.id));
+  assert.match(test.problem.action, /AS64496.*直接/);
+  assert.ok(g.wire(isp, other), "a direct intra-AS connection resolves the issue");
+  assert.deepEqual(g.stops(h, g.route(h).route), [h, isp, other, r, t]);
+  assert.notEqual(inspect(g, h).problem.code, "sameAsIx");
+  other.asIndex = originalAS;
+  assert.ok(copy(g));
+});

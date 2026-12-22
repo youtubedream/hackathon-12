@@ -633,9 +633,14 @@ const Handbook = (() => {
             ? `${demonstrate(topic)}${title}<p>${body}</p><p>${detail}</p>`
             : title + shortcuts()
           : title + topic;
-        const trial = help && Object.entries(Practice.topics).find(([, lesson]) => lesson.chapter === i);
-        const tryIt = trial
-          ? `<button class="tryMap" data-practice="${trial[0]}">${icon("playfull")}練習　${trial[1].title}</button>`
+        const tryIt = help
+          ? Object.entries(Practice.topics)
+              .filter(([, lesson]) => lesson.chapter === i)
+              .map(
+                ([id, lesson]) =>
+                  `<button class="tryMap" data-practice="${id}">${icon("playfull")}練習　${lesson.title}</button>`,
+              )
+              .join("")
           : "";
         return `<section id="chapter${i}" ${i ? "hidden" : ""}>${content}${tryIt}</section>`;
       })

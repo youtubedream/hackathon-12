@@ -344,7 +344,10 @@ function updateTools() {
     b.classList.toggle("short", !game.canPay(COST[id === "router" ? selectedDevice : id] || 0));
     if (id === "router") {
       b.classList.toggle("hasChoice", game.canPay(COST.relay));
-      b.setAttribute("aria-description", "押すと中継点などの設備を選べます。ドラッグですぐ設置できます。");
+      b.setAttribute(
+        "aria-description",
+        "押すと設備一覧を開きます。ルーターをサンタの側面にドラッグすると取り付けられます。",
+      );
     }
     if (id === "security") b.classList.toggle("warning", atRisk());
   }
@@ -884,8 +887,19 @@ function beginPractice(id, fromURL = false) {
   }
   practice = lesson;
   loadGame(practice.game, 1, 1);
-  // The full map spans two regions. Give the two peering ports a large
-  // enough touch target on a phone. The existing fit control shows all hops.
+  // A two-region map can make the connection points too small on phones.
+  // Keep the gateway, both specialists and the drag target clear of the HUD.
+  if (id === "mount" && board.scale < 0.53) {
+    const short = board.h <= 520 && !board.tall;
+    const top = short ? 44 : 90;
+    const bottom = board.h - (short ? 88 : 210);
+    const fit = Math.min((board.w - 32) / 500, (bottom - top) / 500);
+    board.center = board.local({ x: 1475, y: 405 });
+    board.magnify(clamp(fit, 0.35, 0.62) / board.base);
+    board.pan.y = (top + bottom) / 2 - board.mid.y;
+    board.transform();
+    board.draw();
+  }
   if (id === "peering" && board.scale < 0.48) {
     const top = board.h < 520 ? 38 : 96;
     const bottom = $("growth").getBoundingClientRect().top - 30;
@@ -1004,7 +1018,7 @@ function action(act) {
     }
     case "mounted-peer":
     case "mounted-link": {
-      const line = game.mounted(n);
+      const line = game.mountLink(n);
       if (line) Inspection.open(act === "mounted-link" ? line : game.nodes.get(Network.other(line, n.id)));
       break;
     }
@@ -1166,10 +1180,12 @@ function latch(plan, multiple = false) {
     notice(plan.error, true);
     return false;
   }
-  const router = game.mountRouter(plan, plan.router);
+  const router = game.attachRouter(plan.santa, plan.face, plan.router);
   if (!router) return false;
   setTool(multiple && game.canPay(COST.router) ? "router" : "select");
-  finish("取付完了　外線はルーターへ", router.id, true, "cable");
+  clearNotice();
+  const hint = practice?.id === "mount" ? "次は ISP に接続" : "外線はルーターへ";
+  finish(s.opening ? "" : hint, router.id, true, "cable");
   const y = Math.max(board.screen(router).y, board.screen(plan.santa).y);
   if (y < board.h * 0.44) $("notice").classList.add("belowMount");
   return true;
@@ -1349,7 +1365,9 @@ function dragMount(a, p) {
   if (a.kind !== "router" || tool !== "select" || src) return null;
   const hit = board.nearest(p, 23);
   if (hit && hit.kind !== "santa" && hit !== a) return null;
-  return game.mountPlan(board.world(p), a);
+  const plan = game.mountPlan(board.world(p), a);
+  if (plan?.link?.mounted && plan.x === a.x && plan.y === a.y) return null;
+  return plan;
 }
 function linkPreview(a, p) {
   const mount = dragMount(a, p);
@@ -1515,6 +1533,7 @@ document.addEventListener("keydown", (e) => {
     e.preventDefault();
     return;
   }
+  if (!modal && TrafficLog.expanded) return;
   if (["SELECT", "INPUT"].includes(e.target.tagName)) return;
   if (modal) {
     if (modal === "stats" && e.key === "p" && !e.repeat) {
@@ -1571,6 +1590,7 @@ document.addEventListener("keydown", (e) => {
 });
 Reports.bind($("modal"));
 run();
-if (game.migratedLinks) notice("旧配線 " + game.migratedLinks + " 本を外して返金しました。配送テストで接続先を確認できます");
+if (game.migratedLinks)
+  notice("旧配線 " + game.migratedLinks + " 本を外して返金しました。配送テストで接続先を確認できます");
 const requestedLesson = new URLSearchParams(location.search).get("lesson");
 if (requestedLesson) beginPractice(requestedLesson, true);

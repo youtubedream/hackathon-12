@@ -172,9 +172,10 @@ const Equipment = (() => {
   };
   const sameLan = (a, b) => a.region === b.region && a.lan !== undefined && a.lan === b.lan;
   const optical = (home) => home.region >= 2;
-  function accessHint(home) {
-    if (optical(home)) return "家 → ONU → OLT → ISP";
-    if (home.region) return "家から加入先の ISP へ";
+  function accessHint(home, parent) {
+    if (optical(home) || parent?.kind === "onu") return "家 → ONU → OLT → ISP";
+    if (parent?.kind === "isp") return "家（家庭用ルーター内蔵）→ ISP " + parent.id;
+    if (home.region) return "家（家庭用ルーター内蔵）→ ISP";
     return home.lan === 0 ? "同じ LAN のサンタへ直結、またはルーター経由" : "別 LAN へは拠点ルーター経由";
   }
   // State along the client-to-service path, also used when checking the
@@ -211,7 +212,9 @@ const Equipment = (() => {
     const has = (kind) => a.kind === kind || b.kind === kind;
     const mate = (kind) => (a.kind === kind ? b : a);
     if (has("onu"))
-      return ["home", "router", "olt"].includes(mate("onu").kind) ? "" : "ONU は家と OLT の間に置きます";
+      return ["home", "router", "olt"].includes(mate("onu").kind)
+        ? ""
+        : "ONU は家またはルーターと OLT の間に置きます";
     if (has("olt")) return mate("olt").kind === "isp" ? "" : "OLT は ONU と ISP の間に置きます";
     if (has("dns"))
       return local(mate("dns")) && mate("dns").kind !== "firewall"

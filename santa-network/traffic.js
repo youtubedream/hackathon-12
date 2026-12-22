@@ -54,257 +54,24 @@ const TrafficLog = (() => {
     reading = null,
     unread = 0;
 
-  // Only the expanded view floats. Keep its normal bounds separate from
-  // both the compact HUD position and the maximized game-area rectangle.
-  const logWindow = (() => {
-    const bar = panel.querySelector(".trafficBar");
-    const title = $("trafficTitle");
-    const maximize = $("maximizeLog");
-    const grip = $("trafficGrip");
-    const gameArea = panel.parentElement;
-    const preview = $("trafficSnap");
-    const zones = {
-      top: "上に寄せる",
-      left: "左に寄せる",
-      right: "右に寄せる",
-      bottom: "下に寄せる",
-      "top-left": "左上",
-      "top-right": "右上",
-      "bottom-left": "左下",
-      "bottom-right": "4行表示に戻す",
-    };
-    const minW = 320,
-      minH = 264;
-    let saved = null,
-      layout = null,
-      beforeMax = null,
-      anchor = null,
-      frame,
-      compact,
-      drag = null;
-
-    function bounds(box) {
-      const w = gameArea.clientWidth,
-        h = gameArea.clientHeight;
-      if (!box) {
-        const width = w <= 740 ? w : Math.min(864, Math.max(700, Math.round(w * 0.7)));
-        const height = Math.min(478, Math.round(h * (h <= 520 ? 0.92 : w <= 740 ? 0.76 : 0.68)));
-        box = { x: (w - width) / 2, y: w <= 740 ? h - height : (h - height) / 2, width, height };
+  // Leave controls that were already inert (such as a covered inspector) alone.
+  const covered = [];
+  function coverMap(open) {
+    if (open) {
+      panel.setAttribute("role", "dialog");
+      panel.setAttribute("aria-modal", "true");
+      for (const el of panel.parentElement.children) {
+        if (el === panel || el.hasAttribute("inert")) continue;
+        el.setAttribute("inert", "");
+        covered.push(el);
       }
-      const width = clamp(Math.round(box.width), Math.min(w, minW), w);
-      const height = clamp(Math.round(box.height), Math.min(h, minH), h);
-      return {
-        x: clamp(Math.round(box.x), 0, w - width),
-        y: clamp(Math.round(box.y), 0, h - height),
-        width,
-        height,
-      };
+    } else {
+      panel.removeAttribute("role");
+      panel.removeAttribute("aria-modal");
+      for (const el of covered) el.removeAttribute("inert");
+      covered.length = 0;
     }
-    function tile(zone, at = anchor) {
-      const w = gameArea.clientWidth,
-        h = gameArea.clientHeight;
-      if (zone === "max") return { x: 0, y: 0, width: w, height: h };
-      if (zone === "bottom-right") {
-        const width = Math.min(w, compact.width), height = Math.min(h, compact.height);
-        return { x: Math.max(0, w - compact.right - width), y: Math.max(0, h - compact.bottom - height), width, height };
-      }
-      const gap = Math.max(0, Math.min(12, Math.floor((w - minW) / 2), Math.floor((h - minH) / 2)));
-      const width = Math.min(390, w - 2 * gap);
-      // A short request should not reserve the height of a full event list.
-      const lines = selected ? Math.min(4, trail.childElementCount) : 4;
-      const height = Math.min(304 + lines * 36, h - 2 * gap);
-      // Keep the free axis under the grab point, instead of centering the
-      // window along the wall or jumping to an unrelated corner.
-      const x = zone.endsWith("left") ? gap : zone.endsWith("right") ? w - width - gap :
-        clamp(Math.round(at.x - at.fraction * width), gap, w - gap - width);
-      const y = zone.startsWith("top") ? gap : zone.startsWith("bottom") ? h - height - gap :
-        clamp(Math.round(at.y), gap, h - gap - height);
-      return { x, y, width, height };
-    }
-    function target(event) {
-      if (event.altKey) return null;
-      const w = gameArea.clientWidth, h = gameArea.clientHeight;
-      const px = event.clientX, py = event.clientY;
-      const edge = event.pointerType === "touch" ? 16 : 8;
-      // Contact with the frame alone should never snap a large window.
-      const side = px <= edge ? "left" : px >= w - edge ? "right" : null;
-      const end = py <= edge ? "top" : py >= h - edge ? "bottom" : null;
-      if (!side && !end) return null;
-      const corner = edge * 3;
-      if (px >= w - corner && py >= h - corner) return "bottom-right";
-      if (w >= minW * 2 && h >= minH * 2 &&
-          Math.min(px, w - px) <= corner && Math.min(py, h - py) <= corner)
-        return (py < h / 2 ? "top-" : "bottom-") + (px < w / 2 ? "left" : "right");
-      if (side && w >= minW * 2) return side;
-      return end === "top" || h >= minH * 2 ? end : null;
-    }
-    function showPreview(zone) {
-      if (!zone && !drag.zone) return;
-      drag.zone = zone;
-      preview.hidden = !zone;
-      if (!zone) return;
-      drag.anchor = {
-        x: drag.x,
-        y: frame.y,
-        fraction: (drag.x - frame.x) / frame.width,
-      };
-      const box = tile(zone, drag.anchor);
-      preview.dataset.zone = zone;
-      setText("trafficSnapLabel", zones[zone]);
-      Object.assign(preview.style, {
-        left: box.x + "px",
-        top: box.y + "px",
-        width: box.width + "px",
-        height: box.height + "px",
-      });
-    }
-    function place(box) {
-      if (!expanded) return;
-      frame = box || (layout && tile(layout)) || bounds(saved);
-      panel.style.setProperty("--log-x", frame.x + "px");
-      panel.style.setProperty("--log-y", frame.y + "px");
-      panel.style.setProperty("--log-width", frame.width + "px");
-      panel.style.setProperty("--log-height", frame.height + "px");
-    }
-    function arrange(zone) {
-      if (zone === "max" && layout !== "max") beforeMax = layout;
-      layout = zone;
-      panel.classList.toggle("snapped", !!layout);
-      panel.classList.toggle("maximized", layout === "max");
-      maximize.title = layout === "max" ? "元のサイズに戻す" : "画面内で最大化";
-      maximize.setAttribute("aria-label", maximize.title);
-      place();
-    }
-    function stop(event) {
-      if (!drag || (event?.pointerId != null && drag.id !== event.pointerId)) return;
-      const { handle, id, moved, zone, anchor: drop } = drag;
-      const commit = event?.type === "pointerup" && moved;
-      drag = null;
-      preview.hidden = true;
-      panel.classList.remove("moving", "sizing");
-      if (handle.hasPointerCapture(id)) handle.releasePointerCapture(id);
-      if (commit && zone === "bottom-right") {
-        saved = layout = beforeMax = anchor = null;
-        resize(false);
-        toggle.focus({ preventScroll: true });
-        return;
-      }
-      if (commit && zone) anchor = drop;
-      if (commit && !zone) saved = frame;
-      if (moved) {
-        arrange(commit ? zone : layout);
-        if (selected && commit && (zone || handle === grip))
-          rows.querySelector("[aria-current]")?.scrollIntoView({ block: "nearest" });
-      }
-    }
-    function start(event) {
-      if (!expanded || drag || event.button !== 0 || event.target.closest("button, label, input")) return;
-      const handle = event.currentTarget;
-      event.preventDefault();
-      handle.setPointerCapture(event.pointerId);
-      drag = { handle, id: event.pointerId, x: event.clientX, y: event.clientY, origin: frame, zone: null };
-      panel.classList.add(handle === grip ? "sizing" : "moving");
-    }
-    function move(event) {
-      if (!drag || event.pointerId !== drag.id) return;
-      const px = clamp(event.clientX, 0, gameArea.clientWidth),
-        py = clamp(event.clientY, 0, gameArea.clientHeight);
-      const dx = px - drag.x,
-        dy = py - drag.y;
-      if (!drag.moved) {
-        if (Math.hypot(dx, dy) < 4) return;
-        drag.moved = true;
-        if (layout === "max" && drag.handle === bar) {
-          const normal = beforeMax ? tile(beforeMax) : bounds(saved);
-          const anchor = (drag.x - frame.x) / frame.width;
-          drag.origin = { ...normal, x: drag.x - anchor * normal.width, y: frame.y };
-        }
-        panel.classList.remove("snapped", "maximized");
-      }
-      const { x, y, width, height } = drag.origin;
-      if (drag.handle === grip) {
-        place(
-          bounds({
-            x,
-            y,
-            width: Math.min(width + dx, gameArea.clientWidth - x),
-            height: Math.min(height + dy, gameArea.clientHeight - y),
-          }),
-        );
-      } else {
-        // Discard movement past the wall. Reversing direction should move
-        // the window immediately, even after dragging far beyond its bounds.
-        drag.x = px;
-        drag.y = py;
-        drag.origin = {
-          x: clamp(x + dx, 0, gameArea.clientWidth - width),
-          y: clamp(y + dy, 0, gameArea.clientHeight - height),
-          width,
-          height,
-        };
-        place(bounds(drag.origin));
-        showPreview(target(event));
-      }
-    }
-    for (const handle of [bar, grip]) {
-      handle.addEventListener("pointerdown", start);
-      handle.addEventListener("pointermove", move);
-      for (const type of ["pointerup", "pointercancel", "lostpointercapture"])
-        handle.addEventListener(type, stop);
-    }
-    window.addEventListener("blur", stop);
-    window.addEventListener("resize", () => {
-      stop();
-      place();
-    });
-    window.addEventListener(
-      "keydown",
-      (event) => {
-        if (drag && event.key === "Alt") showPreview(null);
-        if (drag && event.key === "Escape") {
-          event.preventDefault();
-          event.stopPropagation();
-          stop();
-        }
-      },
-      true,
-    );
-    const toggleMax = () => arrange(layout === "max" ? beforeMax : "max");
-    maximize.onclick = toggleMax;
-    bar.ondblclick = (event) => {
-      if (expanded && !event.target.closest("button, label, input")) toggleMax();
-    };
-    title.onkeydown = (event) => {
-      const delta = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[
-        event.key
-      ];
-      if (!expanded || !delta || drag) return;
-      event.preventDefault();
-      event.stopPropagation();
-      const step = event.shiftKey ? 48 : 12;
-      const normal = layout === "max" ? bounds(saved) : frame;
-      saved = bounds({ ...normal, x: frame.x + delta[0] * step, y: frame.y + delta[1] * step });
-      arrange(null);
-    };
-    return {
-      resize(open) {
-        stop();
-        if (open) {
-          const r = panel.getBoundingClientRect();
-          compact = { width: r.width, height: r.height, right: gameArea.clientWidth - r.right, bottom: gameArea.clientHeight - r.bottom };
-        }
-        panel.classList.toggle("expanded", open);
-        maximize.hidden = !open;
-        title.tabIndex = open ? 0 : -1;
-        title.title = open ? "ドラッグで移動・右下で4行表示・ダブルクリックで最大化／復元" : "";
-        arrange(layout === "max" ? beforeMax : layout);
-      },
-      fit() {
-        if (layout && layout !== "max" && !drag) place();
-      },
-    };
-  })();
-
+  }
   function matches(e) {
     if (filtered && !incident(e)) return false;
     if (!query) return true;
@@ -415,7 +182,6 @@ const TrafficLog = (() => {
       b.onclick = () => select(e);
       trail.append(b);
     }
-    logWindow.fit();
   }
   function showRoute(e) {
     const labels = endpoints(e);
@@ -428,7 +194,7 @@ const TrafficLog = (() => {
       button.onclick = () => {
         const node = game.nodes.get(ids[i]);
         if (!node) return;
-        resize(false);
+        setExpanded(false);
         board.focusHome(node);
         Inspection.open(node);
       };
@@ -516,7 +282,7 @@ const TrafficLog = (() => {
   }
   function select(e) {
     if (!e) return;
-    if (!expanded) resize(true);
+    if (!expanded) setExpanded(true);
     if (!matches(e)) {
       search.value = "";
       setFilter(false);
@@ -550,7 +316,6 @@ const TrafficLog = (() => {
     $("trafficData").open = false;
     $("trafficData").querySelector("details").open = false;
     trail.replaceChildren();
-    logWindow.fit();
     highlight(row);
     align();
     row?.scrollIntoView({ block: "nearest" });
@@ -568,7 +333,6 @@ const TrafficLog = (() => {
     for (let i = rows.childElementCount; i < list.length; i++) batch.append(renderRow(list[i]));
     rows.append(batch);
     $("noTraffic").hidden = !!list.length;
-    $("trafficHint").hidden = !list.length;
     setText("trafficCount", list.length + " / " + entries.length + " 件を表示");
     setText(
       "noTraffic",
@@ -593,15 +357,16 @@ const TrafficLog = (() => {
     rows.replaceChildren();
     sync(s.traffic);
   }
-  function resize(open) {
+  function setExpanded(open) {
     if (expanded === open) return;
     dismiss();
     remember();
     expanded = open;
-    logWindow.resize(open);
+    panel.classList.toggle("expanded", open);
+    coverMap(open);
     toggle.setAttribute("aria-expanded", open);
-    toggle.setAttribute("aria-label", open ? "通信ログを縮小" : "通信ログを拡大");
-    toggle.title = open ? "右下の4行表示に戻す" : "通信ログを拡大";
+    toggle.title = open ? "通信ログを閉じる" : "通信ログを開く";
+    toggle.setAttribute("aria-label", toggle.title);
     filter.hidden = !open;
     if (!open && (filtered || search.value)) {
       search.value = "";
@@ -612,7 +377,7 @@ const TrafficLog = (() => {
     }
   }
   function reset() {
-    resize(false);
+    setExpanded(false);
     reading = null;
     unread = 0;
     rows.replaceChildren();
@@ -662,7 +427,7 @@ const TrafficLog = (() => {
     search.focus({ preventScroll: true });
   };
   toggle.onclick = () => {
-    resize(!expanded);
+    setExpanded(!expanded);
     toggle.focus({ preventScroll: true });
   };
   latest.onclick = () => {
@@ -675,11 +440,14 @@ const TrafficLog = (() => {
   return {
     reset,
     sync,
+    get expanded() {
+      return expanded;
+    },
     collapse() {
       if (!expanded) return false;
       if (selected) dismiss();
       else {
-        resize(false);
+        setExpanded(false);
         toggle.focus({ preventScroll: true });
       }
       return true;
