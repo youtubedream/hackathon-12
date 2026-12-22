@@ -999,11 +999,14 @@ async function exercise(width, height, mode) {
       for (let i = 0; i < 120 && Globe.rise < 1; i++) board.scroll(-0.12, board.mid);
       await worldView();
       check(Globe.rise === 1, "and leads up to the globe");
-      const homes = g.homes().length;
+      const homes = g.homes().length, start = s.time;
       speed = 1;
-      await wait(500);
-      check(game.away === true && game.homes().length === homes, "nobody moves in while the player is there");
+      // A 500 ms wall timer can expire before the first frame on a busy
+      // renderer. Require half a second of actual simulation on the globe.
+      for (let i = 0; i < 360 && s.time - start < 0.5 - 1e-6; i++) await new Promise(requestAnimationFrame);
       speed = 0;
+      check(s.time - start >= 0.5 - 1e-6 && Globe.open, "the world clock advances during the visit");
+      check(game.away === true && game.homes().length === homes, "nobody moves in while the player is there");
       Globe.land();
       await localView();
       check(!Globe.open, "and back again");
@@ -1210,6 +1213,13 @@ async function exercise(width, height, mode) {
       click("#resizeLog");
       click('#alert [data-alarm="place"]');
       check(inView("#panel") && !!obj(), "and to the place");
+      jump(c.far.id);
+      const name = find("#panel .identifier b");
+      check(name.clientWidth >= 32 && name.scrollWidth <= name.clientWidth + 1, "the PoP name fits beside the controls " + place("#panel .identifier b"));
+      const pin = rect("#node" + c.far.id + " .body"), strip = rect("#inspectNote").top || rect("#panel").top;
+      const alertBox = rect("#alert"), alertBottom = Math.max(alertBox.bottom, $("alert").offsetTop + $("alert").offsetHeight);
+      check(pin.height > 0 && pin.top >= alertBottom && pin.bottom <= strip,
+        "the selected PoP and its AS label fit between the warning and the bottom strip " + JSON.stringify({ pin, strip, alertBottom }));
       setTool("select");
       speed = 0;
       pass(60, () => !game.alarm());

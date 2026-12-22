@@ -210,7 +210,7 @@ const Inspection = (() => {
         ? Math.min(toolbar, bounds.top - 6)
         : toolbar;
     if (reveal) {
-      const top =
+      let top =
         p.x < Math.min(242, w * 0.55) + edge || p.x > w - 158 - edge
           ? h < 510
             ? 48
@@ -218,12 +218,20 @@ const Inspection = (() => {
               ? 76
               : 99
           : 14;
-      const low = bottom - edge - 8;
-      const y = clamp(
-        p.y,
-        Math.min(top + edge, (low + top + edge) / 2),
-        Math.max(low, (low + top + edge) / 2),
-      );
+      // The clock and warning move down on narrow maps. Only reserve
+      // their actual column, so a tap beside a warning leaves the map still.
+      for (const overlay of [$("night"), $("alert")]) {
+        if (overlay.hidden) continue;
+        const box = overlay.getBoundingClientRect();
+        if (box.height && p.x + edge > box.left && p.x - edge < box.right)
+          top = Math.max(top, box.bottom + 4, overlay.offsetTop + overlay.offsetHeight + 4);
+      }
+      // The AS label extends below a PoP, so the mark is asymmetric.
+      // Use its painted bounds when available, including the label.
+      const symbol = n.kind === "isp" && selected?.querySelector(".body")?.getBoundingClientRect();
+      const upper = top + (symbol?.height ? Math.max(23, p.y - symbol.top) : edge);
+      const lower = bottom - (symbol?.height ? Math.max(23, symbol.bottom - p.y) + 4 : edge + 8);
+      const y = upper <= lower ? clamp(p.y, upper, lower) : (upper + lower) / 2;
       const dx = clamp(p.x, edge, w - edge) - p.x,
         dy = y - p.y;
       if (Math.abs(dx) > 1 || Math.abs(dy) > 1) {
