@@ -48,7 +48,7 @@ function enterScene(scene) {
     const home = game.homes().find((n) => n.job === "game" && game.parent(n));
     Inspection.open(game.neighbors(home)[0]);
   }
-  if (scene === "inspect") Inspection.open(s.nodes.find((n) => n.kind === "santa" && !n.starter));
+  if (scene === "inspect") jump(s.nodes.find((n) => n.kind === "isp" && n.region === 1).id);
   if (scene === "remove") {
     setTool("erase");
     const target = s.nodes
@@ -125,7 +125,7 @@ button,a{padding:0 8px;font-size:12px;min-height:38px}}
 <a href="#isp" data-scene="isp">町外</a>
 <a href="#santa" data-scene="santa">サンタ</a>
 <a href="#cable" data-scene="cable">回線</a>
-<a href="#inspect" data-scene="inspect">設備</a>
+<a href="#inspect" data-scene="inspect">PoP</a>
 <a href="#remove" data-scene="remove">撤去</a>
 <a href="#research" data-scene="research">研究</a>
 <a href="#end" data-scene="end">配送終了</a>

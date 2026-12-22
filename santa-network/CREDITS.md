@@ -4,8 +4,8 @@ SVG はローカルの `assets/icons.js` にシンボルとして収録してい
 
 ## アイコン
 
-- [Twemoji](https://github.com/jdecked/twemoji) の Santa Claus（U+1F385）と Coin（U+1FA99）。Twitter, Inc. and other contributors。[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) で公開されているグラフィックです。色を変更し、コインの図柄は下記の星に差し替えました。[ライセンス全文](assets/licenses/twemoji.txt)。配布元の [@twemoji/svg](https://github.com/boywithkeyboard/twemoji_svg) 15.0.0 の [MIT 表記](assets/licenses/twemoji-package.txt) も同梱しています。
-- [OpenMoji](https://openmoji.org/) 17.0.0 の [House（U+1F3E0）](https://github.com/hfg-gmuend/openmoji/blob/master/color/svg/1F3E0.svg)。All contributors to OpenMoji。[CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)。屋根、窓、扉の色と線幅、表示範囲、内部 ID を調整しました。変更した `i-cabin` の図も[同じライセンス](assets/licenses/openmoji.txt)で提供します。
+- [Twemoji](https://github.com/jdecked/twemoji) の Coin（U+1FA99）。Twitter, Inc. and other contributors。[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) で公開されているグラフィックです。色を変更し、コインの図柄は下記の星に差し替えました。[ライセンス全文](assets/licenses/twemoji.txt)。配布元の [@twemoji/svg](https://github.com/boywithkeyboard/twemoji_svg) 15.0.0 の [MIT 表記](assets/licenses/twemoji-package.txt) も同梱しています。
+- サンタ、子供の家、配送速度の小包、雪山・集落・樹木、契約と夜明けの風景を Stanter net 用に SVG と Canvas で描きました。
 - [Lucide](https://lucide.dev/) 1.94.0。Lucide Contributors / Feather。[ISC・MIT](assets/licenses/lucide.txt)。封筒、ギフトの外枠、消しゴム、設定、研究、ヘルプなど。シンボル化し、色と線幅を調整しました。
 - [Material Design Icons](https://pictogrammers.com/library/mdi/) 7.4.47。Pictogrammers。[配布条件](assets/licenses/mdi.txt)・[Apache 2.0](assets/licenses/apache-2.0.txt)。クマ、ゲームパッド、松、星、手、回線、無線、時間操作、盾など。色、表示範囲、組み合わせを調整しました。
 

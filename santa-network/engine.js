@@ -88,8 +88,8 @@ const Network = (() => {
   const HOMES_PER_AREA = 4,
     CROWDED = 8,
     LEGACY_HOMES = 8,
-    // Twelve houses set the pace. From there on families keep coming for
-    // ever, one for every twelve presents: twice the PPS, twice as many.
+    // At twelve homes, repeat orders stop slowing down. Further arrivals
+    // have a separate delivery target and minimum interval (see growth).
     PACE = 12,
     AREA_W = 1080,
     AREA_H = 800;

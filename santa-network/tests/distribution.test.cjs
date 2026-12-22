@@ -51,7 +51,7 @@ test("every directly referenced icon and security level has an inline SVG symbol
   ])
     assert.ok(ids.has(name), name);
 });
-test("the offline source index contains a timestamped game or original GUI manual for every surface", () => {
+test("the offline source index contains a timestamped video, store screenshot or original GUI manual for every surface", () => {
   const page = bundle();
   const references = page.match(/<template id="guiReferences">([\s\S]*?)<\/template>/)[1];
   const surfaces = Array.from(references.matchAll(/<p><strong>([^<]+)<\/strong>(.*?)<\/p>/g));
@@ -93,6 +93,34 @@ test("the offline source index contains a timestamped game or original GUI manua
     "確認",
     "配達終了",
     "再挑戦",
+    "山の遮蔽",
+    "基地局の範囲",
+    "OLT のつなぎ替え",
+    "村の開拓",
+    "相互接続と買収",
+    "一括開通",
+    "ヒント",
+    "混雑予報",
+    "DDoS",
+    "町外配送の契約",
+    "AUTO配線と一括設置",
+    "見積もりと確定",
+    "贈り物",
+    "アドレス設定",
+    "管理センター",
+    "運用ログ",
+    "通過区間",
+    "夜明け",
+    "国別の普及率",
+    "世界の道具",
+    "世界の町",
+    "PON と BNG",
+    "トランジット",
+    "海底ケーブル",
+    "敷設船",
+    "衛星、DC と CDN",
+    "世界の研究",
+    "イブの時差",
   ];
   for (const item of expected)
     assert.ok(
@@ -102,9 +130,14 @@ test("the offline source index contains a timestamped game or original GUI manua
   for (const [, name, links] of surfaces)
     assert.match(
       links,
-      /href="https:\/\/(?:www\.youtube\.com\/watch\?v=[\w-]{11}&amp;t=\d+s|wiki\.(?:openttd\.org|factorio\.com)\/[^"]+|factorio\.com\/blog\/post\/fff-361|satisfactory\.wiki\.gg\/wiki\/[^"]+)"/,
+      /href="https:\/\/(?:www\.youtube\.com\/watch\?v=[\w-]{11}&amp;t=\d+s|wiki\.(?:openttd\.org|factorio\.com)\/[^"]+|factorio\.com\/blog\/post\/fff-361|shared\.akamai\.steamstatic\.com\/store_item_assets\/steam\/apps\/\d+\/(?:[a-f0-9]{40}\/)?ss_[a-f0-9]{40}\.1920x1080\.jpg\?t=\d+|satisfactory\.wiki\.gg\/wiki\/[^"]+)"/,
       name,
     );
+  assert.equal(new Set(surfaces.map(([, title]) => title)).size, surfaces.length);
+  assert.match(references, /Rail Route Steam/);
+  assert.match(references, /Mini Airways Steam/);
+  assert.match(references, /Mini Motorways 日本語実況 7:02/);
+  assert.match(references, /Upload Labs 日本語実況 11:29/);
   assert.match(references, /Nodebuster/);
   assert.match(references, /Mini Metro/);
   assert.match(references, /Factorio/);
@@ -152,7 +185,7 @@ test("the unbundled game and offline edition share the indexed GUI sources", () 
   );
   const template = bundle().match(/<template id="guiReferences">[\s\S]*?<\/template>/)[0];
   assert.ok(stored.includes(JSON.stringify(template)));
-  assert.equal((template.match(/<p><strong>/g) || []).length, 41);
+  assert.equal((template.match(/<p><strong>/g) || []).length, 69);
   assert.equal((bundle().match(/id="guiReferences"/g) || []).length, 1);
 });
 
@@ -170,6 +203,7 @@ test("preview checkpoints use an isolated game, normal upgrades and an actual fi
   assert.ok(!guide.s.nodes.some((n) => n.kind === "santa" && n.job === "game"));
   assert.ok(guide.canPay(60) && !guide.s.consoleIntroduced);
   assert.equal(early.homes().length, 8);
+  assert.ok(early.s.nodes.some((n) => n.kind === "isp" && n.region === 1), "there is an out-of-town PoP to inspect");
   assert.ok(early.s.nodes.some((n) => n.kind === "santa" && n.job === "game" && !n.starter));
   assert.ok(!growth.s.sandbox && growth.s.routing === 0 && growth.canPay(require("../engine.js").ROUTING[0][2]));
   assert.ok(
