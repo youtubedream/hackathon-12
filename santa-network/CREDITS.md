@@ -9,6 +9,8 @@ SVG はローカルの `assets/icons.js` にシンボルとして収録してい
 - [Lucide](https://lucide.dev/) 1.94.0。Lucide Contributors / Feather。[ISC・MIT](assets/licenses/lucide.txt)。封筒、ギフトの外枠、消しゴム、設定、研究、ヘルプなど。シンボル化し、色と線幅を調整しました。
 - [Material Design Icons](https://pictogrammers.com/library/mdi/) 7.4.47。Pictogrammers。[配布条件](assets/licenses/mdi.txt)・[Apache 2.0](assets/licenses/apache-2.0.txt)。クマ、ゲームパッド、松、星、手、回線、無線、時間操作、盾など。色、表示範囲、組み合わせを調整しました。
 
+- 地域マップ（`atlas.js`）、冬の地球（`globe.js`）、地球のボタン、`i-tower`（PR #34 で描いたもの）・`i-auto`・`i-rebuild`・`i-earth`・`i-crossroads`・`i-move`・`i-moon`・`i-sun`、にせの手紙の印は、このゲームのために描いた図です。大陸の形は手作業で簡略化したもので、外部の地図データは使っていません。
+
 ## 書体
 
 - [Outfit](https://github.com/Outfitio/Outfit-Fonts) の可変ウェイト Latin WOFF2。The Outfit Project Authors。[SIL Open Font License 1.1](assets/licenses/outfit.txt)。Fontsource 5.3.1。
