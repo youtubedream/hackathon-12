@@ -1149,12 +1149,17 @@ async function exercise(width, height, mode) {
       check(game.alarm()?.phase === "coming" && Alarm.rate() === 0.25 && $("pace").textContent.includes("0.25"), "a warning slows the clock down " + $("pace").textContent);
       check(inView("#alert") && text("#alert").includes("予告中") && text("#alert").includes("対象") && +find("#alert .left b").textContent > 40, "the alert has phase, target and time " + place("#alert") + text("#alert"));
       check(["fix", "place", "log"].every((what) => pressable('#alert [data-alarm="' + what + '"]')) && reachable("#pace"), "alarm actions and the single global speed control can be pressed");
-      // The checks so far held up the clock. Let it catch up first.
-      await wait(300);
-      const t0 = s.time, r0 = performance.now();
-      await wait(600);
-      const pace = (s.time - t0) / ((performance.now() - r0) / 1000);
-      check(pace > 0.1 && pace < 0.45, "a quarter of the speed is a quarter of the speed: " + pace.toFixed(2));
+      // The loop deliberately caps a stalled frame at 250 ms. Sample the
+      // same frames even when several viewport tests share one renderer.
+      let prevFrame = await new Promise(requestAnimationFrame), elapsed = 0;
+      const t0 = s.time;
+      while (elapsed < 1) {
+        const frame = await new Promise(requestAnimationFrame);
+        elapsed += Math.min(0.25, (frame - prevFrame) / 1000);
+        prevFrame = frame;
+      }
+      const pace = (s.time - t0) / elapsed;
+      check(Math.abs(s.time - t0 - elapsed * 0.25) <= Network.DT + 1e-6, "the clock advances at a quarter of normal speed: " + pace.toFixed(2));
       changeSpeed(0);
       check(Alarm.rate() === 0, "a pause stays a pause");
       changeSpeed(4);

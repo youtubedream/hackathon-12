@@ -59,6 +59,27 @@ const bigSanta = (net) => {
   return net;
 };
 
+test("#68 a saved landing station on a narrow spit can still reach its own PoP", () => {
+  const net = rich(928), t = net.towns[22];
+  const shore = net.earth.landings(t)[1];
+  assert.ok(!net.earth.dry([t, shore]), "the straight line crosses a bay");
+  pop(net, t.id);
+  const station = net.buildStation(net.planStation(shore));
+  const key = "shore22", b = { ...shore, t: t.id }, a = { ...net.earth.landings(net.towns[8])[0], t: 8 };
+  net.s.survey = { [key]: { a, b } };
+  const resumed = copy(net), survey = resumed.crossing(key, [t.id]);
+  assert.deepEqual(survey.b, b);
+  const way = resumed.passage(key, survey, [0]);
+  const haul = way.steps.find((step) => step.id === "haulB");
+  assert.equal(haul.error, "");
+  const before = resumed.s.money;
+  assert.ok(haul.price > 0 && haul.go());
+  assert.equal(before - resumed.s.money, haul.price);
+  assert.equal(resumed.s.lines.at(-1).b, "c" + station.id);
+  assert.ok(resumed.earth.dry(resumed.s.lines.at(-1).pts));
+  assert.equal(resumed.earth.landRoute(t, a), null, "another continent still needs sea cable");
+});
+
 test("#37 the same seed builds the same world in any order, and it holds everybody", () => {
   const a = E.build(77), b = E.build(77);
   const facts = (w, list) => list.map((p) => [w.at(p), w.country(p), w.quake(p), w.shore(p)]);

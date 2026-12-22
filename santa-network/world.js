@@ -2268,7 +2268,8 @@ const World = (() => {
     crossing(key, targets, spare = null, avoid = null) {
       this.s.survey ||= {};
       const kept = this.s.survey[key];
-      if (kept) return kept;
+      const inland = (p) => p && this.towns[p.t] && this.earth.landRoute(this.towns[p.t], this.stationNear(p) || p);
+      if (kept && inland(kept.a) && inland(kept.b)) return kept;
       let best = null;
       // A second cable lands where no other one does, if there is a beach left.
       const taken = (p) => (spare && this.stationNear(p) ? 2500 : 0);
@@ -2283,7 +2284,11 @@ const World = (() => {
             for (const b of this.earth.landings(this.towns[id])) {
               if (spare && this.useless(a, b, avoid)) continue;
               const d = E.km(a, b) + a.d * 60 + b.d * 60 + extra + taken(a) + taken(b);
-              if (!best || d < best.d) best = { a: { lon: a.lon, lat: a.lat, t }, b: { lon: b.lon, lat: b.lat, t: id }, d };
+              if (best && d >= best.d) continue;
+              const pair = { a: { lon: a.lon, lat: a.lat, t }, b: { lon: b.lon, lat: b.lat, t: id }, d };
+              // A station just across a strait can be closer than the next
+              // usable beach. Only quote a crossing that can reach both PoPs.
+              if (inland(pair.a) && inland(pair.b)) best = pair;
             }
       }
       return best;
@@ -2327,7 +2332,7 @@ const World = (() => {
         const l = there && this.s.lines.find((v) => v.kind === "land" && [v.a, v.b].includes("c" + there.id));
         const p = this.pop(side.t), full = p && this.portsUsed(side.t) >= p.ports ? 800 * (p.ports - 4) : 0;
         const plan = l ? null : this.planLand("p" + side.t, there ? "c" + there.id : "c0", null, 1, there ? null : side);
-        steps.push({ id, text: `陸揚局と${this.towns[side.t].name}の PoP を陸上回線で結ぶ`, price: (plan?.price || 0) + full, done: !!l, error: there && p ? "" : "wait", look: side, go: () => (!full || this.upgradePop(side.t, "ports")) && !!this.buildLine(this.plan("p" + side.t, "c" + there.id)) });
+        steps.push({ id, text: `陸揚局と${this.towns[side.t].name}の PoP を陸上回線で結ぶ`, price: (plan?.price || 0) + full, done: !!l, error: there && p ? plan?.error || "" : "wait", look: side, go: () => !!there && !!p && !plan?.error && (!full || this.upgradePop(side.t, "ports")) && !!this.buildLine(this.plan("p" + side.t, "c" + there.id)) });
       };
       shore("stationA", c.a, A);
       haul("haulA", c.a, A);

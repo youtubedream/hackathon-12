@@ -607,15 +607,40 @@ const Earth = (() => {
     const wild = (m) => (m > 2200 ? 7 : m > 1300 ? 4 : m > 700 ? 2 : 1);
     world.wild = wild;
     world.dry = (points) => sample(points, 0.12).every((p) => world.at(p) > SHOAL - 0.01);
+    // A narrow causeway can disappear at the resolution of the route grid.
+    // Trace the original four-connected height samples in this case. This
+    // also keeps existing landing stations usable after reopening a survey.
+    function coastalPath(a, b) {
+      const first = cell(a.lon, a.lat), last = cell(b.lon, b.lat);
+      if (mass[first] < 0 || mass[first] !== mass[last]) return null;
+      const from = new Map([[first, -1]]), front = [first];
+      for (const n of front) {
+        if (from.has(last)) break;
+        for (const q of around(n)) if (height[q] > 0 && !from.has(q)) {
+          from.set(q, n);
+          front.push(q);
+        }
+      }
+      if (!from.has(last)) return null;
+      const points = [b];
+      for (let n = last; n !== -1; n = from.get(n)) points.push(spot(n));
+      points.push(a);
+      points.reverse();
+      return world.dry(points) ? points : null;
+    }
     world.landRoute = once(function land(a, b) {
       if (mass[cell(a.lon, a.lat)] !== mass[cell(b.lon, b.lat)]) return null;
-      const way = course(a, b, (n) => (wetland[n] < 4 ? Infinity : wild(ground[n])), (p, q) => world.dry([p, q]));
+      let way = course(a, b, (n) => (wetland[n] < 4 ? Infinity : wild(ground[n])), (p, q) => world.dry([p, q]));
       const work = (list) => {
         const line = sample(list, 0.15);
         return line.reduce((sum, p, i) => (i ? sum + km(line[i - 1], p) * wild(world.at(p)) : 0), 0);
       };
       const straight = [a, b];
-      if (!way) return world.dry(straight) ? straight : null;
+      if (!way) {
+        if (world.dry(straight)) return straight;
+        way = coastalPath(a, b);
+        if (!way) return null;
+      }
       const bent = relax(way, (p, q) => world.dry([p, q]) && work([p, q]) <= km(p, q) * 1.35);
       return world.dry(straight) && work(straight) <= work(bent) * 1.02 ? straight : bent;
     });
