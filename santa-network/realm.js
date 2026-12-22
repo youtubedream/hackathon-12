@@ -342,8 +342,8 @@ const Realm = (() => {
     hud();
     save();
   }
-  function sketch(a, b) {
-    draft = { edit: true, a, b, tier: 0, pairs: 4, course: "short", via: null };
+  function sketch(a, b, pairs = 4) {
+    draft = { edit: true, a, b, tier: 0, pairs, course: "short", via: null };
     replan();
     sel = { kind: "draft" };
     render(true);
@@ -483,7 +483,7 @@ const Realm = (() => {
     draft(t) {
       const c = picked(+t)?.cross || picked(+t);
       const cross = c?.a ? c : net.crossing(...surveyOf(+t));
-      sketch("c" + net.stationNear(cross.a).id, "c" + net.stationNear(cross.b).id);
+      sketch("c" + net.stationNear(cross.a).id, "c" + net.stationNear(cross.b).id, World.SEA_PAIRS);
     },
     part: (id) => net.upgradePop(sel.t, id) && built("p" + sel.t),
     cure: () => net.remedy(status(sel.t))?.go() && built("p" + sel.t, "improve"),
@@ -745,6 +745,8 @@ const Realm = (() => {
     const next = net.goal();
     if (!next) return null;
     const { town, way } = next, cost = way?.next?.price ?? 0, name = town.village || !town.country ? town.name : earth().countries[town.country].name;
+    const pending = net.lines.get(next.waitingFor);
+    if (pending) return say("landfall" + pending.id, `${net.nameOf(pending.b)}がまもなく開通します。開通後に、${name}までの最短ルートを調べ直しましょう。`, "line:" + pending.id);
     if (!way?.next) return way ? say("wait" + town.id, `${name}への海底ケーブルを敷設中です。船が着くまでに、ほかの回線を増強しましょう。`, "town:" + town.id, "p" + town.id) : null;
     if (!net.can(cost)) return say("save" + town.id, `次は${name}（${n0(net.people(town))} 世帯）。あと ${Units.yen(cost - net.s.money)}。`, "town:" + town.id, "p" + town.id);
     const first = mine.length === 1 ? "となりの町でも子どもたちが待っています。" : town.village ? "" : town.country && !net.s.deals.length ? "となりの国は別の会社が担当しています。契約すれば届きます。" : "";

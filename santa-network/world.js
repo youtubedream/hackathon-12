@@ -18,6 +18,11 @@ const World = (() => {
     STEEP = 0.24,
     // One percent of the world. A region below that can wait for a ship.
     SMALL = 2600,
+    // Suggestions quote a standard two-pair cable. The player can
+    // reserve four pairs for extra headroom in the route editor.
+    SEA_PAIRS = 2,
+    LAY_KMH = 125,
+    TEST_HOURS = 6,
     LIGHT = 200, // kilometres in glass per millisecond
     GOAL = 0.99;
   // Kind of present, its share of all orders, the size of its drawing in Gbit.
@@ -451,7 +456,7 @@ const World = (() => {
       plan.ms = plan.km / LIGHT;
       return plan;
     }
-    planSea(a, b, via = null, tier = 0, pairs = 2, avoid = false) {
+    planSea(a, b, via = null, tier = 0, pairs = SEA_PAIRS, avoid = false) {
       const p = this.place(a), q = this.place(b);
       const line = via ? [p, ...via, q] : this.earth.seaRoute(p, q, avoid);
       const plan = { kind: "sea", a, b, tier, pairs, via: via || [], error: "" };
@@ -468,7 +473,7 @@ const World = (() => {
       plan.price = round(plan.parts.cable + plan.parts.repeater + plan.parts.feed);
       plan.upkeep = Math.round(plan.km / 200);
       plan.ms = plan.km / LIGHT;
-      plan.hours = plan.km / 125 + 6;
+      plan.hours = plan.km / LAY_KMH + TEST_HOURS;
       return plan;
     }
     // How much of a cable lies where anchors fall and the ground shakes.
@@ -873,8 +878,8 @@ const World = (() => {
     }
 
     // ---- who is really connected
-    // The dozen houses of the first town live in the town itself and are only
-    // counted there. All others are counted here.
+    // Regional households can share an existing world route. Count each
+    // household once, even when it is also reachable through an IX.
     reachable(t) {
       if (this.dirty) this.compute();
       for (const d of Object.keys(this.s.dcs)) {
@@ -1236,11 +1241,11 @@ const World = (() => {
               l.phase = "lay";
             }
           } else if (job.phase === "lay") {
-            l.laid = Math.min(l.km, l.laid + hours * 125);
+            l.laid = Math.min(l.km, l.laid + hours * LAY_KMH);
             Object.assign(ship, this.pointOn(l, l.laid));
             if (l.laid >= l.km) {
               job.phase = l.phase = "test";
-              job.left = 6;
+              job.left = TEST_HOURS;
             }
           } else if ((job.left -= hours) <= 0) {
             l.phase = "up";
@@ -2338,8 +2343,10 @@ const World = (() => {
       haul("haulA", c.a, A);
       shore("stationB", c.b, B);
       const cable = A && B && this.joined("c" + A.id, "c" + B.id);
-      const sea = cable ? null : this.sketch(c);
-      steps.push({ id: "cable", text: "海底ケーブルを敷く　" + Math.round(cable ? cable.km : sea.km) + " km", price: sea?.price || 0, done: !!cable, busy: !!cable && cable.phase !== "up", line: cable?.id, error: A && B ? sea?.error || "" : "wait", draft: true, look: c.b, go: (options = {}) => !!this.buildLine(this.plan("c" + A.id, "c" + B.id, { pairs: 4, ...options })) });
+      // Once both stations exist, quote the final route, including any
+      // feed equipment that is already installed on this cable system.
+      const sea = cable ? null : A && B ? this.planSea("c" + A.id, "c" + B.id) : this.sketch(c);
+      steps.push({ id: "cable", text: "海底ケーブルを敷く　" + Math.round(cable ? cable.km : sea.km) + " km・" + (cable?.pairs ?? SEA_PAIRS) + " ペア", price: sea?.price || 0, done: !!cable, busy: !!cable && cable.phase !== "up", line: cable?.id, error: A && B ? sea?.error || "" : "wait", draft: true, look: c.b, go: (options = {}) => !!this.buildLine(this.plan("c" + A.id, "c" + B.id, options)) });
       const p = this.pop(c.b.t);
       steps.push({ id: "popB", text: this.towns[c.b.t].name + "に PoP を建てる", price: p ? 0 : this.popPrice(c.b.t) + (this.s.tech.bulk ? this.growPrice(c.b.t) : 0), done: !!p, error: "", look: c.b, go: () => (keep(), this.openPop(c.b.t)) });
       haul("haulB", c.b, B);
@@ -2351,7 +2358,7 @@ const World = (() => {
       if (this.sketched?.key === key) return this.sketched.plan;
       const line = this.earth.seaRoute(c.a, c.b);
       const km = line ? E.length(line) : E.km(c.a, c.b), repeaters = km > 300 ? Math.floor(km / 80) : 0;
-      const plan = { km, pts: line || [c.a, c.b], price: round(round(km * SEA_PRICE[0] * 1.35) + repeaters * 150 + (repeaters ? Math.ceil(km / 5000) * 6000 : 0)), error: line ? "" : "海底ケーブルを敷ける経路が見つかりません" };
+      const plan = { km, pts: line || [c.a, c.b], price: round(round(km * SEA_PRICE[0] * (SEA_PAIRS > 2 ? 1.35 : 1)) + repeaters * 150 + (repeaters ? Math.ceil(km / 5000) * 6000 : 0)), error: line ? "" : "海底ケーブルを敷ける経路が見つかりません" };
       this.sketched = { key, plan };
       return plan;
     }
@@ -2445,10 +2452,17 @@ const World = (() => {
         ],
       };
     }
-    // Take the steps of a choice in order, as far as the money lasts.
+    // An imminent landfall may be a much shorter starting point. Recheck
+    // before committing to a new pair of stations, without cancelling any
+    // existing survey or blocking manual construction on the other ship.
+    nextLandfall() {
+      return this.s.lines.find((l) => l.kind === "sea" && !l.off && !l.cut &&
+        (l.phase === "test" || (l.phase === "lay" && (l.km - l.laid) / LAY_KMH + TEST_HOURS <= 48)));
+    }
     // Where to go next: the most people for the money, home first.
     goal() {
-      if (this.aim?.key === this.revision) return this.aim.next;
+      const pending = this.nextLandfall(), key = this.revision + ":" + (pending?.id ?? "");
+      if (this.aim?.key === key) return this.aim.next;
       const open = new Map();
       for (const f of this.frontier(60)) {
         const t = this.towns[f.t], own = t.village || !t.country, group = own ? "t" + t.id : "c" + t.country;
@@ -2462,7 +2476,11 @@ const World = (() => {
         const score = (way.next ? way.price : 1e9) / Math.sqrt(this.people(town));
         if (!best || score < best.score) best = { town, way, score };
       }
-      this.aim = { key: this.revision, next: best };
+      if (pending && best?.way.next && best.way.steps.some((v) => v.id === "cable" && !v.done) &&
+          !best.way.steps.some((v) => v.id === "stationA" && v.done)) {
+        best = { ...best, waitingFor: pending.id, way: { ...best.way, next: null } };
+      }
+      this.aim = { key, next: best };
       return best;
     }
     // A country is won as a whole, a village by itself.
@@ -2531,13 +2549,16 @@ const World = (() => {
       }
       if (!Object.values(s.hold).every(parcels) || !Object.values(s.work).every((w) => parcels(w.make) && parcels(w.send) && parcels(w.fly))) return null;
       for (const ship of s.ships) if (ship.job && !net.lines.has(ship.job.line)) return null;
+      // Old PoPs used to buy address blocks. Their PON/BNG investments
+      // survive the migration, but a later save should carry no IP quota.
+      for (const p of Object.values(s.pops)) delete p.pool;
       return net;
     } catch {
       return null;
     }
   }
   return {
-    VERSION, DT, REWARD, RATE, PER_HOME, PACE, EVE_PACE, GOODS, LAND, SEA, PORT, ORBIT, SPLIT, DEALS, TECH, CONE, MEET, GOAL, DC_SLOTS, LIGHT, STEEP, SMALL,
+    VERSION, DT, REWARD, RATE, PER_HOME, PACE, EVE_PACE, GOODS, LAND, SEA, SEA_PAIRS, PORT, ORBIT, SPLIT, DEALS, TECH, CONE, MEET, GOAL, DC_SLOTS, LIGHT, STEEP, SMALL,
     Net, fresh, restore, share, bgp, match, shortest, portion, written, hourOf, passed, asn, good, count,
     create: (seed, options) => new Net(fresh(seed, options)),
   };

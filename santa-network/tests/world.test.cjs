@@ -80,6 +80,44 @@ test("#68 a saved landing station on a narrow spit can still reach its own PoP",
   assert.equal(resumed.earth.landRoute(t, a), null, "another continent still needs sea cable");
 });
 
+test("#68 the suggested crossing quotes the amount paid and does not block a second project", () => {
+  const net = rich();
+  let proposed = 0, delay = null;
+  for (let i = 0; i < 60 && !delay; i++) {
+    const goal = net.goal();
+    if (goal.waitingFor) {
+      delay = goal;
+      break;
+    }
+    const { town, way } = goal;
+    if (way.next) {
+      const before = net.s.money;
+      assert.ok(net.advance(way, town.id));
+      if (way.next.id === "cable") {
+        const cable = net.s.lines.at(-1);
+        assert.equal(cable.kind, "sea");
+        assert.equal(cable.pairs, 2);
+        assert.equal(before - net.s.money, way.next.price);
+        assert.equal(cable.phase, "wait");
+        proposed++;
+      }
+    }
+    run(net, 1);
+  }
+  assert.ok(proposed && delay);
+  assert.equal(delay.way.next, null);
+  const active = net.lines.get(delay.waitingFor);
+  assert.equal(active.phase, "lay");
+  const next = copy(net);
+  assert.equal(next.goal().waitingFor, active.id);
+  const manual = next.choices(delay.town.id).find((v) => v.kind === delay.way.kind && v.at === delay.way.at);
+  assert.equal(manual.next.id, "stationA");
+  assert.ok(next.advance(manual, delay.town.id), "a second build is still possible by hand");
+  run(net, 100);
+  assert.equal(active.phase, "up");
+  assert.notEqual(net.goal()?.waitingFor, active.id, "opening the line re-evaluates the next landfall");
+});
+
 test("#37 the same seed builds the same world in any order, and it holds everybody", () => {
   const a = E.build(77), b = E.build(77);
   const facts = (w, list) => list.map((p) => [w.at(p), w.country(p), w.quake(p), w.shore(p)]);
@@ -223,7 +261,11 @@ test("#44 only the contract limit and access links constrain the ninth family", 
   p.pool = 0;
   assert.equal(net.connected(t), net.towns[t].households, "a legacy IP field no longer caps service");
   assert.equal(net.upgradePop(t, "pool"), false);
-  assert.equal(copy(net).connected(t), net.connected(t), "a save does not take a place twice");
+  const resumed = copy(net);
+  assert.equal(resumed.connected(t), net.connected(t), "a save does not take a place twice");
+  assert.equal("pool" in resumed.pop(t), false);
+  assert.deepEqual(resumed.seats(t), net.seats(t));
+  assert.equal(resumed.s.money, net.s.money);
 });
 
 test("#45 the smaller sum wins, and a cut moves the traffic", () => {
