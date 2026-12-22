@@ -88,7 +88,7 @@ const Reports = (() => {
   function eventText(e) {
     const who = e.home ? "家 " + e.home : "配送網";
     if (e.type === "delivered")
-      return `${who} → サンタ ${e.dst} → 到着　${e.hops} 区間・${e.seconds.toFixed(1)} 秒`;
+      return `${who} → サンタ ${e.dst} → 到着　復路 ${e.hops} 区間・${e.seconds.toFixed(1)} 秒`;
     if (e.type === "loss") {
       const cause = { full: "機器 " + e.at + " が満杯", removed: "回線の撤去", timeout: "時間切れ" }[
         e.reason
@@ -151,15 +151,23 @@ const Reports = (() => {
         ? `<button data-focus="${problem.target.id}">${icon("locate")}${Diagnostics.label(problem.target)} ${problem.target.id} を見る</button>`
         : "";
     const secured = g.s.security >= 2;
-    const line = rows
-      .map(({ n, e, transit, work, busy, queued }) => {
-        const glyph = n.kind === "santa" ? "santa" : Network.devices[n.kind].icon;
-        return `<li>
+    const leg = (hops, gift) => {
+      const frames = Network.packets(h.job, gift);
+      const bytes = Network.wireBytes(frames);
+      const line = hops
+        .map(({ n, e, transit, work, busy, queued }) => {
+          const glyph =
+            n.kind === "santa" ? "santa" : n.kind === "home" ? "cabin" : Network.devices[n.kind].icon;
+          return `<li>
         <button class="testLine" data-focus="${e.id}">${icon("wire")}回線 ${e.id}<span>${busy}/${Network.capacity(e)} 通行中</span><b>${transit.toFixed(2)} 秒</b></button>
         <button class="testNode" data-focus="${n.id}">${icon(glyph)}${Diagnostics.label(n)} ${n.id}<span>処理・待機 ${queued}</span><b>${work.toFixed(2)} 秒</b></button>
       </li>`;
-      })
-      .join("");
+        })
+        .join("");
+      return `<h3 class="legHeading">${gift ? "復路 ・ プレゼント" : "往路 ・ 手紙"}
+        <small>${frames.length} パケット　${bytes.toLocaleString("ja-JP")} B</small></h3>
+        <ol class="testHops">${line}</ol>`;
+    };
     const subtitle =
       !rows.length || g.needsTLS(h) ? "送信保留" : "往復 約 " + test.seconds.toFixed(1) + " 秒";
     const dns = !lookup
@@ -175,8 +183,13 @@ const Reports = (() => {
         ${secured ? "HTTPS（TLS）" : "HTTP"}${h.https ? " ・ HTTPS 指定" : ""}
         <span>${test.areas.map(Network.asName).join(" → ")}</span>
       </div>${dns}
-      ${line ? `<ol class="testHops">${line}</ol>` : ""}
-      <p class="sub">現在の配線で次の手紙を試算します。片道の内訳から、待ち時間を除く往復を計算します。料金や配達数は変わりません。</p>`
+      <div class="probeNetwork">
+        <b>家　LAN ${h.lan + 1} ・ ${g.address(h)}/24</b>
+        ${rows.length ? `<b>サンタ　LAN ${rows.at(-1).n.lan + 1} ・ ${g.address(rows.at(-1).n)}/24</b>` : ""}
+        <span>${Network.hw.accessHint(h)}</span>
+      </div>
+      ${rows.length ? leg(rows, false) + leg(test.back, true) : ""}
+      <p class="sub">現在の配線で待ち時間を除いた往復を試算します。実際の復路は製作完了時に決まり、通信ログの配達行で確認できます。</p>`
     );
   }
   function waitList(g) {

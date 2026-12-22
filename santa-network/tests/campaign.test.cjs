@@ -19,7 +19,8 @@ function audit(g) {
     assert.ok(g.neighbors(n).length <= portLimit(n));
     assert.equal(g.regionAt(n)?.index, n.region);
   }
-  for (const e of s.links) assert.ok(g.passengers(e).length <= capacity(e));
+  for (const e of s.links)
+    for (const from of [e.a, e.b]) assert.ok(g.passengers(e, from).length <= capacity(e));
   for (const o of s.orders) {
     if (o.phase === "waiting") continue;
     assert.equal(g.nodes.get(o.dst).job, g.nodes.get(o.home).job);

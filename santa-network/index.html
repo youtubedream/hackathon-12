@@ -91,31 +91,92 @@
         </button>
         <button data-zoom="+" aria-label="拡大" title="拡大（+）"><span data-icon="plus"></span></button>
       </div>
+      <div id="trafficSnap" hidden aria-hidden="true">
+        <span><i></i><span id="trafficSnapLabel"></span></span>
+      </div>
       <aside id="trafficLog" aria-labelledby="trafficTitle">
         <div class="trafficBar">
-          <span data-icon="list-ordered"></span>
-          <h2 id="trafficTitle">通信ログ</h2>
-          <button id="latest" hidden>最新へ<span data-icon="chevron-down"></span></button>
-          <button id="resizeLog" aria-expanded="false" aria-controls="trafficHistory" aria-label="通信ログを拡大">
+          <h2 id="trafficTitle">
+            <svg class="icon terminalMark" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+              <path d="m4 5 7 7-7 7m9 0h7"/>
+            </svg>
+            通信ログ
+          </h2>
+          <span id="trafficHint" hidden>行を選んで詳細を表示</span>
+          <label id="trafficSearchBox">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+              <circle cx="10" cy="10" r="6.5"/><path d="m15 15 6 6"/>
+            </svg>
+            <input id="trafficSearch" type="search" aria-label="通信ログを検索" placeholder="家・サンタ・依頼番号" autocomplete="off" />
+          </label>
+          <button id="trafficFilter" aria-pressed="false" hidden>遅延・損失のみ</button>
+          <button id="latest" hidden><span id="trafficNew"></span>最新へ<span data-icon="chevron-down"></span></button>
+          <button id="maximizeLog" aria-label="画面内で最大化" title="画面内で最大化" hidden>
+            <svg aria-hidden="true" class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linejoin="round">
+              <path d="M4 4h16v16H4z"/><path d="M4 8h12v12H4zM8 8V4h12v12h-4"/>
+            </svg>
+          </button>
+          <button id="resizeLog" aria-expanded="false" aria-controls="trafficBody" aria-label="通信ログを拡大">
             <svg aria-hidden="true" class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"
               stroke-linejoin="round" stroke-linecap="round">
               <path d="M14 4h6v6M20 4l-7 7M4 14v6h6M4 20l7-7"/>
-              <path d="M14 4v6h6M14 10l7-7M4 14h6v6M10 14l-7 7"/>
+              <path d="M4 17h16"/>
             </svg>
           </button>
         </div>
-        <div id="trafficHistory">
-          <table aria-label="ゲーム内の通信履歴">
-            <thead>
-              <tr>
-                <th>No.</th><th>ゲーム内時刻</th><th>送信元</th><th>宛先</th>
-                <th>種別</th><th>結果</th><th>説明</th>
-              </tr>
-            </thead>
-            <tbody id="trafficRows"></tbody>
-          </table>
-          <p id="noTraffic">通信が始まるとここに表示されます</p>
+        <div id="trafficBody">
+          <div id="trafficHistory">
+            <table aria-label="ゲーム内の通信履歴">
+              <thead>
+                <tr>
+                  <th>結果</th><th>時刻</th><th>依頼</th><th>送信元</th><th>宛先</th><th>種別</th><th>No.</th>
+                </tr>
+              </thead>
+              <tbody id="trafficRows"></tbody>
+            </table>
+            <p id="noTraffic">通信が始まるとここに表示されます</p>
+          </div>
+          <section id="trafficDetail" aria-labelledby="trafficRequest" hidden>
+            <div class="detailBar">
+              <h3 id="trafficRequest"></h3>
+              <button id="trafficPrev" aria-label="前のログ" title="前のログ"><span data-icon="chevron-up"></span></button>
+              <button id="trafficNext" aria-label="次のログ" title="次のログ"><span data-icon="chevron-down"></span></button>
+              <button id="trafficClose" aria-label="詳細を閉じて一覧に戻る" title="一覧に戻る（Esc）">
+                <span data-icon="x"></span><span class="backLabel">‹ 一覧</span>
+              </button>
+            </div>
+            <div id="trafficContent">
+              <div id="trafficSummary" aria-live="polite">
+                <div class="eventHeading"><strong id="trafficResult"></strong><span id="trafficTime"></span></div>
+                <div id="trafficRoute">
+                  <button id="trafficSource"><span></span><span data-icon="locate"></span></button>
+                  <span data-icon="arrow-right"></span>
+                  <button id="trafficTarget"><span></span><span data-icon="locate"></span></button>
+                  <span id="trafficKind"></span>
+                </div>
+                <p id="trafficReason"></p>
+              </div>
+              <div class="trailTitle"><h4>この依頼の経過</h4><span id="trafficDuration"></span></div>
+              <div id="trafficTrail"></div>
+              <p id="trafficExpired" hidden></p>
+              <section id="trafficHops" aria-label="通過した経路" hidden></section>
+              <details id="trafficData">
+                <summary>記録の詳細</summary>
+                <dl id="trafficFields"></dl>
+                <details class="rawData">
+                  <summary>元のデータ（JSON）</summary>
+                  <pre id="trafficRaw"></pre>
+                </details>
+              </details>
+            </div>
+          </section>
         </div>
+        <div class="trafficFooter">
+          <span id="trafficCount"></span>
+          <span>時刻はゲーム開始からの分・秒</span>
+          <span class="trafficKeys">↑ ↓ で移動　 Esc で戻る</span>
+        </div>
+        <div id="trafficGrip" aria-hidden="true" title="ドラッグでサイズ変更"></div>
       </aside>
       <nav hidden id="commands" aria-label="この設備の操作"></nav>
       <aside hidden id="panel" aria-label="選択した設備"></aside>

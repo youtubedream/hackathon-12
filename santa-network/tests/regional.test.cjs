@@ -42,7 +42,7 @@ test("districts open in a continuous spiral and never move a LAN", () => {
   assert.equal(asName(32), "AS64512");
   for (const n of g.s.nodes) assert.equal(n.region, g.regionAt(n).index);
 });
-test("the ninth home requires a local gateway, then a direct interconnect works without transit", () => {
+test("the ninth home requires a local router and ISP peering on both sides", () => {
   const g = fresh(true);
   for (let i = 0; i < 7; i++) g.spawn();
   assert.equal(g.s.regions, 1);
@@ -53,7 +53,12 @@ test("the ninth home requires a local gateway, then a direct interconnect works 
   assert.match(g.connectError(h, router), /同じ地域/);
   const remote = g.add("router", 1500, 495);
   assert.equal(g.connect(g.nodes.get(1), remote), null);
-  const peer = g.connect(remote, router);
+  assert.match(g.connectError(remote, router), /ISP/);
+  const ispA = g.add("isp", 1460, 170, null, true);
+  const ispB = g.add("isp", 945, 170, null, true);
+  assert.ok(g.connect(remote, ispA));
+  assert.ok(g.connect(ispB, router));
+  const peer = g.connect(ispA, ispB);
   assert.ok(g.peering(peer));
   assert.ok(g.connect(h, remote));
   const server = g.add("santa", 740, 545, h.job, true);
@@ -64,16 +69,20 @@ test("the ninth home requires a local gateway, then a direct interconnect works 
 });
 test("BGP-4 permits transit, prefers fewer AS hops and rejects an AS loop", () => {
   const g = new Game(empty(true));
-  const a = g.add("router", 960, 420);
-  const h = g.add("home", 800, 420, "game");
-  g.connect(h, a);
+  const a = g.add("isp", 960, 420);
+  const access = g.add("router", 700, 420);
+  const h = g.add("home", 520, 420, "game");
+  g.connect(h, access);
+  g.connect(access, a);
   g.openRegion();
-  const b = g.add("router", 1270, 495);
+  const b = g.add("isp", 1270, 495);
   const ab = g.connect(a, b);
   g.openRegion();
-  const c = g.add("router", 1470, 980);
+  const c = g.add("isp", 1470, 980);
   const t = g.add("santa", 1600, 1100, "game");
-  g.connect(c, t);
+  const exit = g.add("border", 1760, 1000, null, true);
+  g.connect(c, exit);
+  g.connect(exit, t);
   g.connect(b, c);
   assert.equal(g.route(h), null);
   assert.ok(g.buyRouting());
@@ -82,13 +91,15 @@ test("BGP-4 permits transit, prefers fewer AS hops and rejects an AS loop", () =
   assert.deepEqual(g.asPath(h, g.route(h).route), [0, 1, 2]);
   const ac = g.connect(a, c);
   assert.deepEqual(g.asPath(h, g.route(h).route), [0, 2]);
-  const separate = g.add("router", 930, 675);
+  const separate = g.add("isp", 930, 675);
   const local = g.add("santa", 680, 680, "game");
-  g.connect(separate, local);
+  const otherExit = g.add("border", 800, 690, null, true);
+  g.connect(separate, otherExit);
+  g.connect(otherExit, local);
   g.connect(b, separate);
-  a.policy.game = local.id;
+  h.policy.game = local.id;
   assert.equal(g.route(h), null, "route [0,1,0] must be rejected");
-  a.policy.game = 0;
+  h.policy.game = 0;
   assert.ok(g.remove(ac));
   assert.ok(g.route(h).route.includes(ab.id));
   advance(g, 30);
@@ -97,7 +108,7 @@ test("BGP-4 permits transit, prefers fewer AS hops and rejects an AS loop", () =
 test("OSPF costs choose the less congested of two local routes", () => {
   const { g, h, ab, ac } = mesh();
   assert.ok(g.route(h).route.includes(ab.id));
-  g.s.orders.push({ phase: "travel", edge: ab.id });
+  g.s.orders.push({ phase: "travel", edge: ab.id, at: ab.a });
   assert.ok(g.route(h).route.includes(ab.id));
   g.buyRouting();
   assert.ok(g.route(h).route.includes(ac.id));
@@ -195,7 +206,10 @@ test("a failed change of gateway leaves all connections, money and live orders u
   for (let i = 0; i < 6; i++) g.connect(local, g.add("home", 970, 110 + i * 55, "game", true));
   g.openRegion();
   const far = g.add("router", 1460, 650);
-  assert.ok(g.connect(t, g.add("home", 220, 180, "toy", true)));
+  const same = g.homes()[1];
+  g.remove(g.neighbors(same)[0]);
+  assert.ok(g.connect(t, same));
+  assert.ok(g.connect(local, g.add("home", 220, 180, "toy", true)));
   g.tick();
   const original = JSON.stringify(g.s);
   for (const p of [far, local, t, { ...t }, h, r, null]) {
@@ -227,11 +241,13 @@ test("a redundant backbone only explores each connected AS once before reaching 
   const g = new Game(empty(true));
   const vertex = (i) => {
     const a = i ? g.openRegion() : region(0);
-    return g.add("router", a.x, a.y, null, true);
+    return g.add("isp", a.x, a.y, null, true);
   };
   let join = vertex(0);
   const h = g.add("home", 380, 400, "toy", true);
-  g.connect(h, join, 0.5);
+  const access = g.add("router", 490, 400, null, true);
+  g.connect(h, access, 0.5);
+  g.connect(access, join, 0.5);
   // Each stage has two paths. Enumerating the combinations grows as 2^stages.
   const stages = 12;
   for (let i = 0; i < stages; i++) {
@@ -248,7 +264,9 @@ test("a redundant backbone only explores each connected AS once before reaching 
     join = end;
   }
   const t = g.add("santa", join.x + 150, join.y, "toy", true);
-  g.connect(join, t, 0.5);
+  const exit = g.add("border", join.x + 80, join.y, null, true);
+  g.connect(join, exit, 0.5);
+  g.connect(exit, t, 0.5);
   g.buyRouting();
   g.buyRouting();
   let probes = 0;
@@ -261,7 +279,7 @@ test("a redundant backbone only explores each connected AS once before reaching 
   assert.equal(route.dst, t.id);
   assert.equal(g.asPath(h, route.route).length, stages * 2 + 1);
   assert.ok(g.contiguousAreas());
-  const isolated = g.add("router", 870, 400, null, true);
+  const isolated = g.add("isp", 870, 400, null, true);
   const wire = g.connect(isolated, join, 0.5);
   assert.ok(wire);
   assert.equal(g.contiguousAreas(), false, "local split invalidates fast path");

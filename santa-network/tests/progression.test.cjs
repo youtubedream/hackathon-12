@@ -40,7 +40,7 @@ test("a paid campaign grows from direct delivery to an optical link and a dual-h
   for (let second = 0; second < 600; second++) {
     stages.add(g.stage());
     if (g.stage() === 5 && g.s.routing >= 2 && g.s.security >= 2 && g.s.points >= 900) break;
-    if (second % 3 === 0) expand(g);
+    if (second % 3 === 0) expand(g, g.stage() === 5 ? 950 : 0);
     for (let i = 0; i < 1 / DT; i++) g.tick();
     g.s.events.length = 0;
   }
@@ -102,13 +102,20 @@ test("a paid campaign grows from direct delivery to an optical link and a dual-h
       if (e.type === "delivered") {
         const path = g.stops(g.nodes.get(home.id), e.route.slice().reverse());
         assert.equal(path.at(-1).id, pc.id);
-        deliveries.push(path.map((n) => n.kind));
+        deliveries.push({
+          sent: e.hops.filter((v) => !v.gift).map((v) => v.dest),
+          reply: path.map((n) => n.kind),
+        });
       }
     }
     g.s.events.length = 0;
   }
   assert.equal(deliveries.length, 2);
-  assert.ok(deliveries[0].includes("transit") && deliveries[1].includes("ix"));
+  assert.ok(deliveries[0].sent.includes("transit") && deliveries[1].sent.includes("ix"));
+  assert.ok(
+    deliveries.every((trip) => trip.reply.includes("ix")),
+    "first reply chooses the new peering",
+  );
   assert.ok(!g.s.ended);
   budget(g);
 });

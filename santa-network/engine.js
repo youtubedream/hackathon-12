@@ -76,10 +76,20 @@ const Network = (() => {
   const other = (e, id) => (e.a === id ? e.b : e.a);
   const capacity = (e) =>
     [1, 2, 4, 8][e.level] * ({ fiber: 4, trunk: 2, transit: 4, peer: 2 }[e.medium] || 1);
+  // A message travels as an ordered burst of IP packets. Header and
+  // payload sizes are bytes. Bandwidth is in bits per simulated second.
+  const bandwidth = (e) => 256000 * capacity(e);
+  function packets(job, gift) {
+    let bytes = gift ? (job === "game" ? 5600 : 2800) : 384;
+    const frames = [];
+    for (; bytes > 0; bytes -= 1400) frames.push(Math.min(bytes, 1400) + 40);
+    return frames;
+  }
+  const wireBytes = (frames) => frames.reduce((sum, bytes) => sum + bytes, 0);
   const service = (n) => {
     const base = n.kind === "santa" ? 1.5 : (devices[n.kind]?.seconds ?? 0);
     const inspection = n.kind === "firewall" ? { monitor: 0.5, limit: 1, block: 1.6 }[n.filterMode] : 1;
-    return (base * inspection) / 1.65 ** n.level;
+    return (base * inspection * (n.kind === "firewall" && n.optimized ? 0.5 : 1)) / 1.65 ** n.level;
   };
   const queueLimit = (n) => (n.kind === "santa" ? 4 : 5) + n.level * 2;
   const upgradeCost = (n) =>
@@ -244,6 +254,7 @@ const Network = (() => {
   function empty(sandbox = false) {
     return {
       version: 3,
+      networkModel: 1,
       regions: 1,
       routing: 0,
       recovered: 0,
@@ -286,6 +297,12 @@ const Network = (() => {
       queries: 0,
       cacheHits: 0,
     };
+  }
+  function assignEndpoint(n, nodes, ordinal) {
+    n.lan = hw.lanFor(n, ordinal);
+    const used = new Set(nodes.filter((v) => v.lan === n.lan).map((v) => v.host));
+    n.host = n.kind === "home" ? 128 : 2;
+    while (used.has(n.host)) n.host++;
   }
   class Game {
     constructor(state) {
@@ -362,6 +379,21 @@ const Network = (() => {
         gift: o.gift,
         reason,
       };
+      // Materialize only completed hops. Rewiring, removal or a later retry
+      // cannot change what a player read in an earlier event.
+      if (o.trace?.length) entry.hops = o.trace.slice();
+      if (o.resolution) entry.resolution = { ...o.resolution };
+      if (o.secure !== undefined) entry.secure = o.secure;
+      if (o.flight) entry.active = { ...o.flight, received: o.received };
+      if (o.dst && this.nodes.has(o.dst)) {
+        entry.clientIP = this.address(this.nodes.get(o.home));
+        entry.serverIP = this.address(this.nodes.get(o.dst));
+      }
+      if (type === "sent" || type === "resent") {
+        const frames = packets(this.nodes.get(o.home).job, o.gift);
+        entry.frames = frames.length;
+        entry.bytes = wireBytes(frames);
+      }
       traffic.push(entry);
       if (traffic.length > 500) traffic.shift();
       this.event(type, { ...entry, id: o.home, route: type === "delivered" ? o.route : undefined });
@@ -426,11 +458,17 @@ const Network = (() => {
       if (!home.named) return true;
       if (!order.lookup) {
         const { id, hit, seconds } = this.lookup(home, route);
-        order.lookup = { id, hit, until: this.s.time + seconds };
+        order.lookup = { id, hit, started: this.s.time, until: this.s.time + seconds };
         return false;
       }
       const { id, hit, until } = order.lookup;
       if (this.s.time < until) return false;
+      // Only completed lookups belong to the request, and old saves
+      // without a start time cannot supply a measured duration.
+      if (order.lookup.started !== undefined) {
+        const ms = Math.round((this.s.time - order.lookup.started) * 1000);
+        order.resolution = { id, hit, ms };
+      }
       this.s.queries++;
       if (hit) this.s.cacheHits++;
       else if (id) this.nodes.get(id).cache[home.job] = this.s.time + 30;
@@ -543,18 +581,7 @@ const Network = (() => {
       return edge && this.nodes.get(other(edge, n.id));
     }
     address(n) {
-      const r = this.parent(n);
-      if (!r) return "未接続";
-      if (r.kind === "home") return "直結";
-      const link = this.neighbors(n).find((e) => other(e, n.id) === r.id);
-      return (
-        "10." +
-        (Math.floor(r.id / 256) % 256) +
-        "." +
-        (r.id % 256) +
-        "." +
-        (link.ip ?? this.neighbors(r).indexOf(link) + 2)
-      );
+      return n.lan === undefined ? "—" : hw.subnet(n) + n.host;
     }
     stage() {
       return hw.stage(this.s);
@@ -591,7 +618,8 @@ const Network = (() => {
         policy: { toy: 0, game: 0 },
         ready: 0,
       };
-      if (kind === "firewall") n.filterMode = "block";
+      if (!hw.device(n)) assignEndpoint(n, this.s.nodes, this.homes().length);
+      if (kind === "firewall") Object.assign(n, { filterMode: "block", optimized: this.s.security > 0 });
       if (kind === "dns") n.cache = { toy: 0, game: 0 };
       this.s.nodes.push(n);
       this.nodes.set(n.id, n);
@@ -633,6 +661,8 @@ const Network = (() => {
       old.path = path;
       old.len = pathLength(path);
       old.medium = hw.medium(a, b);
+      delete old.txA;
+      delete old.txB;
       this.reindex();
       const order = this.pending(a);
       if (order) {
@@ -677,12 +707,6 @@ const Network = (() => {
       };
       this.links.set(e.id, e);
       this.s.links.push(e);
-      if ((a.kind === "santa" || b.kind === "santa") && a.kind !== "home" && b.kind !== "home") {
-        const r = a.kind === "santa" ? b : a;
-        const taken = this.neighbors(r).map((link) => link.ip);
-        e.ip = 2;
-        while (taken.includes(e.ip)) e.ip++;
-      }
       this.neighbors(a).push(e);
       this.neighbors(b).push(e);
       this.revision++;
@@ -771,7 +795,7 @@ const Network = (() => {
     }
     clearPolicies() {
       for (const n of this.s.nodes)
-        if (hw.gateway(n)) {
+        if (n.kind === "home") {
           for (const key of ["toy", "game"])
             if (this.nodes.get(n.policy[key])?.job !== key) n.policy[key] = 0;
         }
@@ -819,6 +843,7 @@ const Network = (() => {
       this.reindex();
       this.clearPolicies();
       if (this.s.attack?.edge && !this.links.has(this.s.attack.edge)) this.s.attack.edge = 0;
+      this.refreshDefense();
       for (const o of this.s.orders) {
         if (!o.lookup?.id) continue;
         const dns = this.nodes.get(o.lookup.id);
@@ -833,9 +858,9 @@ const Network = (() => {
     }
     reroute(o) {
       if (!o.dst || !this.nodes.has(o.dst)) return false;
-      const replacement = this.route(this.nodes.get(o.home), o.dst);
-      if (!replacement) return false;
-      const path = o.gift ? replacement.route.slice().reverse() : replacement.route;
+      const home = this.nodes.get(o.home);
+      const path = o.gift ? this.reply(home, this.nodes.get(o.dst)) : this.route(home, o.dst)?.route;
+      if (!path) return false;
       // Keep completed work and, when possible, the hop already in progress.
       let at = o.gift ? o.dst : o.home;
       const stops = [at];
@@ -846,8 +871,17 @@ const Network = (() => {
       const step = stops.indexOf(o.at);
       o.route = path;
       o.step = Math.max(0, step);
-      if (step < 0 || (o.phase === "travel" && path[step] !== o.edge)) {
+      if (
+        step < 0 ||
+        (o.phase === "travel" && (path[step] !== o.edge || (o.flight && stops[step + 1] !== o.flight.to)))
+      ) {
         o.at = stops[o.step];
+        if (step < 0) {
+          delete o.entered;
+          delete o.workAt;
+          delete o.readySince;
+        }
+        this.clearFlight(o);
         o.edge = null;
         o.phase = "ready";
       }
@@ -870,6 +904,7 @@ const Network = (() => {
       if (!tech || !this.canPay(tech[2])) return false;
       this.pay(tech[2]);
       this.s.security++;
+      if (this.s.security === 1) for (const n of this.s.nodes) if (n.kind === "firewall") n.optimized = true;
       for (const o of this.s.orders) if (o.phase === "waiting") o.retryAt = 0;
       this.refreshDefense();
       this.revision++;
@@ -881,8 +916,8 @@ const Network = (() => {
     pending(n) {
       return this.s.orders.find((o) => o.home === n.id);
     }
-    passengers(e) {
-      return this.s.orders.filter((o) => o.edge === e.id);
+    passengers(e, from) {
+      return this.s.orders.filter((o) => o.edge === e.id && (from === undefined || o.at === from));
     }
     queue(n) {
       return this.s.orders.filter((o) => o.at === n.id && o.phase !== "travel");
@@ -893,9 +928,12 @@ const Network = (() => {
       if (attack && attack.edge === e.id && attack.until > this.s.time) return attack.factor;
       return 1;
     }
-    travelTime(e) {
+    propagation(e) {
       const speed = { fiber: 4, trunk: 1.6, peer: 1.8, transit: 1.4 }[e.medium] || 1;
-      return Math.max(0.38, e.len / (305 * (1 + e.level * 0.34))) / speed;
+      return Math.max(0.38, e.len / 305) / (speed * (1 + e.level * 0.34));
+    }
+    travelTime(e, bytes = 424) {
+      return this.propagation(e) + (8 * bytes) / bandwidth(e);
     }
     // Topology changes much less often than queue occupancy. Share the
     // local connectivity test between every request until the next edit.
@@ -930,20 +968,54 @@ const Network = (() => {
       }
       return this.contiguous;
     }
-    // Keep separate path labels when two routes have visited different ASes.
-    // A shorter path that revisits an AS is not necessarily a valid substitute.
+    // The application chooses eligible service addresses. Routers only
+    // see destinations, link costs and network boundaries, never the gift.
     route(home, accepted = 0, options = {}) {
-      const ingress = this.parent(home);
-      if (!ingress) return null;
-      const first = this.neighbors(home)[0].id;
-      if (ingress.kind === "santa") {
-        const matches = accepted ? accepted === ingress.id : !ingress.nextJob && home.job === ingress.job;
-        return matches ? { dst: ingress.id, route: [first] } : null;
+      if (!this.parent(home)) return null;
+      const pin = accepted || (!options.automatic && home.policy[home.job]);
+      const servers = pin ? [this.nodes.get(pin)] : this.s.nodes;
+      const pending = new Map();
+      if (!accepted) {
+        for (const o of this.s.orders) {
+          if (o.dst && !o.gift) pending.set(o.dst, (pending.get(o.dst) || 0) + 1);
+        }
       }
+      const directory = new Map();
+      for (const n of servers) {
+        if (n?.kind !== "santa" || (!accepted && (n.nextJob || n.job !== home.job))) continue;
+        const processing = accepted ? 0 : service(n) * (1 + (pending.get(n.id) || 0));
+        directory.set(this.address(n), processing);
+      }
+      if (!directory.size) return null;
+      return this.findPath(home, directory, options);
+    }
+    // Re-evaluate at response time towards this exact client, even if the
+    // server is draining. Search the transposed graph, charging reverse
+    // direction queues and reply bytes, and build the path in send order.
+    reply(home, server) {
+      if (!server || !this.parent(home)) return null;
+      const bytes = wireBytes(packets(home.job, true));
+      return (
+        this.findPath(home, new Map([[this.address(server), 0]]), { inbound: true, bytes })?.route || null
+      );
+    }
+    findPath(home, directory, { inbound = false, bytes = 424, transit: allowTransit = false } = {}) {
+      const ingress = this.parent(home);
+      const first = this.neighbors(home)[0].id;
+      if (ingress.kind === "santa")
+        return hw.sameLan(home, ingress) && directory.has(this.address(ingress))
+          ? { dst: ingress.id, route: [first] }
+          : null;
       const dynamic = this.s.routing >= 1,
-        transit = this.s.routing >= 2 || options.transit;
+        transit = this.s.routing >= 2 || allowTransit;
       const singleLabel = transit && this.contiguousAreas();
-      const seed = { id: ingress.id, cost: 0, areas: [ingress.region], path: [first], pin: accepted };
+      const seed = {
+        id: ingress.id,
+        cost: 0,
+        areas: [home.region],
+        path: [first],
+        access: hw.accessStep(home, 0, home, ingress),
+      };
       const labels = new Map([[ingress.id, [seed]]]),
         open = [seed];
       let best = null;
@@ -954,39 +1026,39 @@ const Network = (() => {
         if (best && compare(cur, best) >= 0) break;
         if (cur.stale) continue;
         const router = this.nodes.get(cur.id);
-        const pinned = cur.pin || (hw.gateway(router) && !options.automatic ? router.policy[home.job] : 0);
         for (const e of this.adj.get(cur.id)) {
           const v = this.nodes.get(other(e, cur.id));
           if (v.kind === "home" || v.kind === "dns" || cur.path.includes(e.id)) continue;
-          // IX switches frames between different ASes, without adding an AS.
-          // A transit provider adds one regardless of the symbol's map position.
+          const application = v.kind === "santa" ? directory.get(this.address(v)) : undefined;
+          if (v.kind === "santa" && application === undefined) continue;
+          const access = hw.accessStep(home, cur.access, router, v);
+          if (access < 0) continue;
           const nextArea = hw.area(v);
           if (v.kind === "transit" && !transit) continue;
           if (router.kind === "ix" && nextArea === cur.areas.at(-1)) continue;
           const crossing = nextArea !== null && cur.areas.at(-1) !== nextArea;
           if (crossing && ((!transit && cur.areas.length > 1) || cur.areas.includes(nextArea))) continue;
           const areas = crossing ? [...cur.areas, nextArea] : cur.areas;
-          if (
-            v.kind === "santa" &&
-            ((!accepted && (v.nextJob || v.job !== home.job)) || (pinned && pinned !== v.id))
-          )
-            continue;
-          const load = dynamic ? this.passengers(e).length : 0;
-          const busy = dynamic || v.kind === "santa" ? this.queue(v).length : 0;
-          const cost =
-            cur.cost +
-            this.travelTime(e) * (dynamic ? this.slowdown(e) : 1) * (1 + (0.9 * load) / capacity(e)) +
-            service(v) * (1 + busy);
-          const next = { id: v.id, cost, areas, pin: pinned, path: [...cur.path, e.id] };
+          const load = dynamic ? this.passengers(e, inbound ? v.id : cur.id).length : 0;
+          const linkCost =
+            this.travelTime(e, bytes) * (dynamic ? this.slowdown(e) : 1) * (1 + (0.9 * load) / capacity(e));
+          const work = application ?? service(v) * (1 + (dynamic ? this.queue(v).length : 0));
+          const next = {
+            id: v.id,
+            cost: cur.cost + linkCost + work,
+            areas,
+            access,
+            path: inbound ? [e.id, ...cur.path] : [...cur.path, e.id],
+          };
           if (v.kind === "santa") {
-            const reserved = this.s.orders.filter((o) => o.dst === v.id && !o.gift && o.at !== v.id).length;
-            next.cost += reserved * service(v);
             if (!best || compare(next, best) < 0) best = next;
             continue;
           }
           const previous = labels.get(v.id) || [];
+          // Paths that have or have not crossed an access boundary are
+          // not interchangeable, even at the same node in one AS.
           const dominates = (a, b) =>
-            a.pin === b.pin &&
+            a.access === b.access &&
             compare(a, b) <= 0 &&
             (singleLabel || a.areas.every((as) => b.areas.includes(as)));
           if (previous.some((a) => dominates(a, next))) continue;
@@ -1013,6 +1085,7 @@ const Network = (() => {
       if (this.pending(home)) return this.pending(home);
       const o = {
         requestId: this.s.nextRequestId++,
+        trace: [],
         sent: false,
         home: home.id,
         age: 0,
@@ -1044,6 +1117,31 @@ const Network = (() => {
         this.orderEvent("loss", o, reason);
       }
       delete o.lookup;
+      this.clearFlight(o);
+      o.trace = [];
+      delete o.readySince;
+      delete o.workAt;
+      delete o.entered;
+      delete o.retransmit;
+      // A saturated receive queue drops this burst. Retry the already
+      // produced response from its sender, without ordering a second gift.
+      if (reason === "full" && o.gift && this.nodes.has(o.dst)) {
+        const path = this.reply(this.nodes.get(o.home), this.nodes.get(o.dst));
+        if (path) {
+          Object.assign(o, {
+            at: o.dst,
+            route: path,
+            step: 0,
+            edge: null,
+            phase: "ready",
+            retransmit: true,
+            retryAt: this.s.time + 1.25,
+          });
+          return;
+        }
+      }
+      delete o.resolution;
+      delete o.secure;
       Object.assign(o, {
         phase: "waiting",
         edge: null,
@@ -1055,8 +1153,58 @@ const Network = (() => {
         retryAt: this.s.time + 1.25,
       });
     }
+    clearFlight(o) {
+      delete o.flight;
+      delete o.frameTimes;
+      delete o.received;
+    }
+    launch(o, e) {
+      const now = this.s.time,
+        factor = this.slowdown(e);
+      const from = this.nodes.get(o.at),
+        to = this.nodes.get(other(e, o.at));
+      const frames = packets(this.nodes.get(o.home).job, o.gift);
+      // Independent serializers on each direction of a full-duplex line.
+      // The next burst can start while the previous one is propagating.
+      const lane = from.id === e.a ? "txA" : "txB";
+      const start = Math.max(now, e[lane] || 0);
+      let bytes = 0;
+      o.frameTimes = frames.map((size) => {
+        bytes += size;
+        return start - now + this.travelTime(e, bytes) * factor;
+      });
+      e[lane] = start + (8 * bytes * factor) / bandwidth(e);
+      o.duration = o.frameTimes.at(-1);
+      o.received = 0;
+      o.flight = {
+        edge: e.id,
+        from: from.id,
+        src: from.kind,
+        to: to.id,
+        dest: to.kind,
+        gift: o.gift,
+        frames: frames.length,
+        bytes,
+        started: o.readySince ?? now,
+        kbps: bandwidth(e) / 1000,
+        wait: Math.round(1000 * (start - (o.readySince ?? now))),
+        queued: o.workAt === undefined ? 0 : Math.max(0, Math.round(1000 * (o.workAt - o.entered))),
+        processing: o.workAt === undefined ? 0 : Math.round(1000 * (o.readySince - o.workAt)),
+      };
+      delete o.readySince;
+      delete o.workAt;
+      delete o.entered;
+      o.edge = e.id;
+      o.phase = "travel";
+      o.progress = 0;
+    }
     arrive(o) {
       const e = this.links.get(o.edge);
+      if (o.flight) {
+        const { started, ...hop } = o.flight;
+        o.trace.push({ ...hop, ms: Math.round(1000 * (this.s.time - started)) - hop.wait });
+      }
+      this.clearFlight(o);
       o.at = other(e, o.at);
       o.edge = null;
       o.step++;
@@ -1105,11 +1253,19 @@ const Network = (() => {
         }
         o.retryAt = 0;
         if (!this.resolve(home, o, r.route)) return;
-        Object.assign(o, r, { phase: "ready" });
+        Object.assign(o, r, { phase: "ready", secure: s.security >= 2 });
       }
       if (o.phase === "travel") {
         o.progress += DT / o.duration;
-        if (o.progress >= 1) this.arrive(o);
+        if (o.frameTimes) {
+          // A hop finishes only after the last packet of the burst.
+          while (
+            o.received < o.frameTimes.length &&
+            o.frameTimes[o.received] <= o.progress * o.duration + 1e-9
+          )
+            o.received++;
+          if (o.received === o.frameTimes.length) this.arrive(o);
+        } else if (o.progress >= 1) this.arrive(o); // legacy in-flight save
         return;
       }
       const n = this.nodes.get(o.at);
@@ -1118,6 +1274,7 @@ const Network = (() => {
         if (others.some((p) => p.phase === "working" || (p.phase === "queued" && this.precedes(p, o, n))))
           return;
         o.phase = "working";
+        o.workAt = s.time - DT;
         o.progress = 0;
         o.duration = service(n);
       }
@@ -1125,25 +1282,27 @@ const Network = (() => {
         o.progress += DT / o.duration;
         if (o.progress < 1) return;
         if (n.kind === "santa") {
+          const reply = this.reply(this.nodes.get(o.home), n);
+          if (!reply) return this.retry(o, true, "removed");
           o.gift = true;
-          o.route.reverse();
+          o.route = reply;
           o.step = 0;
         }
         o.phase = "ready";
       }
       if (o.phase === "ready") {
+        if (s.time < o.retryAt) return;
         const e = this.links.get(o.route[o.step]);
-        if (this.passengers(e).length >= capacity(e)) return;
-        if (!o.gift && o.step === 0) this.orderEvent(o.sent ? "resent" : "sent", o);
+        o.readySince ??= s.time;
+        if (this.passengers(e, o.at).length >= capacity(e)) return;
+        if ((!o.gift && o.step === 0) || o.retransmit) this.orderEvent(o.sent ? "resent" : "sent", o);
+        delete o.retransmit;
         if (!o.sent) {
           o.sent = true;
           s.requests++;
           this.record(o.home, false);
         }
-        o.edge = e.id;
-        o.phase = "travel";
-        o.progress = 0;
-        o.duration = this.travelTime(e) * this.slowdown(e);
+        this.launch(o, e);
       }
     }
     targetCount() {
@@ -1257,7 +1416,7 @@ const Network = (() => {
       const home = this.nodes.get(homeId);
       const path = home && this.route(home);
       const edge = path?.route.at(-1) || 0;
-      if (this.s.security > risk) return { status: "blocked", edge, by: 0 };
+      if (risk !== 0 && this.s.security > risk) return { status: "blocked", edge, by: 0 };
       if ((risk === 0 || risk === 4) && path) {
         const filters = this.stops(home, path.route).filter((n) => n.kind === "firewall");
         const block = filters.find((n) => n.filterMode === "block");
@@ -1284,12 +1443,15 @@ const Network = (() => {
       const s = this.s,
         a = s.attack;
       if (s.security === TECH.length) s.slowUntil = 0;
-      if (!a || a.until <= s.time || a.status === "blocked" || ![0, 3, 4].includes(a.risk)) return;
-      const { status, by } = this.defense(a.risk, a.home);
-      if (status === "hit" || status === a.status) return;
+      if (!a || a.until <= s.time || ![0, 3, 4].includes(a.risk)) return;
+      const { status, by, edge } = this.defense(a.risk, a.home);
+      a.edge = edge;
+      if (status === a.status) return;
+      const better = status === "blocked" || (status === "limited" && a.status === "hit");
       a.status = status;
-      a.factor = status === "blocked" ? 1 : 1.35;
-      if (a.risk === 4) s.slowUntil = 0;
+      a.factor = status === "limited" ? 1.35 : a.risk === 0 && status === "hit" ? 3 : 1;
+      if (a.risk === 4) s.slowUntil = status === "hit" ? a.until : 0;
+      if (!better) return;
       this.report("mitigated", a.home, { risk: a.risk, by, amount: 0 });
       this.event("protected", {
         text: status === "blocked" ? "悪い子の通信を遮断しました" : "大量通信を制限しました",
@@ -1302,7 +1464,8 @@ const Network = (() => {
       if (!s.announced && s.time >= s.nextRisk - 15) {
         s.announced = true;
         s.warningHome = this.riskTarget();
-        if (s.security <= s.risk) this.event("warning", { id: s.warningHome, risk: s.risk });
+        if (this.defense(s.risk, s.warningHome).status !== "blocked")
+          this.event("warning", { id: s.warningHome, risk: s.risk });
       }
       if (s.time < s.nextRisk) return;
       this.badKid(s.risk, s.warningHome || this.riskTarget());
@@ -1359,9 +1522,41 @@ const Network = (() => {
       this.threats();
     }
   }
+  const count = (n) => Number.isSafeInteger(n) && n >= 0;
+  const endpointKind = (kind) => kind === "home" || kind === "santa" || hw.device({ kind });
+  function validHop(hop) {
+    return (
+      hop &&
+      [
+        hop.edge,
+        hop.from,
+        hop.to,
+        hop.frames,
+        hop.bytes,
+        hop.wait,
+        hop.kbps,
+        hop.queued,
+        hop.processing,
+      ].every(count) &&
+      hop.frames >= 1 &&
+      hop.frames <= 4 &&
+      endpointKind(hop.src) &&
+      endpointKind(hop.dest) &&
+      typeof hop.gift === "boolean"
+    );
+  }
+  function validRequestInfo(record) {
+    const dns = record.resolution;
+    return (
+      (record.secure === undefined || typeof record.secure === "boolean") &&
+      (dns === undefined || (dns && count(dns.id) && typeof dns.hit === "boolean" && count(dns.ms)))
+    );
+  }
+  function validTrace(trace) {
+    return Array.isArray(trace) && trace.every((hop) => validHop(hop) && count(hop.ms));
+  }
   function validRecords(game, homes) {
     const s = game.s;
-    const count = (n) => Number.isSafeInteger(n) && n >= 0;
     const riskIndex = (r) => count(r) && r < TECH.length;
     const result = ["hit", "blocked", "limited"];
     if (!count(s.nextRequestId) || !s.nextRequestId || !Array.isArray(s.traffic) || s.traffic.length > 500)
@@ -1382,6 +1577,10 @@ const Network = (() => {
         !homes.has(row.home) ||
         (row.dst !== null && !count(row.dst)) ||
         typeof row.gift !== "boolean" ||
+        !validRequestInfo(row) ||
+        (row.hops !== undefined && !validTrace(row.hops)) ||
+        (row.active !== undefined && (!validHop(row.active) || !count(row.active.received))) ||
+        [row.clientIP, row.serverIP].some((ip) => ip !== undefined && typeof ip !== "string") ||
         !["sent", "resent", "late", "loss", "delivered"].includes(row.type) ||
         (row.type === "loss" && !["timeout", "full", "removed"].includes(row.reason))
       )
@@ -1501,6 +1700,8 @@ const Network = (() => {
         previous = sample[0];
       }
     }
+    const legacy = state.networkModel === undefined;
+    if (!legacy && state.networkModel !== 1) return null;
     const ids = new Set(),
       homes = new Set(),
       validPoint = (p) => p && Number.isFinite(p.x) && Number.isFinite(p.y);
@@ -1523,6 +1724,7 @@ const Network = (() => {
         return null;
       ids.add(item.id);
     }
+    const addresses = new Set();
     for (const n of state.nodes) {
       if (
         !validPoint(n) ||
@@ -1541,11 +1743,19 @@ const Network = (() => {
         )
       )
         return null;
+      if (n.kind === "firewall") n.optimized = state.security > 0;
       if (n.kind === "firewall" && !["monitor", "limit", "block"].includes(n.filterMode)) return null;
       if (n.kind === "dns" && (!n.cache || ![n.cache.toy, n.cache.game].every(Number.isFinite))) return null;
       if (!Number.isSafeInteger(n.region) || n.region < 0 || n.region >= state.regions) return null;
       const a = region(n.region);
       if (Math.abs(a.x - n.x) >= AREA_W / 2 || Math.abs(a.y - n.y) >= AREA_H / 2) return null;
+      if (!hw.device(n)) {
+        if (legacy) assignEndpoint(n, state.nodes, homes.size);
+        if (n.lan !== hw.lanFor(n, homes.size) || !count(n.host) || n.host < 2 || n.host > 254) return null;
+        const address = hw.subnet(n) + n.host;
+        if (addresses.has(address)) return null;
+        addresses.add(address);
+      }
       if (n.kind === "home") homes.add(n.id);
     }
     if (
@@ -1554,14 +1764,22 @@ const Network = (() => {
     )
       return null;
     const nodeMap = new Map(state.nodes.map((n) => [n.id, n]));
-    const pairs = new Set();
+    const pairs = new Set(),
+      obsolete = new Set();
     for (const e of state.links) {
       const pair = [e.a, e.b].sort((x, y) => x - y).join("/");
       if (pairs.has(pair)) return null;
       pairs.add(pair);
       const a = nodeMap.get(e.a),
         b = nodeMap.get(e.b);
-      if (!a || !b || a === b || e.kind !== "link" || hw.pairError(a, b)) return null;
+      if (!a || !b || a === b || e.kind !== "link") return null;
+      if (hw.pairError(a, b)) {
+        if (!legacy) return null;
+        obsolete.add(e.id);
+      }
+      for (const until of [e.txA, e.txB])
+        if (until !== undefined && (!Number.isFinite(until) || until < 0 || until > state.time + 2))
+          return null;
       if (e.medium !== hw.medium(a, b)) return null;
       if (
         !Array.isArray(e.path) ||
@@ -1590,7 +1808,20 @@ const Network = (() => {
         order.requestId = state.nextRequestId++;
       }
     }
+    // Preserve v3 campaigns. Refund only obsolete cables, then retry
+    // interrupted orders without inventing a loss, reward or new request.
+    if (legacy) {
+      state.networkModel = 1;
+      state.links = state.links.filter((e) => {
+        if (!obsolete.has(e.id)) return true;
+        if (!state.sandbox) state.points += e.spent;
+        return false;
+      });
+      if (state.attack && obsolete.has(state.attack.edge)) state.attack.edge = 0;
+      for (const n of state.nodes) if (hw.gateway(n)) n.policy = { toy: 0, game: 0 };
+    }
     const game = new Game(state);
+    if (legacy) game.migratedLinks = obsolete.size;
     for (const n of state.nodes) {
       const peers = [];
       for (const edge of game.neighbors(n)) {
@@ -1614,6 +1845,11 @@ const Network = (() => {
         const { id, hit, until } = order.lookup;
         if (
           order.phase !== "waiting" ||
+          (order.lookup.started !== undefined &&
+            (!Number.isFinite(order.lookup.started) ||
+              order.lookup.started < 0 ||
+              order.lookup.started > state.time ||
+              order.lookup.started > until)) ||
           !nodeMap.get(order.home).named ||
           (id !== 0 && nodeMap.get(id)?.kind !== "dns") ||
           typeof hit !== "boolean" ||
@@ -1626,7 +1862,43 @@ const Network = (() => {
         !Number.isFinite(order.age)
       )
         return null;
-      if (!Array.isArray(order.route) || order.route.some((id) => !game.links.has(id))) return null;
+      if (!Array.isArray(order.route)) return null;
+      if (legacy) order.trace = [];
+      if (!validRequestInfo(order) || !validTrace(order.trace)) return null;
+      if (
+        [order.readySince, order.workAt, order.entered].some(
+          (value) => value !== undefined && (!Number.isFinite(value) || value > state.time),
+        )
+      )
+        return null;
+      if (order.workAt !== undefined && !Number.isFinite(order.entered)) return null;
+      if (
+        order.retransmit !== undefined &&
+        (order.retransmit !== true || !order.gift || order.phase !== "ready")
+      )
+        return null;
+      if (order.flight || order.frameTimes || order.received !== undefined) {
+        const f = order.flight;
+        if (
+          order.phase !== "travel" ||
+          !validHop(f) ||
+          f.edge !== order.edge ||
+          f.from !== order.at ||
+          f.to !== (game.links.has(order.edge) ? other(game.links.get(order.edge), order.at) : null) ||
+          f.gift !== order.gift ||
+          !Number.isFinite(f.started) ||
+          f.started > state.time ||
+          !count(order.received) ||
+          order.received >= f.frames ||
+          !Array.isArray(order.frameTimes) ||
+          order.frameTimes.length !== f.frames ||
+          order.frameTimes.at(-1) !== order.duration ||
+          !order.frameTimes.every((t, i, times) => Number.isFinite(t) && t > (times[i - 1] || 0))
+        )
+          return null;
+      }
+      if (legacy && order.route.some((id) => obsolete.has(id))) game.retry(order, false);
+      if (order.route.some((id) => !game.links.has(id))) return null;
       if (order.phase === "waiting") {
         if (order.at !== order.home || order.route.length || order.edge || order.gift) return null;
       } else {
@@ -1650,10 +1922,20 @@ const Network = (() => {
           )
             return null;
         }
-        const areas = game.asPath(
-          nodeMap.get(order.home),
-          order.gift ? order.route.slice().reverse() : order.route,
-        );
+        const home = nodeMap.get(order.home);
+        const forward = order.gift ? order.route.slice().reverse() : order.route;
+        const nodes = game.stops(home, forward);
+        let access = 0;
+        for (let i = 1; i < nodes.length; i++) {
+          access = hw.accessStep(home, access, nodes[i - 1], nodes[i]);
+          if (access < 0) break;
+        }
+        if (access < 0) {
+          if (!legacy) return null;
+          game.retry(order, false);
+          continue;
+        }
+        const areas = game.asPath(home, forward);
         if (areas.length !== new Set(areas).size || (state.routing < 2 && areas.length > 2)) return null;
         if (at !== (order.gift ? order.home : order.dst)) return null;
         if (!order.gift && nodeMap.get(order.home).job !== nodeMap.get(order.dst).job) return null;
@@ -1678,6 +1960,7 @@ const Network = (() => {
     )
       return null;
     state.events = [];
+    if (legacy) game.refreshDefense();
     return game;
   }
   function fresh(sandbox = false) {
@@ -1720,6 +2003,9 @@ const Network = (() => {
     other,
     service,
     capacity,
+    bandwidth,
+    packets,
+    wireBytes,
     portLimit,
     queueLimit,
     upgradeCost,

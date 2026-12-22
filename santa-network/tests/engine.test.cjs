@@ -161,7 +161,7 @@ test("a waiting letter is not sent or counted until a path exists; retries do no
   pass(g, 31);
   assert.equal(g.rate(), 0);
 });
-test("one request per child returns along the reversed route, credited exactly once", () => {
+test("one request per child returns over the only available route, credited exactly once", () => {
   const { g, h, santa, access, trunk, lan } = simple();
   const before = g.s.points;
   assert.deepEqual(g.route(h), { dst: santa.id, route: [access.id, trunk.id, lan.id] });
@@ -202,8 +202,7 @@ test("home/santa are endpoints only, duplicate connections fail, ports and costs
   assert.equal(g.connect(a, b), null);
   assert.equal(g.connect(a, a), null);
   assert.equal(g.s.points, before);
-  while (g.neighbors(a).length < portLimit(a))
-    assert.ok(g.connect(a, g.add("home", 100, 100, "game", true)));
+  while (g.neighbors(a).length < portLimit(a)) assert.ok(g.connect(a, g.add("home", 100, 100, "game", true)));
   const extra = g.add("home", 50, 340, "game", true);
   assert.equal(g.connect(extra, a), null);
   assert.ok(g.upgrade(a));
@@ -233,16 +232,16 @@ test("Dijkstra handles cycles, pinned destinations, load balancing and unreachab
   assert.equal(g.route(h).dst, santa.id);
   g.s.orders.push({ at: santa.id, phase: "working", dst: santa.id, gift: false, route: [] });
   assert.equal(g.route(h).dst, alt.id);
-  a.policy.game = santa.id;
+  h.policy.game = santa.id;
   assert.equal(g.route(h).dst, santa.id);
   g.remove(lan);
   assert.equal(g.route(h), null);
-  a.policy.game = 0;
+  h.policy.game = 0;
   assert.equal(g.route(h).dst, alt.id);
 });
 test("a job change drains accepted work and invalidates the outdated manual rule", () => {
   const { g, santa, h, a } = simple();
-  a.policy.game = santa.id;
+  h.policy.game = santa.id;
   pass(g, 1);
   g.changeJob(santa, "toy");
   assert.equal(santa.job, "game");
@@ -251,7 +250,7 @@ test("a job change drains accepted work and invalidates the outdated manual rule
   pass(g, 15);
   assert.equal(santa.job, "toy");
   assert.equal(g.s.delivered, 1);
-  assert.equal(a.policy.game, 0);
+  assert.equal(h.policy.game, 0);
 });
 test("costs, upgrades and refunds balance including any attached links", () => {
   const g = new Game(empty());
@@ -271,7 +270,7 @@ test("costs, upgrades and refunds balance including any attached links", () => {
   g.remove(b);
   assert.equal(g.s.points, 1000);
 });
-test("technology follows publication years, increases demand and blocks five events", () => {
+test("research raises demand and a deployed firewall completes coverage", () => {
   const g = new Game(empty());
   g.s.points = 1000;
   g.s.delivered = 180;
@@ -287,6 +286,11 @@ test("technology follows publication years, increases demand and blocks five eve
     total = g.targetCount();
   }
   assert.equal(g.buyTech(), false);
+  const h = g.add("home", 100, 200, "toy", true);
+  const fw = g.add("firewall", 300, 200, null, true);
+  const santa = g.add("santa", 500, 200, "toy", true);
+  assert.ok(g.connect(h, fw) && g.connect(fw, santa));
+  g.s.nextHome = 1e6;
   g.start();
   for (let i = 0; i < 5; i++) {
     g.s.time = g.s.nextRisk;
@@ -363,7 +367,7 @@ test("six simulated minutes of expansion and rewiring preserve capacity, account
           const e = g.links.get(o.edge);
           assert.ok(e.a === o.at || e.b === o.at);
           assert.ok(g.nodes.has(other(e, o.at)));
-          assert.ok(g.passengers(e).length <= capacity(e));
+          assert.ok(g.passengers(e, o.at).length <= capacity(e));
         }
     }
   }

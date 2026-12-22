@@ -8,7 +8,7 @@
 |---|---|---|
 |初期配置と余白|[Mini Metro 0:35](https://www.youtube.com/watch?v=-AhFCE_SHt0&t=35s) ・ [Railbound 1:31](https://www.youtube.com/watch?v=5f3Gz0V8u8c&t=91s)|中心に3つの記号。左からサンタ、ルーター、家。縦長の画面ではこの順を上から下に読む。タイトル帯を置かない。|
 |地形と路線色|[Mini Metro 1:18](https://www.youtube.com/watch?v=7xXWgC4taoQ&t=78s) ・ [Mini Motorways 5:05](https://www.youtube.com/watch?v=GKqlRgPVmM4&t=305s)|川と林の彩度を抑える。赤と青は専門、黄は地域内の幹線。交差部には白い縁を付ける。|
-|初手の方向|[Mini Airways 1:42](https://www.youtube.com/watch?v=kvWxvbSKvTw&t=102s) ・ [Mini Motorways 1:06](https://www.youtube.com/watch?v=GKqlRgPVmM4&t=66s)|子供の家からルーターに向かう点線と矢印。最初の1本がつながるまで時計を進めない。|
+|初手の方向|[Mini Airways 1:42](https://www.youtube.com/watch?v=kvWxvbSKvTw&t=102s) ・ [Mini Motorways 1:06](https://www.youtube.com/watch?v=GKqlRgPVmM4&t=66s)|子供の家から同じ LAN のサンタに向かう点線と矢印。最初の1本がつながるまで時計を進めない。|
 |注文と接続状態|[Mini Metro 日本語実況 1:30](https://www.youtube.com/watch?v=7iA-HZKv9pI&t=90s) ・ [Upload Labs 1:55](https://www.youtube.com/watch?v=lrWTS7Hzcq8&t=115s)|家のそばに希望品を図形で示す。色だけに頼らず、未接続の破線、経路なしの感嘆符を使う。|
 |回線の予告と確定|[Transport Fever 2 日本語実況 2:57](https://www.youtube.com/watch?v=JiDdROQVnRc&t=177s) ・ [Rail Route 5:34](https://www.youtube.com/watch?v=qLpnsUsQAQA&t=334s)|候補を強調し、確定と同じ折れ線を仮表示。端点はドラッグまたは2点選択。接続後は実線に変わる。|
 |つなぎ替え|[Mini Metro 12:36](https://www.youtube.com/watch?v=7xXWgC4taoQ&t=756s) ・ [Rail Route 5:34](https://www.youtube.com/watch?v=qLpnsUsQAQA&t=334s)|既存の回線を直接編集する。家から別のルーターへ引く間だけ古い線を薄く残し、正しい接続先で放した場合に切り替える。|
@@ -43,7 +43,7 @@
 |設備の周囲の操作|[Kingdom Rush 0:15](https://www.youtube.com/watch?v=tU8rZxYXtiM&t=15s) ・ [Kingdom Rush 1:21](https://www.youtube.com/watch?v=9-lfBGtHnZI&t=81s)|拡大した地図では、設備の周りに使える操作だけを並べる。家や注文に重なりにくい角度を選ぶ。|
 |家、ルーター、サンタ、回線の詳細|[The Battle of Polytopia 2:10](https://www.youtube.com/watch?v=b8XxZ-rHL9U&t=130s) ・ [Upload Labs 日本語実況 11:27](https://www.youtube.com/watch?v=VBngzA-lh90&t=687s)|選択中は下端の建設欄を対象の情報に切り替える。回線と両端を強調し、強化と撤去を同じ欄に収める。縮小時や設備が画面端にあるときは、設備の操作もここへ移す。家なら配送元へ至る経路を地図に残す。|
 |強化前後の比較|[Kingdom Rush 1:21](https://www.youtube.com/watch?v=9-lfBGtHnZI&t=81s) ・ [Antimatter Dimensions 5:41](https://www.youtube.com/watch?v=9u3eTWJpQ78&t=341s)|強化の矢印に費用を添える。矢印にポインターやキーボードのフォーカスを合わせると、容量と所要時間の変化を下端に示す。|
-|専門の切り替えとルーターの転送先|[Mindustry 6:05](https://www.youtube.com/watch?v=qTdAqS6dPb0&t=365s) ・ [The Battle of Polytopia 2:10](https://www.youtube.com/watch?v=b8XxZ-rHL9U&t=130s)|下端の専用欄で専門と転送先を選ぶ。ある専門の最後のサンタを変更するときは、受付が止まる家の数と確定操作をその場に出す。|
+|専門の切り替えと家の接続先|[Mindustry 6:05](https://www.youtube.com/watch?v=qTdAqS6dPb0&t=365s) ・ [The Battle of Polytopia 2:10](https://www.youtube.com/watch?v=b8XxZ-rHL9U&t=130s)|下端の専用欄でサンタの専門と家の接続先を選ぶ。ある専門の最後のサンタを変更するときは、受付が止まる家の数と確定操作をその場に出す。|
 |研究ツリーの配置|[The Battle of Polytopia 0:43](https://www.youtube.com/watch?v=b8XxZ-rHL9U&t=43s) ・ [Nodebuster 6:20](https://www.youtube.com/watch?v=EVW3OvXP_d0&t=380s) ・ [Factorio Research](https://wiki.factorio.com/Research)|下の IP から左に経路制御、右にセキュリティを伸ばす。四角と丸で系統を、塗りとチェック、価格、鍵で導入状況を区別する。|
 |研究の前提と枝の移動|[The Battle of Polytopia 1:19](https://www.youtube.com/watch?v=b8XxZ-rHL9U&t=79s) ・ [Nodebuster 12:39](https://www.youtube.com/watch?v=EVW3OvXP_d0&t=759s)|未解放の技術も選択でき、前提名を押すと一つ手前の技術へ戻る。次に買える技術までの線に流れを付ける。|
 |研究内容と購入|[Nodebuster 12:39](https://www.youtube.com/watch?v=EVW3OvXP_d0&t=759s) ・ [Civilization VI 2:30](https://www.youtube.com/watch?v=BdHcm_9C30Y&t=150s)|選んだ技術の関連年と効果、所持ポイント、導入費用か不足額を同時に読めるようにする。対策には需要の倍率も添える。|

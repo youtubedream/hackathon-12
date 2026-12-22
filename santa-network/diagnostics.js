@@ -13,14 +13,54 @@ const Diagnostics = (() => {
           ? "家"
           : devices[n.kind].label;
   const issue = (code, summary, action, target, tech) => ({ code, summary, action, target, tech });
+  // Follow only the reachable subscriber network, stopping at its ISP.
+  // Equipment elsewhere on the map cannot satisfy a missing local hop.
+  function missingAccess(g, h) {
+    const queue = [h],
+      seen = new Set([h.id]);
+    const reached = new Map();
+    for (const n of queue) {
+      reached.set(n.kind, n);
+      if (n.kind === "isp") continue;
+      for (const e of g.neighbors(n)) {
+        const v = g.nodes.get(net.other(e, n.id));
+        if (seen.has(v.id) || !hw.local(v) || v.region !== h.region) continue;
+        if (v.kind === "isp" && hw.optical(h) && n.kind !== "olt") continue;
+        seen.add(v.id);
+        queue.push(v);
+      }
+    }
+    const router = reached.get("router");
+    if (!router && h.lan !== 0)
+      return issue(
+        "router",
+        "別 LAN へはルーターが必要です",
+        "家か中継点を地域内のルーターにつなぎます。" + hw.accessHint(h),
+        g.parent(h),
+      );
+    const onu = reached.get("onu");
+    if (hw.optical(h) && !onu)
+      return issue("onu", "この地域は光アクセスです", hw.accessHint(h) + " の順につなぎます。", router);
+    if (onu && !reached.has("olt"))
+      return issue(
+        "optic",
+        "ONU の局側が未接続です",
+        "ONU を同じ地域の OLT へ、OLT を ISP へつなぎます。",
+        onu,
+      );
+    if (h.region && !reached.has("isp"))
+      return issue(
+        "isp",
+        "加入先の ISP が必要です",
+        hw.accessHint(h) + " の順につなぎます。",
+        reached.get("olt") || router,
+      );
+    return null;
+  }
   function blocked(g, h, path) {
     const parent = g.parent(h);
     if (!parent)
-      return issue(
-        "unwired",
-        "家が未接続です",
-        "家から同じ地域のルーターか中継点へ線を引きましょう。サンタにも直結できます。",
-      );
+      return issue("unwired", "家が未接続です", hw.accessHint(h) + "。近くの家は中継点でまとめられます。");
     if (g.needsTLS(h))
       return issue(
         "tls",
@@ -30,13 +70,6 @@ const Diagnostics = (() => {
         "security-1",
       );
     if (path) return null;
-    if (parent.kind === "onu" && g.neighbors(parent).length === 1)
-      return issue(
-        "optic",
-        "ONU の局側が未接続です",
-        "ONU を同じ地域の OLT へ、OLT を ISP またはルーターへつなぎます。",
-        parent,
-      );
     if (parent.kind === "firewall" && g.neighbors(parent).length === 1)
       return issue(
         "firewallExit",
@@ -44,6 +77,8 @@ const Diagnostics = (() => {
         "FW の空きポートから、サンタか上流の機器へ線を引きましょう。",
         parent,
       );
+    const missing = missingAccess(g, h);
+    if (missing) return missing;
     const specialty = net.name(h.job) + "サンタ";
     const servers = g.s.nodes.filter((n) => n.kind === "santa" && n.job === h.job && !n.nextJob);
     if (!servers.length)
@@ -51,6 +86,13 @@ const Diagnostics = (() => {
         "specialty",
         specialty + "がいません",
         "「サンタ」で専門を選んで設置するか、別のサンタの専門を変えましょう。",
+      );
+    if (h.policy[h.job] && g.route(h, 0, { automatic: true }))
+      return issue(
+        "pin",
+        "指定したサーバーに届きません",
+        "家の接続先を「自動」に戻すと、利用できるサンタを選び直します。",
+        h,
       );
     if (parent.kind === "santa")
       return issue("direct", "直結先の専門が違います", specialty + "のいる網につなぎ替えましょう。", parent);
@@ -61,25 +103,20 @@ const Diagnostics = (() => {
         "サンタからルーターか DC スイッチへ線を引きましょう。",
         servers[0],
       );
-    const auto = g.route(h, 0, { automatic: true });
-    if (auto) {
-      const pin = g
-        .stops(h, auto.route)
-        .find((n) => hw.gateway(n) && n.policy[h.job] && n.policy[h.job] !== auto.dst);
-      return issue(
-        "pin",
-        "指定した転送先に届きません",
-        "希望品の転送先を「自動」に戻すと、別のサンタへ届きます。",
-        pin,
-      );
-    }
     if (g.s.routing < 2 && g.route(h, 0, { transit: true }))
       return issue(
         "bgp",
         "中継 AS を通るには BGP-4 が必要",
-        "研究するか、目的の地域と直接つなぎましょう。",
+        "研究するか、両地域の ISP を直接つなぎましょう。",
         null,
         "routing-1",
+      );
+    if (h.region || servers.every((n) => n.region !== h.region))
+      return issue(
+        "uplink",
+        "ISP からサンタへ届きません",
+        "地域間は ISP 同士を接続します。サンタ側は ISP → DC 境界 R またはルーター → サンタの順につなぎます。",
+        parent,
       );
     return issue(
       "gap",
@@ -88,7 +125,7 @@ const Diagnostics = (() => {
       parent,
     );
   }
-  function bottleneck(g, h, path) {
+  function bottleneck(g, h, path, reply) {
     const order = g.pending(h);
     let target,
       delay = 0;
@@ -98,20 +135,33 @@ const Diagnostics = (() => {
         target = part;
       }
     };
-    for (const e of path.route.map((id) => g.links.get(id))) {
-      const active = g.passengers(e).filter((p) => p !== order);
-      if (g.slowdown(e) > 1)
-        return issue(
-          "attack",
-          "悪い子の大量通信で回線 " + e.id + " が混雑",
-          "防御を研究すると混雑を抑えられます。別経路も試しましょう。",
-          e,
-          g.s.attack?.risk === 0 ? "security-0" : "security-4",
-        );
-      if (active.length >= capacity(e))
-        check(e, Math.min(...active.map((p) => p.duration * (1 - p.progress))));
+    const legs = [
+      [h, path.route],
+      [g.nodes.get(path.dst), reply],
+    ];
+    const stops = new Set();
+    for (const [source, route] of legs) {
+      let from = source.id;
+      for (const id of route) {
+        const e = g.links.get(id);
+        const active = g.passengers(e, from).filter((p) => p !== order);
+        from = net.other(e, from);
+        if (from !== h.id) stops.add(g.nodes.get(from));
+        if (g.slowdown(e) > 1)
+          return issue(
+            "attack",
+            "悪い子の大量通信で回線 " + e.id + " が混雑",
+            g.s.attack?.risk === 0
+              ? "攻撃元からサンタへの経路に FW を置き、遮断を選びます。"
+              : "経路上の FW で制限するか、DDoS 対策を導入します。",
+            e,
+            g.s.attack?.risk === 0 ? null : "security-4",
+          );
+        if (active.length >= capacity(e))
+          check(e, Math.min(...active.map((p) => p.duration * (1 - p.progress))));
+      }
     }
-    for (const n of g.stops(h, path.route).slice(1)) {
+    for (const n of stops) {
       const queue = g.queue(n).filter((p) => p !== order && p.phase !== "ready");
       check(
         n,
@@ -125,7 +175,7 @@ const Diagnostics = (() => {
       return issue(
         "ready",
         "往復できる経路があります",
-        "手紙が届くと、同じ道を逆にたどってプレゼントが戻ります。",
+        "サンタが製作を終えた時点で、家へ戻る経路を選び直します。",
       );
     const name = label(target) + " " + target.id;
     if (target.kind === "link")
@@ -157,9 +207,20 @@ const Diagnostics = (() => {
   function inspect(g, h) {
     const path = g.route(h);
     const problem = blocked(g, h, path);
-    const result = { problem, rows: [], seconds: 0, areas: [] };
+    const result = { problem, rows: [], back: [], seconds: 0, areas: [] };
     if (!path) return result;
-    result.problem ||= bottleneck(g, h, path);
+    const server = g.nodes.get(path.dst);
+    const reply = g.reply(h, server);
+    if (!reply) {
+      result.problem = issue(
+        "return",
+        "家への復路がありません",
+        "サンタから家までの経路を確認します。",
+        server,
+      );
+      return result;
+    }
+    result.problem ||= bottleneck(g, h, path, reply);
     result.areas = g.asPath(h, path.route);
     result.lookup = g.lookup(h, path.route);
     if (result.lookup?.full && result.problem.code === "ready") {
@@ -172,14 +233,27 @@ const Diagnostics = (() => {
       );
     }
     result.seconds = result.lookup?.seconds || 0;
-    const stops = g.stops(h, path.route);
-    for (const [i, id] of path.route.entries()) {
-      const e = g.links.get(id),
-        n = stops[i + 1];
-      const transit = g.travelTime(e) * g.slowdown(e);
-      const work = service(n);
-      result.seconds += transit * 2 + work * (n.kind === "santa" ? 1 : 2);
-      result.rows.push({ e, n, transit, work, busy: g.passengers(e).length, queued: g.queue(n).length });
+    for (const [start, route, rows, gift] of [
+      [h, path.route, result.rows, false],
+      [server, reply, result.back, true],
+    ]) {
+      const stops = g.stops(start, route);
+      const frames = net.packets(h.job, gift);
+      for (const [i, id] of route.entries()) {
+        const e = g.links.get(id),
+          n = stops[i + 1];
+        const transit = g.travelTime(e, net.wireBytes(frames)) * g.slowdown(e);
+        const work = service(n);
+        result.seconds += transit + work;
+        rows.push({
+          e,
+          n,
+          transit,
+          work,
+          busy: g.passengers(e, stops[i].id).length,
+          queued: g.queue(n).length,
+        });
+      }
     }
     return result;
   }

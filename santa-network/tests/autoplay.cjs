@@ -16,52 +16,69 @@ function buildNear(g, kind, near, job = null) {
     .find((p) => !g.placeError(kind, p.x, p.y));
   if (site) return g.add(kind, site.x, site.y, job);
 }
-function expand(g) {
+function connectArea(g, h) {
+  const local = (kind, region = h.region) => g.s.nodes.find((n) => n.kind === kind && n.region === region);
+  const core = local("router", 0);
+  if (!h.region) return core;
+  const ensure = (kind, near) => local(kind, near.region) || buildNear(g, kind, near);
+  const join = (a, b) => {
+    if (!a || !b) return false;
+    if (g.neighbors(a).some((e) => e.a === b.id || e.b === b.id)) return true;
+    for (const n of [a, b]) if (g.neighbors(n).length >= portLimit(n) && !g.upgrade(n)) return false;
+    return !!g.connect(a, b);
+  };
+  const root = ensure("isp", core);
+  if (!join(root, core)) return null;
+  const router = ensure("router", h);
+  if (!router) return null;
+  let tail = router;
+  for (const kind of h.region >= 2 ? ["onu", "olt", "isp"] : ["isp"]) {
+    const n = ensure(kind, tail);
+    if (!join(tail, n)) return null;
+    tail = n;
+  }
+  if (!join(tail, local("isp", h.region - 1))) return null;
+  return router;
+}
+function expand(g, savings = 0) {
   const s = g.s;
   for (const h of g.homes().filter((h) => !g.parent(h))) {
-    const routers = s.nodes.filter((n) => n.kind === "router").sort((a, b) => dist(a, h) - dist(b, h));
-    let r = routers.find((n) => n.region === h.region);
-    if (!r) {
-      if (s.points < 55) continue;
-      r = buildNear(g, "router", h);
-      const peer = routers.find((n) => r && !g.connectError(r, n));
-      assert.ok(peer && g.connect(r, peer));
-    }
-
-    // Keep funding for the first Santa of a newly requested specialty.
-    const reserve = s.nodes.some((n) => n.kind === "santa" && n.job === h.job) ? 0 : 65;
-    const closeToFull = () => g.neighbors(r).length >= portLimit(r) - 1;
-    if ((closeToFull() || dist(r, h) > 330) && s.points >= 55 + reserve) {
-      if (r.level < 3 && closeToFull()) g.upgrade(r);
-      if ((dist(r, h) > 330 || closeToFull()) && s.points >= 55 + reserve) {
-        const alt = buildNear(g, "router", h);
-        const anchor = routers.find((n) => alt && !g.connectError(alt, n));
-        if (alt && anchor) {
-          g.connect(alt, anchor);
-          r = alt;
-        } else if (alt) g.remove(alt);
+    const r = connectArea(g, h);
+    if (!r) return;
+    if (g.neighbors(r).length >= portLimit(r) - 1) g.upgrade(r);
+    if (!g.connect(h, r)) return;
+  }
+  for (const h of g.homes()) {
+    const supply = s.nodes.filter((n) => n.kind === "santa" && n.region === h.region && n.job === h.job);
+    if (supply.length || s.points < (h.region ? 180 : 65)) continue;
+    const core = s.nodes.find((n) => n.kind === (h.region ? "isp" : "router") && n.region === h.region);
+    let dest = core;
+    if (h.region) {
+      dest = s.nodes.find((n) => n.kind === "border" && n.region === h.region);
+      if (!dest) {
+        dest = buildNear(g, "border", core);
+        assert.ok(dest && g.connect(core, dest));
       }
     }
-    if (!g.connect(h, r)) continue;
-    const want = Math.ceil(g.homes().filter((n) => n.region === r.region && n.job === h.job).length / 5);
-    const supply = s.nodes.filter(
-      (n) => n.kind === "santa" && n.region === r.region && n.job === h.job,
-    ).length;
-    if (supply < want && s.points >= 65 && g.neighbors(r).length < portLimit(r)) {
-      const santa = buildNear(g, "santa", r, h.job);
-      if (santa) assert.ok(g.connect(santa, r));
+    if (g.neighbors(dest).length === portLimit(dest)) g.upgrade(dest);
+    if (h.region) {
+      const fw = buildNear(g, "firewall", dest);
+      assert.ok(fw && g.connect(dest, fw));
+      dest = fw;
     }
+    const server = buildNear(g, "santa", dest, h.job);
+    assert.ok(server && g.connect(server, dest));
   }
-  const options = [
-    ...s.links.filter((e) => g.nodes.get(e.a).kind !== "home" && g.nodes.get(e.b).kind !== "home"),
-    ...s.nodes.filter((n) => n.kind !== "home"),
-  ]
+  const options = [...s.links, ...s.nodes.filter((n) => n.kind !== "home")]
     .filter((n) => n.level < 3)
     .sort((a, b) => a.level - b.level);
   if (ROUTING[s.routing] && s.points >= ROUTING[s.routing][2] + 130) g.buyRouting();
   const technology = TECH[s.security];
-  if (technology && s.points >= technology[2] + (s.security === 0 && s.delivered < 10 ? 80 : 40))
-    g.buyTech();
-  if (options.length && s.points >= upgradeCost(options[0]) + 75) g.upgrade(options[0]);
+  if (technology && s.points >= technology[2] + (s.security === 0 && s.delivered < 10 ? 80 : 40)) g.buyTech();
+  for (const n of options) {
+    const reserve = s.security < TECH.length ? Math.max(130, TECH[s.security][2] + 40) : 130;
+    if (s.points < upgradeCost(n) + Math.max(reserve, savings)) break;
+    g.upgrade(n);
+  }
 }
 module.exports = { expand };

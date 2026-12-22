@@ -246,12 +246,50 @@ async function exercise(width, height) {
     const logRows = $("trafficRows").rows;
     check(
       logRows.length === 2 &&
-        logRows[0].cells[2].textContent === "家 " + h.id &&
-        logRows[1].cells[2].textContent === "サンタ " + santa.id &&
-        logRows[0].cells[3].textContent === logRows[1].cells[2].textContent &&
-        logRows[1].cells[6].textContent.startsWith("依頼 1"),
+        logRows[0].cells[3].textContent === "家 " + h.id &&
+        logRows[1].cells[3].textContent === "サンタ " + santa.id &&
+        logRows[0].cells[4].textContent === logRows[1].cells[3].textContent &&
+        logRows[1].cells[2].textContent === "#1",
       "the same request travels both ways and another frame cannot duplicate rows",
     );
+    const beforeLog = JSON.stringify(s);
+    logRows[0].cells[3].click();
+    check(
+      reachable("#trafficClose") &&
+        !$("trafficDetail").hidden &&
+        $("trafficRequest").textContent === "依頼 #1" &&
+        $("trafficResult").textContent === "送信" &&
+        $("trafficTrail").children.length === 2 &&
+        $("trafficDuration").textContent.includes("往復"),
+      "a compact row opens the real round trip in a single click",
+    );
+    click("#trafficTrail button:last-child");
+    check(
+      $("trafficResult").textContent === "配達完了" &&
+        $("trafficSource").textContent === "サンタ " + santa.id &&
+        $("trafficTarget").textContent === "家 " + h.id &&
+        find("#trafficRows [aria-current]").dataset.no === "2",
+      "selecting the reply updates the inspector and the active row together",
+    );
+    check($("trafficHops").textContent.includes("ルーター " + r.id) &&
+      $("trafficHops").textContent.includes("復路") && $("trafficHops").textContent.includes("2 パケット"),
+      "the delivery inspector shows both legs and the actual response packets");
+    keydown("ArrowUp", $("trafficClose"));
+    check(
+      $("trafficResult").textContent === "送信" && $("trafficPrev").disabled,
+      "arrow navigation respects the first row",
+    );
+    keydown("Escape");
+    // Sandboxed frames cannot focus without user activation. Verify the tab
+    // stop here and exercise actual keyboard focus in the standalone game.
+    check(
+      $("trafficDetail").hidden &&
+        $("resizeLog").getAttribute("aria-expanded") === "true" &&
+        logRows[0].querySelector("button").tabIndex === 0 &&
+        JSON.stringify(s) === beforeLog,
+      "closing details keeps the row keyboard-accessible without changing gameplay",
+    );
+    keydown("Escape");
     step(() => game.homes().length === 2);
     check(
       s.delivered === 3 && !$("dock").hidden && !document.querySelector("[data-tool=santa]"),
@@ -281,6 +319,9 @@ async function exercise(width, height) {
     step(() => game.homes().length === 4);
     const h4 = game.homes()[3];
     check(h4.job === "game" && s.delivered === 10, "console request at ten");
+    drag(h4, santa);
+    check(!game.parent(h4) && $("notice").textContent.includes("別 LAN"),
+      "a cross-LAN drag explains why a router is needed");
     check(
       find("[data-tool=santa]").classList.contains("requested"),
       "the first unmet console order lights the Santa category",
@@ -394,12 +435,16 @@ async function exercise(width, height) {
     );
     tapNode(r);
     check(!svg.classList.contains("selectedCable"), "selecting a station clears cable highlighting");
+    check(!document.querySelector("[data-policy]") && !document.querySelector("#commands [data-act=remove]"),
+      "the protected router does not choose application servers");
+    click("#panel .close");
+    tapNode(h4);
     const policy = find("[data-policy=game]");
     policy.value = String(second.id);
     policy.dispatchEvent(new Event("change", { bubbles: true }));
     check(
-      r.policy.game === second.id && !document.querySelector("#commands [data-act=remove]"),
-      "starter router supports forwarding but cannot be removed",
+      h4.policy.game === second.id && !r.policy.game,
+      "the client selects the service independently from router forwarding",
     );
     policy.value = "0";
     policy.dispatchEvent(new Event("change", { bubbles: true }));
@@ -668,29 +713,200 @@ async function exercise(width, height) {
       type: "sent",
       gift: false,
     });
+    s.traffic = [
+      fixture(1),
+      fixture(2),
+      { ...fixture(3), type: "loss", requestId: 1, reason: "removed", gift: true },
+      { ...fixture(4), type: "resent", requestId: 1, dst: 9 },
+    ];
+    TrafficLog.reset();
+    click("#trafficRows .error button");
+    check(
+      $("trafficReason").textContent.includes("回線") &&
+        $("trafficTrail").children.length === 3 &&
+        $("trafficDuration").textContent === "" &&
+        !$("trafficData").open,
+      "an interrupted request excludes other requests and has no invented duration",
+    );
+    const originalEvent = $("trafficRaw").textContent;
+    s.traffic.push({ ...fixture(5), type: "delivered", gift: true, dst: 9, requestId: 1 });
+    TrafficLog.sync(s.traffic);
+    check(
+      $("trafficRaw").textContent === originalEvent &&
+        $("trafficTrail").children.length === 4 &&
+        $("trafficDuration").textContent.includes("4.00") &&
+        $("trafficNew").textContent === "+1",
+      "a reply updates the timeline without rewriting a selected loss",
+    );
+    click("#trafficClose");
+    click("#trafficFilter");
+    check(logRows.length === 1 && logRows[0].dataset.no === "3", "incident filter preserves event numbers");
+    click("#trafficRows .error button");
+    click("#trafficTrail button:last-child");
+    check(
+      logRows.length === 5 &&
+        $("trafficSource").textContent === "サンタ 9" &&
+        $("trafficFilter").getAttribute("aria-pressed") === "false",
+      "following a retry outside a filter restores the full list and the new server",
+    );
+    click("#trafficClose");
+    const searchLog = (text) => {
+      $("trafficSearch").value = text;
+      $("trafficSearch").dispatchEvent(new Event("input"));
+    };
+    searchLog("＃１");
+    check(logRows.length === 4, "full-width request search");
+    $("trafficSearch").dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Enter", bubbles: true, isComposing: true }),
+    );
+    check($("trafficDetail").hidden, "confirming Japanese input does not open a row");
+    check(
+      !keydown("Enter", $("trafficSearch")) &&
+        !$("trafficDetail").hidden &&
+        $("trafficResult").textContent === "配達完了",
+      "Enter opens the last match without also activating the close button",
+    );
+    click("#trafficClose");
+    searchLog("サンタ 9");
+    check(logRows.length === 2, "endpoint search works in both directions");
+    searchLog("家 300");
+    check(!logRows.length && !$("noTraffic").hidden, "search has an explicit empty state");
+    keydown("Escape", $("trafficSearch"));
+    check(logRows.length === 5 && !$("trafficSearch").value, "Escape clears the query first");
     s.traffic = [fixture(1, 200), fixture(2, 400)];
     TrafficLog.reset();
     const checkStatuses = () => {
       for (const [index, expected, color] of [
-        [0, "200 OK", "rgb(228, 255, 199)"],
-        [1, "400 Bad Request", "rgb(36, 36, 36)"],
+        [0, "200 OK", "rgb(111, 226, 170)"],
+        [1, "400 Bad Request", "rgb(255, 147, 147)"],
       ]) {
         const row = logRows[index];
-        const result = row.cells[5];
+        const result = row.querySelector("button");
         check(
           result.textContent === expected &&
-            getComputedStyle(row).backgroundColor === color &&
+            getComputedStyle(result).color === color &&
+            result.scrollWidth <= result.clientWidth + 1 &&
             result.getBoundingClientRect().right <= rect("#trafficLog").right + 1 &&
             getComputedStyle(result).backgroundColor === "rgba(0, 0, 0, 0)",
-          "entire HTTP row including result is readable: " + expected,
+          "terminal status is readable and uses the correct foreground: " + expected,
         );
       }
     };
     checkStatuses();
+    const compactLog = rect("#trafficLog");
     click("#resizeLog");
     checkStatuses();
     if (width <= 834)
       check(rect("#trafficLog").bottom === height, "on phones the expanded log is a bottom sheet");
+    const moveWindow = (selector, dx, dy) => {
+      const handle = find(selector);
+      const start = center(selector);
+      const end = { x: start.x + dx, y: start.y + dy };
+      pointer("down", start, handle);
+      pointer("move", end, handle);
+      pointer("up", end, handle);
+    };
+    const initialWindow = rect("#trafficLog");
+    const mapView = JSON.stringify([board.pan, board.zoom, board.center, pick]);
+    moveWindow(".trafficBar", -initialWindow.left, -initialWindow.top);
+    check(
+      rect("#trafficLog").left === 0 && rect("#trafficLog").top === 0,
+      "dragging the title stops at the top left of the game",
+    );
+    moveWindow("#trafficGrip", -60, -60);
+    check(
+      rect("#trafficLog").height < initialWindow.height && rect("#trafficLog").width <= initialWindow.width,
+      "the corner resizes the window",
+    );
+    const sizedWindow = rect("#trafficLog");
+    moveWindow(".trafficBar", width - sizedWindow.right, height - sizedWindow.bottom);
+    const floating = rect("#trafficLog");
+    check(
+      floating.right === width &&
+        floating.bottom === height &&
+        JSON.stringify([board.pan, board.zoom, board.center, pick]) === mapView,
+      "dragging is bounded by the game and never pans or selects the map",
+    );
+    click("#maximizeLog");
+    check(
+      rect("#trafficLog").width === width && rect("#trafficLog").height === height,
+      "maximize fills only the game area",
+    );
+    click("#maximizeLog");
+    click("#resizeLog");
+    click("#resizeLog");
+    check(
+      JSON.stringify(rect("#trafficLog")) === JSON.stringify(floating),
+      "restore and reopening preserve the last floating position and size",
+    );
+    const snapAt = (x, y, expected, cancel = false) => {
+      const bar = find(".trafficBar");
+      const prior = rect("#trafficLog");
+      pointer("down", center(".trafficBar"), bar);
+      pointer("move", { x, y }, bar);
+      const outline = rect("#trafficSnap");
+      check(
+        !$("trafficSnap").hidden && $("trafficSnap").dataset.zone === expected,
+        "preview the " + expected + " layout before releasing",
+      );
+      if (cancel) keydown("Escape");
+      pointer("up", { x, y }, bar);
+      check(
+        $("trafficSnap").hidden &&
+          JSON.stringify(rect("#trafficLog")) === JSON.stringify(cancel ? prior : outline),
+        cancel ? "Escape cancels a pending snap" : "the released window matches its outline",
+      );
+    };
+    snapAt(width / 2, 1, "top", true);
+    snapAt(width / 2, 1, "top");
+    check(
+      rect("#trafficLog").width <= 390 && rect("#trafficLog").height <= 448,
+      "the top edge parks the log in a small window",
+    );
+    if (width >= 640) {
+      const bar = find(".trafficBar");
+      const grab = center(".trafficBar");
+      pointer("down", grab, bar);
+      pointer("move", { x: 100, y: grab.y }, bar);
+      check(
+        $("trafficSnap").hidden && rect("#trafficLog").left === 0,
+        "pushing the frame against a wall does not trigger snapping",
+      );
+      pointer("move", { x: 1, y: grab.y }, bar);
+      pointer("move", { x: 37, y: grab.y }, bar);
+      check(
+        $("trafficSnap").hidden && rect("#trafficLog").left === 36,
+        "reversing at a wall frees the window immediately",
+      );
+      pointer("up", { x: 37, y: grab.y }, bar);
+      snapAt(1, height / 2, "left");
+      const docked = rect("#trafficLog");
+      moveWindow(".trafficBar", 28, 0);
+      check(
+        rect("#trafficLog").left === docked.left + 28 &&
+          rect("#trafficLog").top === docked.top &&
+          rect("#trafficLog").width === docked.width &&
+          rect("#trafficLog").height === docked.height,
+        "dragging a parked window preserves its size and grab point",
+      );
+      snapAt(width - 1, height / 2, "right");
+      if (height >= 528) {
+        snapAt(width - 1, 1, "top-right");
+        snapAt(1, height - 1, "bottom-left");
+      }
+    }
+    if (height >= 528) snapAt(width / 2, height - 1, "bottom");
+    snapAt(width - 1, height - 1, "bottom-right");
+    check(
+      JSON.stringify(rect("#trafficLog")) === JSON.stringify(compactLog) &&
+        $("resizeLog").getAttribute("aria-expanded") === "false",
+      "dropping in the lower right restores the compact log",
+    );
+    click("#resizeLog");
+    check(
+      JSON.stringify([board.pan, board.zoom, board.center, pick]) === mapView,
+      "snapping and restoring leave the map untouched",
+    );
     const historyView = $("trafficHistory");
     const following = () => historyView.scrollHeight - historyView.clientHeight - historyView.scrollTop <= 1;
     const append = (no) => {
@@ -725,6 +941,20 @@ async function exercise(width, height) {
     check(!modal && logRows.length === 4 && logRows[3].dataset.no === "502", "Escape only shrinks the log");
     click("#resizeLog");
     check(logRows.length === 500 && logRows[0].dataset.no === "3", "resizing preserves retained history");
+    logRows[0].click();
+    append(503);
+    check(
+      !$("trafficExpired").hidden &&
+        $("trafficRequest").textContent === "依頼 #3" &&
+        !document.querySelector("#trafficRows [aria-current]") &&
+        $("trafficPrev").disabled,
+      "eviction retains the selected snapshot and never highlights a different request",
+    );
+    click("#trafficNext");
+    check(
+      $("trafficRequest").textContent === "依頼 #4",
+      "next moves from an expired snapshot to the oldest remaining row",
+    );
     click("#resizeLog");
     click("#menu");
     click("[data-act=new]");

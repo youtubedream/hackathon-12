@@ -167,7 +167,7 @@ const riskNow = () =>
   s.attack && s.attack.status !== "blocked" && s.attack.until > s.time && [0, 3, 4].includes(s.attack.risk)
     ? s.attack
     : null;
-const atRisk = () => (s.announced && s.risk >= s.security) || !!riskNow();
+const atRisk = () => (s.announced && game.defense(s.risk, s.warningHome).status !== "blocked") || !!riskNow();
 const advanced = () => game.unlocked("build");
 const specialist = () => game.unlocked("specialization");
 let shownPoints = null,
@@ -447,7 +447,7 @@ function hud() {
         ? "ルーターかサンタを選択"
         : src?.kind === "router" || src?.kind === "santa"
           ? "子供の家を選択"
-          : "子供の家からルーターへドラッグ"
+          : "同じ LAN のサンタへドラッグ"
       : "";
   setText("hint", instruction);
   const risk = $("risk");
@@ -544,13 +544,14 @@ function handleEvents() {
       const newHome = game.nodes.get(e.id);
       if (!s.sandbox) {
         const stage = game.stage();
-        if (game.needsTLS(newHome)) notice("鍵のある家は HTTPS を希望。研究で TLS を導入できます");
+        if (game.homes().length === 4) notice("別 LAN の家です。ルーターを通ってゲーム機サンタへ");
+        else if (game.needsTLS(newHome)) notice("鍵のある家は HTTPS を希望。研究で TLS を導入できます");
         else if (stage > shownStage) {
           const news = {
-            2: "中継点が使えます。「ルーター」から選べます",
+            2: "同じ LAN の家が増えました。中継点で回線を共有できます",
             3: "専門サンタ、研究、FW・DNS・DC スイッチを解放",
-            4: "新しい地域です。ISP、IX、中継 AS、DC 境界 R を解放",
-            5: "ONU と OLT をつなぐと光回線になります",
+            4: "新地域は家 → ルーター → ISP。両地域の ISP をつなごう",
+            5: "光の地域です。ルーター → ONU → OLT → ISP の順に接続",
           };
           notice(news[stage]);
         }
@@ -1100,9 +1101,10 @@ document.addEventListener("click", (e) => {
 });
 $("panel").addEventListener("change", (e) => {
   const job = e.target.dataset.policy;
-  if (!job || !obj()) return;
+  if (!job || obj()?.kind !== "home" || obj().job !== job) return;
   obj().policy[job] = +e.target.value;
   game.revision++;
+  board.select(obj().id);
   for (const order of s.orders) if (order.phase === "waiting") order.retryAt = 0;
   game.refreshDefense();
   save();
@@ -1531,5 +1533,6 @@ document.addEventListener("keydown", (e) => {
 });
 Reports.bind($("modal"));
 run();
+if (game.migratedLinks) notice("旧配線 " + game.migratedLinks + " 本を外して返金しました。配送テストで接続先を確認できます");
 const requestedLesson = new URLSearchParams(location.search).get("lesson");
 if (requestedLesson) beginPractice(requestedLesson, true);

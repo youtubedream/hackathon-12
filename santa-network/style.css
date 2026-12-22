@@ -2417,3 +2417,23 @@ dialog[data-view="probe"] > h2 { margin-bottom: 12px; }
   .testHeading { font-size: 12px; }
   .testResult { font-size: 13px; }
 }
+
+.probeNetwork {
+  display: grid;
+  gap: 4px;
+  padding: 10px 12px;
+  margin: 12px 0;
+  border-radius: 8px;
+  background: #edf4f5;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.probeNetwork span { color: var(--muted); }
+.legHeading { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px; margin: 16px 0 0; font-size: 14px; }
+.legHeading small { margin-left: auto; font-size: 12px; color: var(--muted); }
+.station .lanMark { display: none; }
+.station:is(.free, .selected, .candidate, .bad, :focus-visible) .lanMark,
+#map.drawing .station .lanMark { display: inline; }
+@media (hover: hover) {
+  .station:hover .lanMark { display: inline; }
+}

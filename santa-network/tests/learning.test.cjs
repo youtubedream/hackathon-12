@@ -166,7 +166,9 @@ test("a local IX does not turn two disconnected parts of one AS into a regional 
   g.remove(g.neighbors(t)[0]);
   const ix = add(g, "ix", 990, 360);
   const gateway = add(g, "isp", 980, 670);
-  chain(g, r, ix, gateway, t);
+  const local = add(g, "isp", 740, 440);
+  const border = add(g, "border", 720, 610);
+  chain(g, r, local, ix, gateway, border, t);
   assert.equal(g.route(h), null);
   g.buyRouting();
   g.buyRouting();
@@ -174,16 +176,16 @@ test("a local IX does not turn two disconnected parts of one AS into a regional 
   assert.ok(g.connect(gateway, r));
   assert.ok(g.route(h));
 });
-test("a relay does not bypass the first router's specialty setting", () => {
+test("a relay preserves the client application’s selected server", () => {
   const { g, r, h, t } = opening();
   const relay = add(g, "relay", 830, 550);
   g.wire(h, relay);
   chain(g, relay, r);
   const wrong = add(g, "santa", 420, 610, "toy");
-  r.policy.toy = wrong.id;
+  h.policy.toy = wrong.id;
   assert.equal(g.route(h), null);
   assert.equal(inspect(g, h).problem.code, "pin");
-  r.policy.toy = 0;
+  h.policy.toy = 0;
   assert.equal(g.route(h).dst, t.id);
 });
 test("batch wiring respects locality, price and free ports, and never steals an existing home", () => {
@@ -301,11 +303,15 @@ test("a single-ended optical line and a single-ended firewall point to the missi
     ["firewall", "firewallExit"],
   ]) {
     const node = add(g, kind, 210, 600);
-    assert.ok(g.wire(h, node));
+    if (kind === "onu") {
+      assert.match(g.wireError(h, node), /宅内ルーター/);
+      g.remove(g.neighbors(g.nodes.get(1))[0]);
+      assert.ok(g.wire(r, node));
+    } else assert.ok(g.wire(h, node));
     const finding = inspect(g, h).problem;
     assert.equal(finding.code, code);
     assert.equal(finding.target.id, node.id);
-    assert.ok(g.wire(h, r));
+    if (g.parent(h) !== r) assert.ok(g.wire(h, r));
     assert.ok(g.remove(node));
   }
 });
@@ -380,7 +386,7 @@ test("a firewall outside the route does not protect a different network; TLS and
   const shared = g.neighbors(t)[0];
   g.s.points = 1000;
   assert.ok(g.buyTech());
-  assert.equal(g.slowdown(shared), 1);
+  assert.equal(g.slowdown(shared), 3, "research cannot filter a path that bypasses the FW");
   assert.equal(attack(1).status, "hit");
   g.buyTech();
   assert.equal(attack(1).status, "blocked");

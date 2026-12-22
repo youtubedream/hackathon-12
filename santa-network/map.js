@@ -594,7 +594,7 @@ class Board {
       return;
     }
     const a = this.g.homes()[0],
-      b = this.g.s.nodes.find((n) => n.kind === "router");
+      b = this.g.s.nodes.find((n) => n.kind === "santa");
     const pts = this.g.plan(a, b).map((p) => this.local(p));
     const d = curved(pts),
       u = this.unit;
@@ -690,7 +690,14 @@ class Board {
         <circle cx="30" cy="29" r="16" stroke="#fff" stroke-width="3" fill="${c}"/>
         ${use(n.job, 30, 29, 22, "#fff")}`;
     }
-    const labelX = this.tall ? (kind === "santa" ? -79 : kind === "router" ? 75 : 0) : 0;
+    if (!intro && n.lan !== undefined) {
+      const y = kind === "santa" ? 61 : 42;
+      html += `<g class="lanMark" transform="translate(0 ${y})" pointer-events="none">
+        <rect x="-23" y="-9" width="46" height="17" rx="6" fill="${n.lan % 2 ? "#e0ebfb" : "#d7f0e6"}" stroke="white"/>
+        <text y="3" font-size="10.5" font-weight="800" text-anchor="middle" fill="${n.lan % 2 ? "#244c82" : "#185745"}">LAN ${n.lan + 1}</text>
+      </g>`;
+    }
+    const labelX = this.tall ? (kind === "santa" ? -79 : kind === "router" ? -75 : 0) : 0;
     if (this.tall) labelY = kind === "home" ? 47 : 5;
     if (n.level)
       html += `<g transform="translate(24 -27)"><circle r="11" fill="${INK}" stroke="white" stroke-width="2"/><text text-anchor="middle" fill="white" y="4" font-size="12" font-weight="900">${n.level + 1}</text></g>`;
@@ -1029,9 +1036,14 @@ class Board {
         this.movers.set(o.home, el);
         $("traffic").append(el);
       }
-      if (el.gift !== o.gift) {
+      const frames = o.frameTimes?.length || 1;
+      if (el.gift !== o.gift || el.frames !== frames) {
         el.gift = o.gift;
-        el.innerHTML = packet(o.gift);
+        el.frames = frames;
+        el.innerHTML = packet(o.gift) + (frames > 1
+          ? `<g transform="translate(11 -11)"><circle r="8" fill="#213944" stroke="white" stroke-width="1.5"/>
+             <text y="3.5" fill="white" text-anchor="middle" font-size="10" font-weight="800">${frames}</text></g>`
+          : "");
       }
       el.setAttribute("transform", tr(pos) + " scale(" + this.unit + ")");
       live.add(o.home);
