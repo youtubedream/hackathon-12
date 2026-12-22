@@ -428,7 +428,7 @@ test("reattaching an existing gateway keeps its external wires, upgrades and liv
   g.tick();
   const request = g.pending(h).requestId;
   const total = g.s.nodes.length;
-  assert.equal(g.attachRouter(santa, "right", router), router);
+  assert.equal(g.attachRouter(santa, "top", router), router);
   assert.equal(g.s.nodes.length, total);
   assert.equal(g.mountLink(router), internal);
   assert.equal(g.neighbors(h)[0], external);
@@ -449,13 +449,14 @@ test("collision, occupied LAN and full ports reject attachment without moving a 
   const g = fresh(true);
   const [santa, router, h] = g.s.nodes;
   g.wire(h, router);
-  const point = { x: santa.x + 80, y: santa.y };
+  const point = { x: santa.x, y: santa.y - 80 };
   assert.match(g.mountPlan(point).error, /LAN/);
   g.add("dns", point.x, point.y, null, true);
   assert.match(g.mountPlan(point, router).error, /設備/);
   const t = g.add("santa", 850, 620, "toy", true);
   const side = { x: t.x - 80, y: t.y };
-  for (let i = 0; i < 4; i++) connect(g, router, g.add("relay", 200, 120 + i * 130, null, true));
+  assert.ok(g.remove(g.mountLink(router)));
+  for (let i = 0; i < 5; i++) connect(g, router, g.add("relay", 200, 120 + i * 130, null, true));
   const before = snapshot(g);
   assert.match(g.mountPlan(side, router).error, /満杯/);
   assert.equal(g.attachRouter(t, "left", router), null);
@@ -474,7 +475,7 @@ test("two built-in home gateways share an ISP and reach two specialists behind o
   const isp = g.add("isp", 1460, 315, null, true);
   const red = g.add("home", 1770, 235, "toy", true);
   const blue = g.add("home", 1770, 520, "game", true);
-  assert.equal(g.attachRouter(toy, "right", router), router);
+  assert.equal(g.mountLink(toy), g.neighbors(router)[0]);
   assert.equal(g.batchConnect(isp).length, 2);
   assert.equal(g.parent(first), undefined, "one ISP does not enroll another region's households");
   assert.equal(g.wire(isp, toy), null);
@@ -559,8 +560,11 @@ test("a mount costs one router and cable, fails atomically and refunds only the 
   assert.equal(g.parent(santa), undefined);
   assert.equal(g.remove(link), false);
   assert.equal(g.s.points, 100);
+  const distant = saved.add("router", 260, 600, null, true);
+  const other = saved.add("santa", 500, 600, "toy", true);
+  assert.ok(saved.connect(distant, other));
   const broken = snapshot(saved);
-  broken.links[0].mounted = true;
+  broken.links.at(-1).mounted = true;
   assert.equal(restore(broken), null, "a long cable cannot claim to be a physical mount");
 });
 

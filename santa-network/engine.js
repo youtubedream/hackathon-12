@@ -2109,6 +2109,13 @@ const Network = (() => {
     )
       return null;
     state.events = [];
+    // Older builds also saved the untouched opening screen on page close.
+    // Never move a player's connected network or an already mounted pair.
+    if (state.opening && !state.started && state.nodes.length === 3 && state.links.length === 1) {
+      const santa = state.nodes.find((n) => n.kind === "santa");
+      const router = game.parent(santa);
+      if (router?.kind === "router" && !game.mountLink(santa)) game.attachRouter(santa, "right", router);
+    }
     if (legacy) game.refreshDefense();
     return game;
   }
@@ -2116,10 +2123,10 @@ const Network = (() => {
     const g = new Game(empty(sandbox));
 
     const santa = g.add("santa", 400, 315, "toy", true);
-    const router = g.add("router", 600, 427, null, true);
+    const router = g.add("router", santa.x + MOUNT_DISTANCE, santa.y, null, true);
     const home = g.add("home", 800, 350, "toy", true);
     for (const n of [santa, router, home]) n.starter = true;
-    g.connect(santa, router, 0.52, true);
+    g.connect(santa, router, 0.5, true).mounted = true;
     g.s.opening = true;
     return g;
   }

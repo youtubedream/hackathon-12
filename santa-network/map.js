@@ -234,6 +234,8 @@ class Board {
     this.svg.classList.toggle("tiny", this.g.s.regions > 1 && this.scale < 0.105);
     this.svg.style.setProperty("--mark-size", clamp(0.26 / this.scale, 1, 5.5));
     this.svg.style.setProperty("--focus-border", 3.5 / this.scale);
+    if (this.g.s.nodes.length === 3)
+      this.svg.style.setProperty("--starter-font", clamp(11 / this.scale, 13.5, 29) + "px");
     const fontSize = clamp(10.5 / this.scale, 17, 79);
     this.svg.style.setProperty("--label-size", fontSize + "px");
     this.placeDistrictNames(fontSize * this.scale);
@@ -607,7 +609,7 @@ class Board {
       return;
     }
     const a = this.g.homes()[0],
-      b = this.g.s.nodes.find((n) => n.kind === "santa");
+      b = this.g.s.nodes.find((n) => n.kind === "router");
     const pts = this.g.plan(a, b).map((p) => this.local(p));
     const d = curved(pts),
       u = this.unit;
@@ -641,7 +643,7 @@ class Board {
     const c = COLORS[n.job],
       free = !this.g.neighbors(n)?.length;
     const mount = this.g.mountLink(n);
-    const intro = this.g.s.nodes.length === 3 && n.id !== 0 && !mount;
+    const intro = this.g.s.nodes.length === 3 && n.id !== 0;
     let html = "",
       rad = 35,
       label,
@@ -733,8 +735,12 @@ class Board {
         <text y="3" font-size="10.5" font-weight="800" text-anchor="middle" fill="${n.lan % 2 ? "#244c82" : "#185745"}">LAN ${n.lan + 1}</text>
       </g>`;
     }
-    const labelX = this.tall ? (kind === "santa" ? -79 : kind === "router" ? -75 : 0) : 0;
-    if (this.tall) labelY = kind === "home" ? 47 : 5;
+    const sideLabel = mount
+      ? this.local(this.g.nodes.get(Network.other(mount, n.id))).x === this.local(n).x
+      : this.tall;
+    const beside = sideLabel && kind !== "home";
+    const labelX = beside ? -53 : 0;
+    if (sideLabel) labelY = kind === "home" ? 47 : 5;
     if (n.level)
       html += `<g transform="translate(24 -27)"><circle r="11" fill="${INK}" stroke="white" stroke-width="2"/><text text-anchor="middle" fill="white" y="4" font-size="12" font-weight="900">${n.level + 1}</text></g>`;
     const meter =
@@ -754,7 +760,7 @@ class Board {
         <g class="body"><circle r="${rad}" fill="transparent"/>${html}
         ${meter} class="meter" pathLength="1" stroke-width="4" stroke-linecap="round" fill="none" visibility="hidden"/>
         <g class="queue"></g>
-        ${intro ? `<text class="placeLabel" text-anchor="middle" x="${labelX}" y="${labelY}">${label}</text>` : ""}
+        ${intro ? `<text class="placeLabel" text-anchor="${beside ? "end" : "middle"}" x="${labelX}" y="${labelY}">${label}</text>` : ""}
       </g></g>`;
   }
   // The map can slide under the controls. Pick an unoccupied part of the

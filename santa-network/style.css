@@ -216,7 +216,6 @@ main {
   opacity: 0;
 }
 .placeLabel {
-  text-anchor: middle;
   fill: #455a65;
   paint-order: stroke;
   stroke: var(--paper);
@@ -226,6 +225,11 @@ main {
   letter-spacing: 0.055em;
   font-weight: 800;
 }
+/* The mounted pair uses fixed map dimensions. Keep the captions legible
+   at phone scale and move them apart when both are under the blocks. */
+.mounted .placeLabel { font-size: var(--starter-font, 13.5px); }
+.mounted.santa .placeLabel[text-anchor="middle"] { transform: translateX(calc(13.5px - 1em)); }
+.mounted.router .placeLabel[text-anchor="middle"] { transform: translateX(calc(1em - 13.5px)); }
 .station.movingRouter {
   opacity: 0.3;
 }

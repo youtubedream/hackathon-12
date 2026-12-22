@@ -157,12 +157,33 @@ async function exercise(width, height) {
         s.nodes.length === 3 &&
         s.links.length === 1 &&
         !game.parent(h) &&
-        game.parent(santa) === r,
-      "one family and a separate LAN",
+        game.parent(santa) === r &&
+        game.mountLink(r) === s.links[0],
+      "one unconnected family and a pre-mounted gateway",
     );
     check(
       $("dock").hidden && !!$("exampleWire") && !document.querySelector("header,h1"),
       "first wire is the sole build prompt",
+    );
+    const guide = $("exampleWire");
+    const end = guide.getPointAtLength(guide.getTotalLength());
+    check(
+      Network.dist(end, board.local(r)) < 0.1 && $("hint").textContent.includes("ルーター"),
+      "the opening guide ends at the mounted router",
+    );
+    check(
+      [santa, r].every((n) => {
+        const p = board.screen(n);
+        return $("node" + n.id).contains(document.elementFromPoint(p.x, p.y));
+      }) &&
+        svg.querySelectorAll("#stations .mounted .placeLabel").length === 2,
+      "both starter blocks have their own labels and can be selected",
+    );
+    const labels = [santa, r].map((n) => rect("#node" + n.id + " .placeLabel"));
+    check(
+      labels.every((box) => box.left >= 0 && box.height >= 10) &&
+        (board.tall ? labels[0].bottom < labels[1].top : labels[0].right < labels[1].left),
+      "both opening labels are legible and do not overlap",
     );
     checkIcons();
     check(panButton === "middle" && panMap(0) === 0, "empty left drag does not move the map by default");
@@ -547,7 +568,10 @@ async function exercise(width, height) {
     board.fit();
     click("#menu");
     click("[data-act=switch]");
-    check(s.sandbox && s.opening && game.homes().length === 1, "sandbox starts separately");
+    check(
+      s.sandbox && s.opening && game.homes().length === 1 && s.links[0].mounted,
+      "sandbox starts with a mounted router",
+    );
     click("#menu");
     click("[data-act=switch]");
     check(
@@ -893,6 +917,7 @@ async function exercise(width, height) {
         s.points === 0 &&
         s.delivered === 0 &&
         s.nodes.length === 3 &&
+        game.mountLink(s.nodes[0]) === s.links[0] &&
         !modal &&
         !logRows.length &&
         !$("noTraffic").hidden,

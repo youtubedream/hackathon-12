@@ -450,7 +450,7 @@ function hud() {
         ? "ルーターかサンタを選択"
         : src?.kind === "router" || src?.kind === "santa"
           ? "子供の家を選択"
-          : "同じ LAN のサンタへドラッグ"
+          : "子供の家からルーターへドラッグ"
       : "";
   setText("hint", instruction);
   const risk = $("risk");

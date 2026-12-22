@@ -12,6 +12,9 @@ const {
   goal,
   pathDistance,
   pathLength,
+  MOUNT_DISTANCE,
+  bends,
+  restore,
 } = require("../engine.js");
 function pass(g, seconds) {
   for (let i = 0; i < Math.round(seconds / DT); i++) g.tick();
@@ -52,6 +55,13 @@ test("the initial map waits indefinitely with one child, one router and just the
     assert.equal(s.points, 0);
     assert.equal(s.links.length, 1);
     assert.equal(g.parent(s.nodes[0]), s.nodes[1]);
+    const [santa, router] = s.nodes;
+    assert.equal(g.mountLink(santa), s.links[0]);
+    assert.equal(g.mountLink(router), s.links[0]);
+    assert.equal(router.x, santa.x + MOUNT_DISTANCE);
+    assert.equal(router.y, santa.y);
+    assert.equal(s.links[0].spent, 0);
+    assert.equal(s.links[0].len, MOUNT_DISTANCE);
     assert.equal(g.address(s.nodes[0]), "10.0.2.2");
     assert.equal(g.parent(s.nodes[2]), undefined);
     assert.ok(s.opening && !s.started);
@@ -63,6 +73,28 @@ test("the initial map waits indefinitely with one child, one router and just the
     assert.equal(g.connect(s.nodes[2], s.nodes[2]), null);
     assert.equal(JSON.stringify(s), initial);
   }
+});
+test("only an untouched opening save gets the new default mount", () => {
+  const old = fresh();
+  const [santa, router, home] = old.s.nodes;
+  const line = old.s.links[0];
+  delete line.mounted;
+  Object.assign(router, { x: 600, y: 427 });
+  line.path = bends(santa, router, 0.52);
+  line.len = pathLength(line.path);
+  const migrated = restore(structuredClone(old.s));
+  assert.equal(migrated.mountLink(migrated.nodes.get(santa.id)).id, line.id);
+  assert.equal(migrated.nodes.get(router.id).x, santa.x + MOUNT_DISTANCE);
+  assert.ok(migrated.s.opening && !migrated.s.started);
+  assert.equal(migrated.s.points, 0);
+  assert.ok(old.wire(home, router));
+  const resumed = restore(structuredClone(old.s));
+  assert.deepEqual(resumed.s.nodes, old.s.nodes);
+  assert.deepEqual(resumed.s.links, old.s.links);
+  const moved = fresh(true);
+  const [server, gateway] = moved.s.nodes;
+  assert.ok(moved.attachRouter(server, "left", gateway));
+  assert.equal(restore(structuredClone(moved.s)).nodes.get(gateway.id).x, gateway.x);
 });
 test("first drag works either way at zero points and reverses into the same guide shape", () => {
   const a = first(),
@@ -118,7 +150,7 @@ test("delivery milestones grow the map at 3, 6, 10 and unlock the matching const
   assert.equal(g.s.rep, 100);
   assert.ok(g.s.time < 50);
   assert.equal(g.route(g.homes().at(-1)), null);
-  const gameSanta = g.add("santa", 630, 185, "game");
+  const gameSanta = g.add("santa", 590, 160, "game");
   assert.ok(gameSanta && g.connect(gameSanta, router));
   assert.equal(g.s.points, 20);
   assert.equal(g.route(g.homes().at(-1)).dst, gameSanta.id);
@@ -376,7 +408,6 @@ test("six simulated minutes of expansion and rewiring preserve capacity, account
 });
 
 test("new and partially completed campaigns resume during every stage of the round trip", () => {
-  const { restore } = require("../engine.js");
   const g = fresh();
   const copy = () => restore(JSON.parse(JSON.stringify(g.s)));
   assert.ok(copy().s.opening);
@@ -397,7 +428,6 @@ test("new and partially completed campaigns resume during every stage of the rou
   assert.ok(phases.has("travel") && phases.has("queued") && phases.has("working") && phases.has("waiting"));
 });
 test("stale, truncated and invalid saves are rejected without a renderer exception", () => {
-  const { restore } = require("../engine.js");
   const { g } = first();
   g.tick();
   assert.equal(restore(null), null);
@@ -471,7 +501,6 @@ test("a waiting time for the next suburb prevents simultaneous spawns after a se
   assert.equal(g.homes().length, 3);
 });
 test("reputation, queue limits and terminal state survive a complete unattended session", () => {
-  const { restore } = require("../engine.js");
   const { g } = first();
   until(g, () => g.s.ended, 300);
   assert.ok(g.s.lastPenalty);
