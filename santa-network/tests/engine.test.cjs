@@ -12,7 +12,6 @@ const {
   goal,
   pathDistance,
   pathLength,
-  MOUNT_DISTANCE,
   bends,
   restore,
 } = require("../engine.js");
@@ -56,12 +55,9 @@ test("the initial map waits indefinitely with one child, one router and just the
     assert.equal(s.links.length, 1);
     assert.equal(g.parent(s.nodes[0]), s.nodes[1]);
     const [santa, router] = s.nodes;
-    assert.equal(g.mountLink(santa), s.links[0]);
-    assert.equal(g.mountLink(router), s.links[0]);
-    assert.equal(router.x, santa.x + MOUNT_DISTANCE);
-    assert.equal(router.y, santa.y);
+    assert.equal(s.links[0].mounted, undefined);
+    assert.ok(router.x - santa.x > 120 && s.links[0].len > 120);
     assert.equal(s.links[0].spent, 0);
-    assert.equal(s.links[0].len, MOUNT_DISTANCE);
     assert.equal(g.address(s.nodes[0]), "10.0.2.2");
     assert.equal(g.parent(s.nodes[2]), undefined);
     assert.ok(s.opening && !s.started);
@@ -74,27 +70,33 @@ test("the initial map waits indefinitely with one child, one router and just the
     assert.equal(JSON.stringify(s), initial);
   }
 });
-test("only an untouched opening save gets the new default mount", () => {
-  const old = fresh();
+test("old joints become separate stations without resetting in-flight deliveries or investments", () => {
+  const old = fresh(true);
   const [santa, router, home] = old.s.nodes;
   const line = old.s.links[0];
-  delete line.mounted;
-  Object.assign(router, { x: 600, y: 427 });
-  line.path = bends(santa, router, 0.52);
+  Object.assign(router, { x: santa.x + 80, y: santa.y });
+  line.mounted = true;
+  line.path = bends(santa, router, 0.5);
   line.len = pathLength(line.path);
-  const migrated = restore(structuredClone(old.s));
-  assert.equal(migrated.mountLink(migrated.nodes.get(santa.id)).id, line.id);
-  assert.equal(migrated.nodes.get(router.id).x, santa.x + MOUNT_DISTANCE);
-  assert.ok(migrated.s.opening && !migrated.s.started);
-  assert.equal(migrated.s.points, 0);
+  const opening = restore(structuredClone(old.s));
+  assert.equal(opening.s.links[0].mounted, undefined);
+  assert.ok(opening.s.opening && !opening.s.started && opening.s.links[0].len > 120);
   assert.ok(old.wire(home, router));
+  old.upgrade(line);
+  old.upgrade(router);
+  until(old, () => old.pending(home)?.edge === line.id);
   const resumed = restore(structuredClone(old.s));
-  assert.deepEqual(resumed.s.nodes, old.s.nodes);
-  assert.deepEqual(resumed.s.links, old.s.links);
-  const moved = fresh(true);
-  const [server, gateway] = moved.s.nodes;
-  assert.ok(moved.attachRouter(server, "left", gateway));
-  assert.equal(restore(structuredClone(moved.s)).nodes.get(gateway.id).x, gateway.x);
+  assert.ok(resumed && resumed.links.get(line.id).len > 120);
+  assert.equal(resumed.nodes.get(router.id).level, 1);
+  assert.equal(resumed.links.get(line.id).level, 1);
+  assert.deepEqual(resumed.s.orders, old.s.orders);
+  const saved = restore(structuredClone(resumed.s));
+  assert.deepEqual(saved.s.links, resumed.s.links);
+  until(saved, () => saved.s.delivered === 1);
+  assert.equal(saved.s.lost, 0);
+  const invalid = fresh();
+  invalid.s.links[0].mounted = true;
+  assert.equal(restore(invalid.s), null);
 });
 test("first drag works either way at zero points and reverses into the same guide shape", () => {
   const a = first(),
@@ -135,14 +137,14 @@ test("delivery milestones grow the map at 3, 6, 10 and unlock the matching const
     assert.equal(g.homes().length, count);
     assert.equal(g.growth().remaining, 1);
     assert.equal(g.unlocked("build"), threshold > 3);
-    assert.equal(g.unlocked("specialization"), threshold > 6);
+    assert.equal(g.unlocked("specialization"), false);
     until(g, () => g.s.delivered >= threshold, 15);
     const home = g.homes().at(-1);
     assert.equal(g.homes().length, count + 1);
     assert.equal(home.job, job);
     assert.ok(!g.parent(home));
     assert.equal(g.unlocked("build"), true);
-    assert.equal(g.unlocked("specialization"), threshold >= 6);
+    assert.equal(g.unlocked("specialization"), threshold >= 10);
     assert.equal(g.growth().done, 0);
     assert.ok(g.connect(home, router));
   }

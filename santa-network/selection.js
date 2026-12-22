@@ -14,7 +14,7 @@ function markSize(n) {
   return (
     size *
     board.scale *
-    board.stationUnit(n) *
+    board.unit *
     (board.svg.classList.contains("far") ? clamp(0.26 / board.scale, 1, 5.5) : 1)
   );
 }
@@ -28,7 +28,7 @@ const Inspection = (() => {
     router: [
       "ルーター",
       "宛先 IP に応じて別のネットワークへ転送します。家庭用は家に内蔵されており、拠点用は別売りです。",
-      "サンタの側面へドラッグし、緑に光ったら離します。別のサンタは中心へ線を引くと同じルーターを共有できます。",
+      "サンタとは LAN ケーブルでつなぎます。複数のサンタで同じルーターを共有できます。",
     ],
     home: [
       "家（クライアント）",
@@ -38,7 +38,7 @@ const Inspection = (() => {
     santa: [
       "サンタ（サーバー）",
       "サーバーは、依頼を受けて結果を返す側です。サンタは手紙を読み、専門に合ったプレゼントを作って返します。",
-      "ルーターを空いた側面に近づけよう。緑の面で離すと取り付けられ、外の回線はルーターにつなげます。",
+      "サンタからルーターへ線を引きます。町の外への回線はルーターにつなぎます。",
     ],
     link: [
       "ケーブル（リンク）",
@@ -250,18 +250,13 @@ const Inspection = (() => {
     const radius = clamp(markSize(n) + (tight ? 33 : 37), tight ? 54 : 58, tight ? 87 : 122);
     const dock =
       slots.length > 0 &&
-      (n.kind === "link" ||
-        board.scale * board.stationUnit(n) < 0.63 ||
-        markSize(n) + (tight ? 24 : 28) > radius);
+      (n.kind === "link" || board.scale * board.unit < 0.63 || markSize(n) + (tight ? 24 : 28) > radius);
     if (reveal || dock) moveActions(dock);
     const selected = $("node" + n.id);
     if (selected) {
       // Preserve a readable symbol inside the commands on a map with many ASes.
       const min = (n.kind === "santa" ? 25 : 18) / (n.kind === "santa" ? 48 : 35);
-      selected.style.setProperty(
-        "--selected-scale",
-        clamp(min / (board.scale * board.stationUnit(n)), 1, 26),
-      );
+      selected.style.setProperty("--selected-scale", clamp(min / (board.scale * board.unit), 1, 26));
       selected.classList.add("primarySelection");
     }
     const edge = dock ? Math.max(23, markSize(n) + 10) : radius + (tight ? 26 : 32);
@@ -394,9 +389,7 @@ const Inspection = (() => {
       santa = n.kind === "santa";
     const ends = link ? [game.nodes.get(n.a), game.nodes.get(n.b)] : [];
     const exchange = link && ends.every((v) => v.kind === "isp" || hw.exchange(v));
-    const medium = n.mounted
-      ? "取付回線"
-      : { fiber: "光回線", peer: "IX 接続", transit: "中継AS接続" }[n.medium];
+    const medium = { fiber: "光回線", peer: "IX 接続", transit: "中継AS接続" }[n.medium];
     const type = link
       ? medium ||
         (ends.some((t) => t.kind === "home") && ends.some((t) => t.kind === "santa")
@@ -420,9 +413,7 @@ const Inspection = (() => {
           ? "交換点"
           : n.kind === "isp" || n.kind === "transit"
             ? asName(hw.area(n))
-            : game.mountLink(n)
-              ? "サンタ " + Network.other(game.mountLink(n), n.id) + " に取付済み"
-              : "第" + (n.region + 1) + "地域";
+            : "第" + (n.region + 1) + "地域";
     const glyph = link ? "wire" : home ? "cabin" : santa ? "santa" : devices[n.kind].icon;
     const title = link
       ? ends.map(nodeName).join(" ↔ ")
@@ -484,14 +475,20 @@ const Inspection = (() => {
       const cost = upgradeCost(n);
       content =
         `<b>強化</b>${performanceSpecs(n).title}` +
-        (btn.disabled ? `<em>あと ${format(cost - s.points)} pt</em>` : "");
+        (btn.disabled ? `<em>あと ${format(cost - game.spendable())} pt</em>` : "");
     } else if (n.nextJob) content = jobName(n.nextJob) + "に変更予約中　" + jobName(n.job) + "で取消";
     else if (n.kind === "home") {
       const reason = Diagnostics.blocked(game, n, game.route(n));
       const parent = game.parent(n);
+      const trial = s.outside?.trial;
+      const testing = trial?.id === n.id && trial.delivered === undefined && trial.hint === undefined;
       const hint =
         reason?.code === "unwired"
-          ? hw.accessHint(n)
+          ? testing
+            ? "未接続"
+            : s.outside?.phase === "offer" && n.id === s.outside.home
+              ? "町の境界へ線を引こう"
+              : hw.accessHint(n)
           : reason?.summary ||
             (parent?.kind === "isp"
               ? "家庭用ルーター内蔵 ・ ISP " + parent.id
@@ -499,7 +496,10 @@ const Inspection = (() => {
                 ? (s.security >= 2 ? "HTTPS" : "HTTP") + "・名前で配送"
                 : "");
       const probe = button("probe", icon("route") + "配送テスト");
-      content = (hint ? "<span>" + hint + "</span>" : "") + probe;
+      content =
+        (hint ? "<span>" + hint + "</span>" : "") +
+        (testing && !parent ? button("town", "ヒント") : "") +
+        probe;
     } else if (n.kind === "link" && game.slowdown(n) > 1)
       content = "悪い子の大量通信　片道の所要時間 ×" + game.slowdown(n);
     else if (n.kind === "link")
@@ -549,20 +549,11 @@ const Inspection = (() => {
               : networks.size + " AS ・ ISP " + peers.length + " 台が接続中";
         content = '<span class="deviceRole">' + status + "</span>";
       }
-    } else if (game.mountLink(n)) {
-      const joint = game.mountLink(n);
-      const other = game.nodes.get(Network.other(joint, n.id));
-      content =
-        "<span>" +
-        (n.kind === "router" ? "拠点ルーター" : "取付済み") +
-        "</span>" +
-        button("mounted-peer", icon("locate") + nodeName(other)) +
-        button("mounted-link", icon("wire") + "接続部");
     } else if (hw.access(n) && advanced()) {
       const { homes, price } = game.batchPlan(n);
       if (homes.length > 1)
         content = button("batch", icon("wire") + "近くの " + homes.length + " 軒を接続　" + money(price));
-      else if (n.kind === "router") content = "サンタの側面へドラッグで取り付け";
+      else if (n.kind === "router") content = "サンタと LAN ケーブルで接続";
       else if (n.kind === "isp") {
         const subscribers = game
           .neighbors(n)

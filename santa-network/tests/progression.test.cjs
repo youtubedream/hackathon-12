@@ -68,6 +68,14 @@ test("a paid campaign grows from direct delivery to an optical link and a dual-h
   const peer = build("isp", 1, transit);
   const border = build("border", 1, peer);
   const wall = build("firewall", 1, border);
+  // Concentrate servers on a real gateway before expanding its DC.
+  const hub = g.s.nodes.find((n) => n.starter && n.kind === "router");
+  for (const h of g.homes().filter((h) => h.region === 0 && g.parent(h) !== hub))
+    if (g.neighbors(hub).length < hw.portLimit(hub)) g.wire(h, hub);
+  while (!hw.allowed(g.s, "switch")) {
+    const relay = purchase(g, "relay", 0, hub);
+    connect(relay, hub);
+  }
   const sw = build("switch", 1, wall);
   const dns = build("dns", 1, peer);
   const pc = g.expandDC(sw, home.job);
@@ -81,7 +89,7 @@ test("a paid campaign grows from direct delivery to an optical link and a dual-h
   assert.equal(throughProvider.rows.at(-1).n, pc);
 
   // A new peer affects the next route. Do not teleport the current parcel.
-  for (let i = 0; i < 3 / DT && !g.pending(home)?.route.length; i++) g.tick();
+  for (let i = 0; i < 5 / DT && g.pending(home)?.phase !== "travel"; i++) g.tick();
   const active = g.pending(home);
   assert.ok(active.route.length);
   const before = active.route.slice();

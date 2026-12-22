@@ -12,13 +12,6 @@ const tr = (p) => `translate(${p.x} ${p.y})`;
 const point = (a, b, t) => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
 const ease = (t) => t * t * (3 - 2 * t);
 const reduced = matchMedia("(prefers-reduced-motion: reduce)");
-// Attached blocks keep a fixed footprint, even when the camera rotates.
-function blockFrame(color, shadow, face) {
-  return `<rect class="halo" x="-49" y="-49" width="98" height="98" rx="21" fill="#b6dadc"/>
-    <rect x="-39" y="-34" width="78" height="78" rx="13" fill="${shadow}" stroke="${shadow}" stroke-width="2"/>
-    <rect class="blockFace" x="-39" y="-39" width="78" height="78" rx="13" fill="${color}" stroke="${shadow}" stroke-width="2"/>
-    <rect x="-33" y="-33" width="66" height="66" rx="9" fill="${face}" stroke="#ffffff" stroke-width="2.5"/> `;
-}
 function curved(points) {
   const xy = (p) => p.x + " " + p.y;
   let path = "M" + xy(points[0]);
@@ -172,6 +165,26 @@ class Board {
     this.transform();
     this.draw();
   }
+  focusWiring() {
+    const ends = this.g.ispWires().flat();
+    if (!ends.length || this.scale >= 0.5) return;
+    const points = ends.map((n) => this.local(n));
+    const xs = points.map((p) => p.x),
+      ys = points.map((p) => p.y);
+    const width = Math.max(...xs) - Math.min(...xs),
+      height = Math.max(...ys) - Math.min(...ys);
+    const fit = Math.min(
+      0.56,
+      (2 * this.mid.x - 52) / Math.max(width, 1),
+      (this.h - (this.h <= 520 ? 176 : 342)) / Math.max(height, 1),
+    );
+    if (fit <= this.scale) return;
+    this.tween = null;
+    this.center = { x: Math.min(...xs) + width / 2, y: Math.min(...ys) + height / 2 };
+    this.zoom = fit / this.base;
+    this.transform();
+    this.draw();
+  }
   focusHome(n) {
     this.tween = null;
     this.manual = true;
@@ -188,11 +201,6 @@ class Board {
     const nominal = clamp(Math.pow(this.base, 0.47) * 1.085, 0.44, 1.45) / this.base;
     const spacious = this.g.s.nodes.length < 7;
     return Math.min(spacious ? 1.46 : 1.13, nominal);
-  }
-  stationUnit(n) {
-    // Docked faces are fixed in map coordinates, independent of camera
-    // scale, portrait rotation and adaptive sizes of free-standing icons.
-    return this.g.mountLink(n) ? 1 : this.unit;
   }
   get origin() {
     return {
@@ -234,8 +242,8 @@ class Board {
     this.svg.classList.toggle("tiny", this.g.s.regions > 1 && this.scale < 0.105);
     this.svg.style.setProperty("--mark-size", clamp(0.26 / this.scale, 1, 5.5));
     this.svg.style.setProperty("--focus-border", 3.5 / this.scale);
-    if (this.g.s.nodes.length === 3)
-      this.svg.style.setProperty("--starter-font", clamp(11 / this.scale, 13.5, 29) + "px");
+    if (this.g.s.opening)
+      this.svg.style.setProperty("--opening-font", clamp(11 / (this.scale * this.unit), 13.5, 23) + "px");
     const fontSize = clamp(10.5 / this.scale, 17, 79);
     this.svg.style.setProperty("--label-size", fontSize + "px");
     this.placeDistrictNames(fontSize * this.scale);
@@ -259,10 +267,9 @@ class Board {
   updateSizes() {
     const unit = this.unit;
     for (const d of this.dials) {
-      const scale = d.mounted ? 1 : unit;
-      if (d.unit === scale) continue;
-      d.unit = scale;
-      d.el.setAttribute("transform", tr(this.local(d.n)) + " scale(" + scale + ")");
+      if (d.unit === unit) continue;
+      d.unit = unit;
+      d.el.setAttribute("transform", tr(this.local(d.n)) + " scale(" + unit + ")");
     }
     for (const [id, path] of this.paths) {
       const e = this.g.links.get(id);
@@ -354,7 +361,7 @@ class Board {
       best = Infinity;
     for (const n of this.g.s.nodes) {
       const pos = this.screen(n),
-        size = this.stationUnit(n) * this.scale;
+        size = this.unit * this.scale;
       let d = Network.dist(p, pos);
       const wish = this.wishes.get(n.id);
       if (wish) {
@@ -601,7 +608,24 @@ class Board {
     if (e.medium === "transit") return "#8055ad";
     return this.g.peering(e) ? "#2c8895" : COLORS[a.job || b.job || "trunk"];
   }
+  townGuide() {
+    const t = this.g.s.outside;
+    const layer = $("townGuide");
+    layer.replaceChildren();
+    if (!this.g.teachingISP()) return;
+    const x = Network.region(0).x + Network.AREA_W / 2;
+    const line = curved([this.local({ x, y: 35 }), this.local({ x, y: Network.AREA_H - 35 })]);
+    const routes = this.g.ispWires().map(([a, b]) => {
+      const d = curved(this.g.plan(a, b).map((p) => this.local(p)));
+      return `<g class="ispHint"><path d="${d}" stroke="white" stroke-width="7"/>
+        <path d="${d}" stroke="#00796d" stroke-width="3.5" stroke-dasharray="5 8"/></g>`;
+    });
+    layer.innerHTML = `<g class="townBorder"><path d="${line}" stroke-width="14" opacity=".22"/>
+      <path d="${line}" stroke-width="3" stroke-dasharray="8 9"/></g>${routes.join("")}`;
+    layer.classList.toggle("lit", t.phase === "offer" && !!t.seen);
+  }
   intro() {
+    this.townGuide();
     const sub = $("guide");
     if (!this.g.s.opening) {
       this.hand = null;
@@ -642,7 +666,6 @@ class Board {
   station(n) {
     const c = COLORS[n.job],
       free = !this.g.neighbors(n)?.length;
-    const mount = this.g.mountLink(n);
     const intro = this.g.s.nodes.length === 3 && n.id !== 0;
     let html = "",
       rad = 35,
@@ -677,24 +700,15 @@ class Board {
         </g>`;
     } else if (kind === "router") {
       label = "ルーター";
-      labelY = 66;
-      rad = 40;
-      html =
-        blockFrame("#167e80", "#164d57", "#f6ffff") +
-        `
-        ${use("wifi", 0, -11, 36, "#194750", 2.6)}
-        <rect x="-23" y="6" width="46" height="17" rx="5.5" fill="${INK}"/>
-        <circle cx="-13" cy="14.5" r="3.1" fill="${led}"/>
-        <circle cx="-3" cy="14.5" r="3.1" fill="${led}"/>
-        <path d="M8 14.5h7" stroke="white" stroke-width="3" stroke-linecap="round"/>`;
-      if (mount) {
-        const a = this.local(n),
-          b = this.local(this.g.nodes.get(Network.other(mount, n.id)));
-        const angle = (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI;
-        html += `<g class="mountedPort" transform="rotate(${angle})" pointer-events="none">
-          <rect x="34" y="-13" width="5" height="26" rx="2.5" fill="#63f5bd"/>
-        </g>`;
-      }
+      labelY = 54;
+      rad = 39;
+      html = `<rect class="halo" x="-40" y="-40" width="80" height="80" rx="24" fill="#c9dce1"/>
+        <rect x="-29" y="-25" width="58" height="58" rx="15" fill="#a3b6be" stroke="${INK}" stroke-width="4"/>
+        <rect x="-29" y="-29" width="58" height="57" rx="15" fill="#fff" stroke="${INK}" stroke-width="4"/>
+        ${use("wifi", 0, -10, 28, INK)}
+        <rect x="-19" y="3" width="38" height="14" rx="5" fill="${INK}"/>
+        <circle cx="-10" cy="10" r="2.5" fill="${led}"/><circle cx="-2" cy="10" r="2.5" fill="${led}"/>
+        <rect x="7" y="8.3" width="7" height="3.4" rx="1.7" fill="white"/>`;
     } else if (Network.hw.device(n)) {
       const spec = Network.devices[n.kind];
       label = spec.label;
@@ -715,12 +729,13 @@ class Board {
       label = "サンタ";
       labelY = 66;
       rad = 50;
-      html =
-        blockFrame(c, n.job === "toy" ? "#b13a35" : "#275b98", "#324d5b") +
-        `
-        ${use("santa", 0, -1, 58)}
-        <circle cx="28" cy="28" r="14" stroke="#fff" stroke-width="3" fill="${c}"/>
-        ${use(n.job, 28, 28, 20, "#fff")}`;
+      html = `<circle class="halo" r="55" fill="#ccdde1"/>
+        <circle r="42" cy="4" fill="${INK}" opacity=".18"/>
+        <circle r="42" fill="white" stroke="${c}" stroke-width="4.5"/>
+        <circle r="36" fill="#324d5b"/>
+        ${use("santa", 1, 0, 60)}
+        <circle cx="30" cy="29" r="16" stroke="#fff" stroke-width="3" fill="${c}"/>
+        ${use(n.job, 30, 29, 22, "#fff")}`;
     }
     if (kind === "isp" && n.id) {
       html += `<g pointer-events="none" class="providerLabel" transform="translate(0 47)">
@@ -728,39 +743,31 @@ class Board {
         <text y="4" text-anchor="middle" fill="#06645e" font-size="11" font-weight="750">${Network.asName(n.asIndex)}</text></g>`;
     }
     if (!intro && n.lan !== undefined) {
-      const below = mount && this.local(this.g.nodes.get(Network.other(mount, n.id))).y > this.local(n).y;
-      const y = kind === "santa" ? (below ? -59 : 61) : 42;
+      const y = kind === "santa" ? 61 : 42;
       html += `<g class="lanMark" transform="translate(0 ${y})" pointer-events="none">
         <rect x="-23" y="-9" width="46" height="17" rx="6" fill="${n.lan % 2 ? "#e0ebfb" : "#d7f0e6"}" stroke="white"/>
         <text y="3" font-size="10.5" font-weight="800" text-anchor="middle" fill="${n.lan % 2 ? "#244c82" : "#185745"}">LAN ${n.lan + 1}</text>
       </g>`;
     }
-    const sideLabel = mount
-      ? this.local(this.g.nodes.get(Network.other(mount, n.id))).x === this.local(n).x
-      : this.tall;
-    const beside = sideLabel && kind !== "home";
-    const labelX = beside ? -53 : 0;
-    if (sideLabel) labelY = kind === "home" ? 47 : 5;
+    const labelX = this.tall ? (kind === "santa" ? -79 : kind === "router" ? -75 : 0) : 0;
+    if (this.tall) labelY = kind === "home" ? 47 : 5;
     if (n.level)
       html += `<g transform="translate(24 -27)"><circle r="11" fill="${INK}" stroke="white" stroke-width="2"/><text text-anchor="middle" fill="white" y="4" font-size="12" font-weight="900">${n.level + 1}</text></g>`;
-    const meter =
-      kind === "santa" || kind === "router"
-        ? `<rect x="-46" y="-46" width="92" height="92" rx="20"`
-        : Network.hw.device(n)
-          ? `<path d="M0 -35 H15Q35 -35 35 -15V16Q35 37 15 37H-15Q-35 37 -35 16V-15Q-35 -35 -15 -35Z"`
-          : `<circle r="${rad}" transform="rotate(-90)"`;
+    const meter = Network.hw.device(n)
+      ? `<path d="M0 -35 H15Q35 -35 35 -15V16Q35 37 15 37H-15Q-35 37 -35 16V-15Q-35 -35 -15 -35Z"`
+      : `<circle r="${rad}" transform="rotate(-90)"`;
     const mark = Network.hw.device(n)
       ? `<rect width="49" height="49" x="-24.5" y="-24.5" rx="7" fill="white" stroke="${Network.devices[kind].color}" stroke-width="12"/>
             ${kind === "router" ? "" : use(Network.devices[kind].icon, 0, 0, 32, Network.devices[kind].color)}`
       : kind === "home"
         ? `<circle r="20" fill="${c}" stroke="white" stroke-width="5"/>`
-        : `<rect x="-34" y="-34" width="68" height="68" rx="12" stroke="${c}" fill="white" stroke-width="9"/>${use("santa", 0, 0, 50)}`;
-    return `<g class="station ${kind} ${free ? "free" : ""} ${mount ? "mounted" : ""}" id="node${n.id}" data-id="${n.id}" role="button" tabindex="0" aria-label="${nodeName(n)}${kind === "home" ? "・家庭用ルーター内蔵・" + Network.name(n.job) : ""}" transform="${tr(this.local(n))} scale(${this.stationUnit(n)})">
+        : `<circle r="34" stroke="${c}" fill="white" stroke-width="9"/>${use("santa", 0, 0, 50)}`;
+    return `<g class="station ${kind} ${free ? "free" : ""}" id="node${n.id}" data-id="${n.id}" role="button" tabindex="0" aria-label="${nodeName(n)}${kind === "home" ? "・" + Network.name(n.job) : ""}" transform="${tr(this.local(n))} scale(${this.unit})">
         <g class="symbol">${mark}</g>
         <g class="body"><circle r="${rad}" fill="transparent"/>${html}
         ${meter} class="meter" pathLength="1" stroke-width="4" stroke-linecap="round" fill="none" visibility="hidden"/>
         <g class="queue"></g>
-        ${intro ? `<text class="placeLabel" text-anchor="${beside ? "end" : "middle"}" x="${labelX}" y="${labelY}">${label}</text>` : ""}
+        ${intro ? `<text class="placeLabel" text-anchor="middle" x="${labelX}" y="${labelY}">${label}</text>` : ""}
       </g></g>`;
   }
   // The map can slide under the controls. Pick an unoccupied part of the
@@ -925,15 +932,7 @@ class Board {
     const changed = [];
     let stations = "";
     for (const n of this.g.s.nodes) {
-      const mount = this.g.mountLink(n);
       const signature = [
-        n.x,
-        n.y,
-        mount?.id,
-        mount?.path[0].x,
-        mount?.path[0].y,
-        mount?.path.at(-1).x,
-        mount?.path.at(-1).y,
         n.job,
         n.level,
         !this.g.neighbors(n).length,
@@ -953,24 +952,14 @@ class Board {
         n,
         el,
         signature,
-        unit: this.stationUnit(n),
-        mounted: !!this.g.mountLink(n),
+        unit: this.unit,
         meter: el.querySelector(".meter"),
         queue: el.querySelector(".queue"),
       });
     }
     const newcomer = $("node" + newId);
     if (newcomer) {
-      const body = newcomer.querySelector(".body");
-      const node = this.g.nodes.get(newId);
-      const joint = this.g.mountLink(node);
-      if (joint && node.kind === "router") {
-        const a = this.local(node),
-          b = this.local(this.g.nodes.get(Network.other(joint, newId)));
-        body.style.setProperty("--latch-x", (a.x - b.x) * 0.14 + "px");
-        body.style.setProperty("--latch-y", (a.y - b.y) * 0.14 + "px");
-      }
-      body.classList.add("born");
+      newcomer.querySelector(".body").classList.add("born");
       if (newcomer.classList.contains("home") && !reduced.matches) {
         const color = COLORS[this.g.nodes.get(newId).job];
         newcomer.insertAdjacentHTML(
@@ -1018,19 +1007,12 @@ class Board {
   }
   clearPreview() {
     this.svg.classList.remove("drawing");
+    $("townGuide").classList.remove("crossing");
     if (this.replacing) {
       this.replacing.classList.remove("replacing");
       this.replacing = null;
     }
     $("preview").replaceChildren();
-    $("mountGuide").replaceChildren();
-    if (this.mountFace) {
-      const { el, transform } = this.mountFace;
-      el.setAttribute("transform", transform);
-      this.mountFace = null;
-    }
-    for (const el of this.svg.querySelectorAll(".mounting,.movingRouter"))
-      el.classList.remove("mounting", "movingRouter");
     for (const el of this.svg.querySelectorAll(".candidate,.bad")) el.classList.remove("bad", "candidate");
   }
   preview(a, p, b, path, invalid) {
@@ -1049,49 +1031,6 @@ class Board {
     const d = curved((path || Network.bends(a, b || this.world(p), 0.5)).map((p) => this.local(p)));
     $("preview").innerHTML =
       `<path d="${d}" stroke="${color}" stroke-width="${6 * this.unit}" fill="none" stroke-dasharray="9 8" stroke-linecap="round"/>`;
-  }
-  mountPreview(plan) {
-    this.clearPreview();
-    const { santa, router, error } = plan;
-    const a = this.local(santa),
-      b = this.local(plan);
-    const angle = (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI;
-    const color = error ? "#da383c" : "#00b984";
-    const preview = $("preview");
-    const face = $("node" + santa.id);
-    if (face) {
-      this.mountFace = { el: face, transform: face.getAttribute("transform") };
-      face.setAttribute("transform", tr(a));
-      face.classList.add("mounting");
-    }
-    if (router) $("node" + router.id)?.classList.add("movingRouter");
-    this.ghost("router", plan, !!error);
-    const ghost = preview.firstElementChild;
-    // Leave room for the illuminated side until the router slides into place.
-    ghost.setAttribute("transform", tr(point(a, b, 1.14)));
-    ghost.classList.add("mountGhost");
-    // Keep the instruction at a constant screen size, including at map zoom.
-    const price = plan.price && !this.g.s.sandbox ? "　" + plan.price + " pt" : "";
-    const caption = error ? "取り付け不可" : "離して取り付け" + price;
-    const width = error ? 112 : price ? 164 : 124;
-    const screen = this.screen(santa),
-      other = this.screen(plan);
-    const mid = (screen.x + other.x) / 2;
-    const labelX = clamp(mid, width / 2 + 5, this.w - width / 2 - 5) - screen.x;
-    const above = Math.min(screen.y, other.y) - 52 * this.scale - 22;
-    const below = Math.max(screen.y, other.y) + 58 * this.scale + 22;
-    const labelY = clamp(above < 28 ? below : above, 16, this.h - 16) - screen.y;
-    $("mountGuide").innerHTML = `<g transform="${tr(a)}">
-      <g class="mountFace" data-side="${angle}" data-ready="${!error}" transform="rotate(${angle})" fill="none" stroke-linecap="round">
-        <path d="M40 -23V23" stroke="${color}" stroke-width="15" opacity=".3"/>
-        <path d="M40 -23V23" stroke="${color}" stroke-width="8"/>
-        <path d="M40 -16V16" stroke="white" stroke-width="2.6"/>
-      </g>
-      <g transform="scale(${1 / this.scale}) translate(${labelX} ${labelY})">
-        <rect x="${-width / 2}" y="-14" width="${width}" height="28" rx="8" fill="${error ? "#96372d" : "#006454"}" stroke="white" stroke-width="1.5"/>
-        <text y="4.5" font-size="13" font-weight="750" text-anchor="middle" fill="white">${caption}</text>
-      </g>
-    </g>`;
   }
   ghost(kind, p, bad, job) {
     const sample = { ...p, id: 0, kind, job: kind === "santa" ? job : null, level: 0 };

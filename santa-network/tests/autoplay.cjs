@@ -27,6 +27,7 @@ function connectArea(g, h) {
     for (const n of [a, b]) if (g.neighbors(n).length >= portLimit(n) && !g.upgrade(n)) return false;
     return !!g.connect(a, b);
   };
+  if (g.s.outside?.phase === "offer" && !g.signISP()) return null;
   const root = ensure("isp", core);
   if (!join(root, core)) return null;
   const isp = ensure("isp", h);
@@ -34,12 +35,11 @@ function connectArea(g, h) {
   if (h.region === 1) return isp;
   // Each household has a router and may take its own optical drop.
   // Reuse an unfinished purchase when resuming after a budget shortage.
-  const olt = ensure("olt", isp);
-  if (!join(olt, isp)) return null;
   const onu =
     g.s.nodes.find((n) => n.region === h.region && n.kind === "onu" && g.neighbors(n).length < 2) ||
     buildNear(g, "onu", h);
-  return join(onu, olt) ? onu : null;
+  const olt = ensure("olt", isp);
+  return join(olt, isp) && join(onu, olt) ? onu : null;
 }
 function expand(g, savings = 0) {
   const s = g.s;
@@ -51,7 +51,7 @@ function expand(g, savings = 0) {
   }
   for (const h of g.homes()) {
     const supply = s.nodes.filter((n) => n.kind === "santa" && n.region === h.region && n.job === h.job);
-    if (supply.length || s.points < (h.region ? 180 : 65)) continue;
+    if ((h.region && !s.discovered.border) || supply.length || s.points < (h.region ? 180 : 65)) continue;
     const core = s.nodes.find((n) => n.kind === (h.region ? "isp" : "router") && n.region === h.region);
     let dest = core;
     if (h.region) {
@@ -62,7 +62,7 @@ function expand(g, savings = 0) {
       }
     }
     if (g.neighbors(dest).length === portLimit(dest)) g.upgrade(dest);
-    if (h.region) {
+    if (h.region && s.discovered.firewall) {
       const fw = buildNear(g, "firewall", dest);
       assert.ok(fw && g.connect(dest, fw));
       dest = fw;
@@ -73,6 +73,7 @@ function expand(g, savings = 0) {
   const options = [...s.links, ...s.nodes.filter((n) => n.kind !== "home")]
     .filter((n) => n.level < 3)
     .sort((a, b) => a.level - b.level);
+  if (!g.unlocked("research")) return;
   if (ROUTING[s.routing] && s.points >= ROUTING[s.routing][2] + 130) g.buyRouting();
   const technology = TECH[s.security];
   if (technology && s.points >= technology[2] + (s.security === 0 && s.delivered < 10 ? 80 : 40)) g.buyTech();

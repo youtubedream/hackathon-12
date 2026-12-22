@@ -4,7 +4,7 @@
 const fs = require("node:fs");
 const { bundle } = require("../build.cjs");
 
-async function exercise(width, height) {
+async function exercise(width, height, checkpoint) {
   const results = [];
   const check = (v, message) => {
     if (!v) throw Error(message);
@@ -158,8 +158,9 @@ async function exercise(width, height) {
         s.links.length === 1 &&
         !game.parent(h) &&
         game.parent(santa) === r &&
-        game.mountLink(r) === s.links[0],
-      "one unconnected family and a pre-mounted gateway",
+        Network.dist(r, santa) > 120 &&
+        !s.links[0].mounted,
+      "one unconnected family and a separate wired gateway",
     );
     check(
       $("dock").hidden && !!$("exampleWire") && !document.querySelector("header,h1"),
@@ -169,15 +170,14 @@ async function exercise(width, height) {
     const end = guide.getPointAtLength(guide.getTotalLength());
     check(
       Network.dist(end, board.local(r)) < 0.1 && $("hint").textContent.includes("ルーター"),
-      "the opening guide ends at the mounted router",
+      "the opening guide ends at the LAN router",
     );
     check(
       [santa, r].every((n) => {
         const p = board.screen(n);
         return $("node" + n.id).contains(document.elementFromPoint(p.x, p.y));
-      }) &&
-        svg.querySelectorAll("#stations .mounted .placeLabel").length === 2,
-      "both starter blocks have their own labels and can be selected",
+      }) && svg.querySelectorAll("#stations .placeLabel").length === 3,
+      "both starter stations have their own labels and can be selected",
     );
     const labels = [santa, r].map((n) => rect("#node" + n.id + " .placeLabel"));
     check(
@@ -292,9 +292,12 @@ async function exercise(width, height) {
         find("#trafficRows [aria-current]").dataset.no === "2",
       "selecting the reply updates the inspector and the active row together",
     );
-    check($("trafficHops").textContent.includes("ルーター " + r.id) &&
-      $("trafficHops").textContent.includes("復路") && $("trafficHops").textContent.includes("2 パケット"),
-      "the delivery inspector shows both legs and the actual response packets");
+    check(
+      $("trafficHops").textContent.includes("ルーター " + r.id) &&
+        $("trafficHops").textContent.includes("復路") &&
+        $("trafficHops").textContent.includes("2 パケット"),
+      "the delivery inspector shows both legs and the actual response packets",
+    );
     keydown("ArrowUp", $("trafficClose"));
     check(
       $("trafficResult").textContent === "送信" && $("trafficPrev").disabled,
@@ -332,8 +335,8 @@ async function exercise(width, height) {
     step(() => game.homes().length === 3);
     const h3 = game.homes()[2];
     check(
-      s.delivered === 6 && find("[data-tool=santa]") && find("[data-tool=security]"),
-      "specialists unlock at six",
+      s.delivered === 6 && !document.querySelector("[data-tool=santa],[data-tool=security]"),
+      "six deliveries do not unlock multiple tools",
     );
     check(!document.querySelector("#dock .requested"), "no prompt before anyone wants a console");
     drag(h3, r);
@@ -341,8 +344,10 @@ async function exercise(width, height) {
     const h4 = game.homes()[3];
     check(h4.job === "game" && s.delivered === 10, "console request at ten");
     drag(h4, santa);
-    check(!game.parent(h4) && $("notice").textContent.includes("別 LAN"),
-      "a cross-LAN drag explains why a router is needed");
+    check(
+      !game.parent(h4) && $("notice").textContent.includes("別 LAN"),
+      "a cross-LAN drag explains why a router is needed",
+    );
     check(
       find("[data-tool=santa]").classList.contains("requested"),
       "the first unmet console order lights the Santa category",
@@ -456,8 +461,10 @@ async function exercise(width, height) {
     );
     tapNode(r);
     check(!svg.classList.contains("selectedCable"), "selecting a station clears cable highlighting");
-    check(!document.querySelector("[data-policy]") && !document.querySelector("#commands [data-act=remove]"),
-      "the protected router does not choose application servers");
+    check(
+      !document.querySelector("[data-policy]") && !document.querySelector("#commands [data-act=remove]"),
+      "the protected router does not choose application servers",
+    );
     click("#panel .close");
     tapNode(h4);
     const policy = find("[data-policy=game]");
@@ -472,7 +479,7 @@ async function exercise(width, height) {
     click("#panel .close");
     board.fit();
     checkIcons();
-    step(() => s.points >= 50);
+    step(() => s.points >= 50 && game.unlocked("research"), 80);
     const before = s.points;
     click("[data-tool=security]");
     checkFit("research");
@@ -569,8 +576,8 @@ async function exercise(width, height) {
     click("#menu");
     click("[data-act=switch]");
     check(
-      s.sandbox && s.opening && game.homes().length === 1 && s.links[0].mounted,
-      "sandbox starts with a mounted router",
+      s.sandbox && s.opening && game.homes().length === 1 && !s.links[0].mounted,
+      "sandbox starts with a separate router",
     );
     click("#menu");
     click("[data-act=switch]");
@@ -917,7 +924,7 @@ async function exercise(width, height) {
         s.points === 0 &&
         s.delivered === 0 &&
         s.nodes.length === 3 &&
-        game.mountLink(s.nodes[0]) === s.links[0] &&
+        game.neighbors(s.nodes[0])[0] === s.links[0] &&
         !modal &&
         !logRows.length &&
         !$("noTraffic").hidden,
@@ -936,15 +943,17 @@ async function exercise(width, height) {
     check(
       !$("hardware").hidden &&
         find("[data-device=router]").disabled &&
-        !find("[data-device=relay]").disabled &&
-        !document.querySelector("[data-device=ix]"),
-      "a relay is affordable at three, later equipment is hidden",
+        !document.querySelector("[data-device=relay],[data-device=ix]"),
+      "devices stay hidden until their first use case",
     );
-    click("[data-device=relay]");
-    const placeRelay = board.screen(validSite("relay"));
-    pointer("down", placeRelay);
-    pointer("up", placeRelay);
-    check(s.nodes.at(-1).kind === "relay" && s.points === 10, "tap places the chosen relay exactly once");
+    click("[data-tool=router]");
+    step(() => s.points >= 40);
+    click("[data-tool=router]");
+    click("[data-device=router]");
+    const placeRouter = board.screen(validSite("router"));
+    pointer("down", placeRouter);
+    pointer("up", placeRouter);
+    check(s.nodes.at(-1).kind === "router" && s.points === 0, "tap places the chosen router exactly once");
     board.magnify(1.3);
     const accessible = (n) => {
       const { x, y } = board.screen(n);
@@ -978,8 +987,8 @@ async function exercise(width, height) {
     for (const [lesson, next] of [
       ["relay", "capacity"],
       ["capacity", "dc"],
-      ["dc", "mount"],
-      ["mount", "peering"],
+      ["dc", "isp"],
+      ["isp", "peering"],
       ["peering", "firewall"],
       ["firewall", "tls"],
       ["tls", null],
@@ -1035,52 +1044,16 @@ async function exercise(width, height) {
         click("[data-expand=game]");
         check(game.parent(s.nodes.at(-1)) === goal, "DC expansion includes the new LAN cable");
       }
-      if (lesson === "mount") {
+      if (lesson === "isp") {
         const router = s.nodes.find((n) => n.kind === "router");
-        const isp = s.nodes.find((n) => n.kind === "isp" && n.region === goal.region);
-        const side = game.routerMount(goal, board.tall ? "bottom" : "left", router);
-        const p = board.screen(side);
-        check([router, isp, goal, side].every(accessible), "router, ISP and mounting face are exposed");
-        const before = JSON.stringify(s);
-        pointer("down", board.screen(router), $("node" + router.id));
-        pointer("move", p);
+        const base = s.nodes.find((n) => n.kind === "isp" && n.region === 0);
+        check([router, base, goal, practice.home].every(accessible), "both pairs are accessible");
+        drag(practice.home, goal);
+        drag(router, base);
         check(
-          $("mountGuide").textContent.includes("離して取り付け"),
-          "a free side lights up before the drop",
+          game.route(practice.home)?.dst === s.nodes.find((n) => n.kind === "santa").id,
+          "the ISP pair connects the home to Santa",
         );
-        pointer("cancel", p);
-        check(
-          !$("mountGuide").childNodes.length && JSON.stringify(s) === before,
-          "cancelling the drag is free",
-        );
-        drag(router, side);
-        // Measure the settled layout rather than the initial slide on release.
-        const mountedNode = $("node" + router.id);
-        for (const animation of mountedNode.querySelector(".body").getAnimations()) animation.finish();
-        const routerBox = mountedNode.querySelector("rect.blockFace").getBoundingClientRect();
-        const serverBox = $("node" + goal.id).querySelector("rect.blockFace").getBoundingClientRect();
-        check(
-          $("node" + router.id).querySelector(".mountedPort") &&
-            Math.abs(serverBox.left - routerBox.right - 2 * board.scale) < 1 &&
-            Math.abs(routerBox.top - serverBox.top) < 1,
-          "the two blocks sit flush side by side with a visible connection light " +
-            JSON.stringify([routerBox.right, serverBox.left, routerBox.top, serverBox.top, board.scale]),
-        );
-        check(game.mountLink(goal) && game.parent(goal) === router, "the block and cable attach together");
-        check($("node" + router.id).classList.contains("mounted"), "an existing router can be docked");
-        const start = board.screen(router);
-        const away = { x: start.x - 9, y: start.y };
-        pointer("down", start, $("node" + router.id));
-        pointer("move", away);
-        check(!$("mountGuide").childNodes.length, "drawing a cable does not target the router's own socket");
-        pointer("up", board.screen(isp));
-        check(
-          game.route(practice.home)?.dst === goal.id,
-          "the built-in home gateway reaches the attached server",
-        );
-        const other = s.nodes.find((n) => n.kind === "santa" && n !== goal);
-        drag(router, other);
-        check(game.route(game.homes()[1])?.dst === other.id, "the second specialist shares the same router");
       }
       if (lesson === "peering") {
         const peer = s.nodes.find((n) => n.kind === "isp" && n.region === 1);
@@ -1147,65 +1120,7 @@ async function exercise(width, height) {
         banks() === savedBanks,
       "leaving the series restores the exact campaign, view, pause state and both saves",
     );
-    // Verify the same attachment coordinates in landscape and portrait.
     {
-      const mounting = Network.fresh(true);
-      const [block, existing, client] = mounting.s.nodes;
-      mounting.wire(client, block);
-      mounting.remove(mounting.neighbors(existing)[0]);
-      loadGame(mounting, 0, 1);
-      board.fit();
-      const noPurchase = JSON.stringify(s);
-      const side = board.screen({ x: block.x - 80, y: block.y });
-      const beginMove = () => {
-        pointer("down", board.screen(existing), $("node" + existing.id));
-        pointer("move", side);
-      };
-      beginMove();
-      check(
-        !!find('.mountFace[data-ready="true"]') && JSON.stringify(s) === noPurchase,
-        "eligible side lights up before the existing router moves",
-      );
-      pointer("cancel", side);
-      check(
-        !document.querySelector(".mountFace") && JSON.stringify(s) === noPurchase,
-        "cancelling a side attachment is free",
-      );
-      beginMove();
-      pointer("up", side);
-      check(
-        game.parent(block) === existing && game.mountLink(block) && s.nodes.length === 3,
-        "dropping on a face connects two separate parts",
-      );
-      check(
-        $("node" + client.id).querySelector(".homeRouter") && !document.querySelector(".mountFace"),
-        "the home includes a router and the highlight clears after attachment",
-      );
-      Inspection.open(existing);
-      click('[data-act="mounted-peer"]');
-      check(obj() === block, "the router can select its attached Santa");
-      click('[data-act="mounted-link"]');
-      check(obj() === game.mountLink(block), "the internal link is accessible for removal");
-      const gameTwo = Network.fresh(true);
-      gameTwo.wire(gameTwo.s.nodes[2], gameTwo.s.nodes[1]);
-      const newSite = gameTwo.add("santa", 560, 145, "game", true);
-      loadGame(gameTwo, 0, 1);
-      board.fit();
-      const widget = find('[data-tool="router"]');
-      const newSide = board.screen({ x: 480, y: 145 });
-      pointer("down", center('[data-tool="router"]'), widget, 0, "touch");
-      pointer("move", newSide, widget, 0, "touch");
-      check(!!find('.mountFace[data-ready="true"]'), "new router highlights the landing face on touch");
-      const blockPreview = find("#preview rect.blockFace").getBBox();
-      check(
-        blockPreview.width === blockPreview.height && blockPreview.width + 2 === Network.MOUNT_DISTANCE,
-        "the router preview keeps its square footprint",
-      );
-      pointer("up", newSide, widget, 0, "touch");
-      check(
-        game.mountLink(newSite) && game.parent(newSite).kind === "router",
-        "new palette router snaps and uses its built-in connector",
-      );
       const town = Network.fresh(true);
       const [server, site, subscriber] = town.s.nodes;
       const isp1 = town.add("isp", 810, 590, null, true);
@@ -1251,6 +1166,82 @@ async function exercise(width, height) {
           $("trafficHops").textContent.includes(Network.asName(isp2.asIndex)),
         "traffic details identify the integrated router and destination ISP",
       );
+    }
+    {
+      loadGame(Network.restore(checkpoint), 0, 1);
+      const t = s.outside,
+        home = game.nodes.get(t.home),
+        r = game.nodes.get(t.router);
+      const start = board.screen(home);
+      const midway = board.screen({ x: home.x - 95, y: home.y });
+      const open = () => {
+        pointer("down", start, $("node" + home.id));
+        pointer("move", midway);
+      };
+      const points = s.points;
+      open();
+      check($("townGuide").classList.contains("crossing"), "the boundary lights on a short drag");
+      pointer("cancel", midway);
+      check($("townOffer").hidden && !t.seen, "cancelling a drag never offers or charges a contract");
+      open();
+      pointer("up", midway);
+      const offer = $("townOffer");
+      check(!offer.hidden && !modal && s.points === points, "early release opens a live, unpaid quote");
+      check(
+        ["40 pt", "50 pt", "1軒 5 pt", "拠点ルーター"].every((text) => offer.innerText.includes(text)),
+        "both costs and both cable endpoints are shown in advance",
+      );
+      click("[data-act=town-close]");
+      drag(r, home);
+      check(!offer.hidden && s.points === points, "a reverse drag shows the same quote");
+      click("[data-act=town-sign]");
+      const local = game.nodes.get(t.local),
+        base = game.nodes.get(t.base);
+      const dashed = () => document.querySelectorAll("#townGuide .ispHint").length;
+      check(
+        offer.hidden && s.points === points - 40 && dashed() === 2 && game.links.has(t.trunk),
+        "one agreement buys two providers and exactly one trunk",
+      );
+      check([home, local, base, r].every(accessible), "all four cable targets remain reachable");
+      drag(home, local);
+      check(dashed() === 1 && !game.route(home), "only the second hint remains");
+      drag(base, r);
+      check(
+        !dashed() && s.points === points - 50 && game.route(home),
+        "the two manual lines activate service",
+      );
+      step(() => t.phase === "done");
+      check(game.homes().length === 9 && !s.announced, "a successful reply releases growth without a burst");
+      step(() => !!t.trial);
+      const second = game.nodes.get(t.trial.id);
+      check(!dashed() && offer.hidden && !modal && !t.trial.hint, "no automatic second-house walkthrough");
+      tapNode(second);
+      check(
+        !$("inspectNote").textContent.includes("ISP") && !$("inspectNote").textContent.includes("ONU"),
+        "selecting the second house does not disclose a provider",
+      );
+      click("#panel .close");
+      drag(second, r);
+      check(offer.hidden && t.trial.attempts[0]?.dest === r.id, "the first attempt is logged locally");
+      click("#growth");
+      check(
+        modal === "town" && $("modal").innerText.includes("ISP " + local.id),
+        "the player may ask for a hint",
+      );
+      click("#modal .close");
+      const initial = s.points;
+      drag(second, local);
+      check(
+        s.points === initial - 5 && game.parent(second) === local,
+        "an additional subscriber pays only 5 pt",
+      );
+      step(() => !!t.trial.delivered);
+      click("#deliveries");
+      check(
+        !!find(".townRecord") && find(".townRecord").textContent.includes("接続不可"),
+        "stats retain the attempted endpoints",
+      );
+      click("#modal .close");
     }
     const offline = new OfflineAudioContext(1, 24000, 24000);
     const sounds = await Promise.all(
@@ -1328,7 +1319,12 @@ function suite(source) {
 }
 const source = bundle().replace(
   "</body>",
-  () => "<script>(" + exercise.toString() + ")(/*test dimensions*/);</script></body>",
+  () =>
+    "<script>(" +
+    exercise.toString() +
+    ")(/*test dimensions*/," +
+    JSON.stringify(require("./preview.cjs").checkpoints().isp) +
+    ");</script></body>",
 );
 const doc = `<!doctype html><meta charset="utf-8"><title>Santa Network browser regression suite</title>
 <style>body{font:16px/1.6 system-ui;color:#243b47;background:#f5f9fa}pre{white-space:pre-wrap}iframe{border:0}</style>

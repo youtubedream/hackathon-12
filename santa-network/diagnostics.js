@@ -192,7 +192,7 @@ const Diagnostics = (() => {
       return issue(
         "lan",
         specialty + "の LAN が未接続",
-        "サンタの側面にルーターを取り付けるか、ルーターや DC スイッチへ線を引きます。",
+        "サンタからルーターや DC スイッチへ線を引きます。",
         servers[0],
       );
     if (g.s.routing < 2 && g.route(h, 0, { transit: true }))

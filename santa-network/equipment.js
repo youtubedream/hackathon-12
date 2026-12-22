@@ -5,8 +5,8 @@
 const Equipment = (() => {
   const stages = [
     ["最初の往復", "同じ LAN の家とサンタをつなぎ、手紙と応答を見よう"],
-    ["中継網", "中継点で複数の家を束ね、共有回線の混雑を見よう"],
-    ["網どうしの接続", "別の LAN の家はルーターへ。希望品に合うサンタを増やそう"],
+    ["中継網", "家からルーターに線を引き、配達を増やそう"],
+    ["網どうしの接続", "別の LAN の家はルーターへ。注文に合うサンタを用意しよう"],
     ["広域網", "家はルーター内蔵。家から ISP へつなぎ、ISP 同士を接続しよう"],
     ["光回線とデータセンター", "光の地域は家 → ONU → OLT → ISP とつなごう"],
   ];
@@ -43,7 +43,7 @@ const Equipment = (() => {
       3,
       0.22,
       2,
-      "サンタの側面に取り付けられます。複数のサンタで1台を共有できます。",
+      "サンタと LAN ケーブルで接続します。複数のサンタで1台を共有できます。",
     ),
     relay: node(
       "中継点",
@@ -196,11 +196,12 @@ const Equipment = (() => {
     }
     return state;
   }
-  const allowed = (s, kind) => s.sandbox || stage(s) >= devices[kind].unlock;
+  // Stage numbers describe the map. Equipment follows the problems encountered.
+  const allowed = (s, kind) => s.sandbox || (kind === "router" ? s.delivered >= 3 : !!s.discovered[kind]);
   const portLimit = (n) => {
     if (n.kind === "santa") return 2; // one direct client plus one LAN
     const spec = devices[n.kind];
-    return spec ? spec.ports + spec.increment * n.level : 1;
+    return spec ? spec.ports + spec.increment * n.level + Number(!!n.wanPort) : 1;
   };
   function pairError(a, b) {
     if (exchange(a) || exchange(b)) {

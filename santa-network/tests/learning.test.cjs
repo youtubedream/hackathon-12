@@ -71,31 +71,44 @@ test("direct clients and LAN clients share one server without using it as a rout
     assert.ok(copy(g));
   }
 });
-test("stages add equipment progressively without charging for a locked build", () => {
-  const { g } = opening(false);
+test("ports, individual orders and threats introduce separate tools without charging for locked builds", () => {
+  const { g, r } = opening(false);
   g.s.points = 2500;
-  assert.equal(g.stage(), 1);
-  assert.equal(g.add("relay", 110, 140), null);
-  assert.equal(g.s.points, 2500);
-  g.s.delivered = 3;
-  assert.equal(g.stage(), 2);
-  assert.ok(g.add("relay", 110, 140));
-  assert.equal(g.s.points, 2480);
-  assert.equal(g.add("switch", 300, 140), null);
   g.s.delivered = 6;
   assert.equal(g.stage(), 3);
-  assert.ok(g.add("switch", 300, 140));
-  assert.equal(g.add("isp", 500, 140), null);
+  assert.equal(g.add("relay", 110, 140), null);
+  assert.equal(g.s.points, 2500);
+  assert.deepEqual(
+    Object.keys(devices).filter((k) => hw.allowed(g.s, k)),
+    ["router"],
+  );
+  for (let i = 0; i < 2; i++) {
+    assert.ok(g.spawn());
+    chain(g, g.homes().at(-1), r);
+  }
+  assert.ok(!g.unlocked("specialization"));
+  g.spawn();
+  assert.ok(g.unlocked("specialization") && !g.unlocked("research"));
+  chain(g, g.homes().at(-1), r);
+  assert.ok(hw.allowed(g.s, "relay") && !hw.allowed(g.s, "switch"));
+  const server = add(g, "santa", 190, 390, "game");
+  chain(g, server, r);
+  assert.ok(hw.allowed(g.s, "switch") && !hw.allowed(g.s, "dns"));
+  g.spawn();
+  assert.ok(hw.allowed(g.s, "dns") && !g.unlocked("research"));
+  g.spawn();
+  g.spawn();
+  assert.ok(g.unlocked("research"));
+  assert.ok(!hw.allowed(g.s, "firewall"));
+  g.s.nextRisk = 12;
+  g.threats();
+  assert.ok(hw.allowed(g.s, "firewall"));
   g.openRegion();
   assert.equal(g.stage(), 4);
-  assert.ok(g.add("isp", 500, 140));
-  assert.equal(g.add("olt", 710, 140), null);
-  g.openRegion();
-  assert.equal(g.stage(), 5);
-  assert.ok(g.add("olt", 710, 140));
-  assert.ok(Object.keys(devices).every((k) => hw.allowed(g.s, k)));
+  for (const kind of ["isp", "ix", "transit", "border"]) assert.ok(!hw.allowed(g.s, kind));
   assert.ok(copy(g));
 });
+
 function wide(middle = "ix") {
   const { g, r, h, t } = opening();
   g.remove(g.neighbors(t)[0]);
@@ -213,6 +226,7 @@ test("adding a PC at a data center is an ordinary refundable server and LAN purc
   const { g, r } = opening(false);
   g.s.delivered = 10;
   g.s.points = 134;
+  g.discover("switch");
   const sw = g.add("switch", 740, 630);
   chain(g, sw, r);
   assert.equal(g.s.points, 64);

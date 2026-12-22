@@ -221,26 +221,9 @@ main {
   stroke: var(--paper);
   stroke-width: 5;
   stroke-linejoin: round;
-  font-size: 13.5px;
+  font-size: var(--opening-font, 13.5px);
   letter-spacing: 0.055em;
   font-weight: 800;
-}
-/* The mounted pair uses fixed map dimensions. Keep the captions legible
-   at phone scale and move them apart when both are under the blocks. */
-.mounted .placeLabel { font-size: var(--starter-font, 13.5px); }
-.mounted.santa .placeLabel[text-anchor="middle"] { transform: translateX(calc(13.5px - 1em)); }
-.mounted.router .placeLabel[text-anchor="middle"] { transform: translateX(calc(1em - 13.5px)); }
-.station.movingRouter {
-  opacity: 0.3;
-}
-@media (prefers-reduced-motion: no-preference) {
-  .station.router.mounted .body.born { animation: latch 0.22s ease-out; }
-}
-@keyframes latch {
-  from { transform: translate(var(--latch-x), var(--latch-y)); }
-  55% { transform: translate(0, 0) scale(.97); }
-  80% { transform: scale(1.02); }
-  to { transform: scale(1); }
 }
 .station .wish {
   pointer-events: auto;
@@ -1709,13 +1692,13 @@ dialog[data-view="areas"] > .secondary {
 .station .symbol {
   display: none;
 }
-.far #stations .station:not(.free, .selected, .candidate, .bad, .blocked, .mounting) .body {
+.far #stations .station:not(.free, .selected, .candidate, .bad, .blocked) .body {
   display: none;
 }
-.far #stations .station:not(.free, .selected, .candidate, .bad, .blocked, .mounting) .symbol {
+.far #stations .station:not(.free, .selected, .candidate, .bad, .blocked) .symbol {
   display: block;
 }
-.far .station:is(.blocked, .free, .selected, .candidate, .bad):not(.mounting, .mounted, .ghost) .body {
+.far .station:is(.blocked, .free, .selected, .candidate, .bad) .body {
   scale: var(--mark-size);
   transform-origin: 0 0;
 }
@@ -2454,14 +2437,5 @@ dialog[data-view="probe"] > h2 { margin-bottom: 12px; }
   .station:hover .lanMark { display: inline; }
 }
 
-/* Side attachment remains aligned with the two physical blocks at every zoom. */
-#stations .station.mounting .halo { opacity: .65; }
-#preview .mountGhost { opacity: .94; }
-#mountGuide .mountFace[data-ready="true"] { filter: drop-shadow(0 0 5px #36d9a3); }
-@media (prefers-reduced-motion: no-preference) {
-  .mountedPort rect { animation: latch-light .45s ease-out; }
-  @keyframes latch-light { from { fill: white; } to { fill: #58e7ba; } }
-}
 .legAS { margin-top: 4px; font-size: 12px; color: #06645e; font-weight: 700; overflow-wrap: anywhere; }
 .legAS:empty { display: none; }
-#notice.belowMount { top: 54%; }

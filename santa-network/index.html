@@ -17,16 +17,16 @@
         id="map"
         xmlns="http://www.w3.org/2000/svg"
         role="application"
-        aria-label="配送マップ。家はルーター内蔵です。両端をドラッグかタップで接続し、拠点ルーターはサンタの側面に取り付けられます。"
+        aria-label="配送マップ。家はルーター内蔵です。設備同士をドラッグかタップで接続します。"
       >
         <g id="terrain"></g>
         <g id="regions" aria-hidden="true"></g>
         <g id="tracks"></g>
         <g id="guide" aria-hidden="true"></g>
         <g id="traffic"></g>
+        <g id="townGuide" pointer-events="none" aria-hidden="true"></g>
         <g id="stations"></g>
         <g id="preview"></g>
-        <g id="mountGuide" pointer-events="none" aria-hidden="true"></g>
         <g id="fx"></g>
       </svg>
       <div id="frost" aria-hidden="true"></div>
@@ -64,6 +64,14 @@
       <div id="modeTag"></div>
       <div id="notice" role="status"></div>
       <div id="hint"></div>
+      <section id="townOffer" aria-label="町外配送の契約" hidden>
+        <button class="dismiss" data-act="town-close" aria-label="契約せず地図に戻る">×</button>
+        <h2>町の外へ届けるには</h2>
+        <p>町をまたぐ回線は、両方の町の通信事業者（ISP）が用意します。あなたが引くのは次の2本です。</p>
+        <ol><li>子供の家 → 地元の ISP</li><li>サンタ側の ISP → 拠点ルーター</li></ol>
+        <div class="townPrices"></div>
+        <button class="townSign" data-act="town-sign"></button>
+      </section>
       <button hidden id="risk" data-act="security"></button>
       <button id="growth" data-act="stats" title="次の家までの配達数">
         <span id="goaltext" class="goaltext">次の家まで</span>

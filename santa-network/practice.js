@@ -25,12 +25,12 @@ const Practice = (() => {
       hint: "紫の SW は DC スイッチです。選んで「PC 増設」のゲーム機を押します。手紙が追加したサンタに届き、青い家へプレゼントが戻ります。",
       why: "回線が空いていても、希望品を作れるサーバーが必要です。PC の増設でゲーム機の注文が届くようになりました。",
     },
-    mount: {
+    isp: {
       chapter: 5,
-      title: "サンタにルーターを取り付ける",
-      goal: "赤いサンタにルーターを付けて ISP へ",
-      hint: "地図のルーターを赤いサンタの側面へドラッグし、緑に光ったら離します。そのルーターと近くの ISP を回線でつなぐと、おもちゃが届きます。青いサンタも同じルーターにつなげます。",
-      why: "家には家庭用ルーターが入っています。2軒の家が同じ ISP に加入し、IX で別の地域と通信できます。拠点のルーターから青いサンタにも線を引けば、ゲーム機も届けられます。",
+      title: "ISP を通って町の外へ",
+      goal: "家と拠点をそれぞれ ISP へ",
+      hint: "家から近くの ISP へ線を引き、もう一方の ISP を拠点ルーターにつなぎます。町の間の回線は開通済みです。",
+      why: "家の中には家庭用ルーターがあります。同じ町の家が増えたら、同じ ISP にもう1本つなげば届けられます。",
     },
     peering: {
       chapter: 5,
@@ -63,18 +63,15 @@ const Practice = (() => {
         if (!g.connect(nodes[i - 1], nodes[i])) throw Error("Invalid practice route: " + id);
     };
     let home, router, santa, target;
-    if (id === "mount") {
-      home = node("home", 445, 220, "toy");
-      const blue = node("home", 445, 565, "game");
-      const isp = node("isp", 730, 390);
-      const ix = node("ix", 1000, 390);
+    if (id === "isp") {
+      santa = node("santa", 430, 355, "toy");
+      router = node("router", 710, 460);
+      const base = node("isp", 970, 350);
       g.openRegion();
-      const peer = node("isp", 1280, 390);
-      router = node("router", 1450, 210);
-      target = santa = node("santa", 1670, 390, "toy");
-      node("santa", 1670, 600, "game");
-      connect(home, isp, ix, peer);
-      connect(blue, isp);
+      target = node("isp", 1300, 350);
+      home = node("home", 1570, 460, "toy");
+      connect(santa, router);
+      connect(base, target);
     } else if (id === "peering") {
       home = node("home", 145, 235, "toy");
       const blue = node("home", 145, 560, "game");
@@ -86,7 +83,8 @@ const Practice = (() => {
       g.openRegion();
       const peer = node("isp", 1300, 400);
       santa = node("santa", 1840, 270, "toy");
-      router = g.attachRouter(santa, "left");
+      router = node("router", 1600, 270);
+      connect(santa, router);
       const consoles = node("santa", 1930, 540, "game");
       connect(home, isp, provider, peer, router);
       connect(blue, onu, olt, isp);
@@ -148,12 +146,7 @@ const Practice = (() => {
           const link = g.links.get(edge);
           return link.level > 0 && [link.a, link.b].includes(santa.id);
         });
-      if (id === "mount")
-        return (
-          e.id === home.id &&
-          e.route.includes(g.mountLink(santa)?.id) &&
-          stops(e).some((n) => n.kind === "ix")
-        );
+      if (id === "isp") return e.id === home.id && stops(e).filter((n) => n.kind === "isp").length === 2;
       if (id === "peering") return stops(e).some((n) => n.kind === "ix");
       if (e.id !== home.id) return false;
       if (id === "firewall") return stops(e).some((n) => n.kind === "firewall" && n.filterMode === "block");

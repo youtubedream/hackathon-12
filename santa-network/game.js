@@ -79,7 +79,6 @@ let speed = saved && !s.opening ? 0 : 1,
 let context, master;
 let practice = null,
   returnGame = null;
-let shownStage = game.stage();
 const buffers = new Map(),
   playing = new Set(),
   playedAt = new Map();
@@ -170,6 +169,7 @@ const riskNow = () =>
 const atRisk = () => (s.announced && game.defense(s.risk, s.warningHome).status !== "blocked") || !!riskNow();
 const advanced = () => game.unlocked("build");
 const specialist = () => game.unlocked("specialization");
+const toolOpen = (id) => (id === "santa" ? specialist() : id !== "security" || game.unlocked("research"));
 let shownPoints = null,
   goalKey = "",
   toolKey = "";
@@ -216,7 +216,9 @@ function updateHardware() {
   if (!category) return;
   category.setAttribute("aria-expanded", hardwareOpen);
   if (!hardwareOpen) return;
-  const signature = [s.sandbox, game.stage()].join("/");
+  const signature = Object.keys(devices)
+    .filter((k) => hw.allowed(s, k))
+    .join("/");
   const list = $("deviceList");
   if (deviceKey !== signature) {
     deviceKey = signature;
@@ -295,12 +297,19 @@ function updateTools() {
   dock.hidden = !advanced();
   if (dock.hidden) return;
   const selectedDevice = isDevice(tool) ? tool : "router";
-  const signature = [s.sandbox, specialist(), chosen, tool === "santa", selectedDevice].join("/");
+  const signature = [
+    s.sandbox,
+    specialist(),
+    toolOpen("security"),
+    chosen,
+    tool === "santa",
+    selectedDevice,
+  ].join("/");
   if (signature !== toolKey) {
     toolKey = signature;
     bar.innerHTML = tools
       .map(([id, ic, label, desc], i) => {
-        if (!specialist() && ["security", "santa"].includes(id)) return "";
+        if (!toolOpen(id)) return "";
         if (id === "router") {
           const spec = devices[selectedDevice];
           ic = spec.icon;
@@ -344,10 +353,7 @@ function updateTools() {
     b.classList.toggle("short", !game.canPay(COST[id === "router" ? selectedDevice : id] || 0));
     if (id === "router") {
       b.classList.toggle("hasChoice", game.canPay(COST.relay));
-      b.setAttribute(
-        "aria-description",
-        "押すと設備一覧を開きます。ルーターをサンタの側面にドラッグすると取り付けられます。",
-      );
+      b.setAttribute("aria-description", "押すと中継点などの設備を選べます。ドラッグですぐ設置できます。");
     }
     if (id === "security") b.classList.toggle("warning", atRisk());
   }
@@ -363,6 +369,47 @@ function updateTools() {
     subs.style.left = item.offsetLeft + item.offsetWidth / 2 + "px";
   }
 }
+const townPrice = Network.ISP_FEE + COST.link * 2;
+function townOffer() {
+  if (s.outside?.phase !== "offer") return;
+  setTool("select");
+  s.outside.seen = true;
+  $("townGuide").classList.add("lit");
+  const offer = $("townOffer");
+  offer.querySelector(".townPrices").innerHTML = `<div><b>初回の合計</b><b>${townPrice} pt</b></div>
+    <small>契約 ${Network.ISP_FEE} pt ＋ 回線 ${COST.link} pt × 2本</small>
+    <div>同じ町での追加<b>1軒 ${COST.link} pt</b></div>`;
+  offer.hidden = false;
+  clearNotice();
+  hud();
+  offer.querySelector(".dismiss").focus({ preventScroll: true });
+}
+function townRecord() {
+  const t = s.outside;
+  if (!t) return "";
+  const tr = t.trial;
+  const time = (n) => (n === undefined ? "未完了" : n.toFixed(1) + " 秒");
+  const attempts = tr?.attempts
+    .map((a) => {
+      const dest = a.dest
+        ? (devices[a.kind]?.label || (a.kind === "home" ? "家" : "サンタ")) + " " + a.dest
+        : "地図の途中";
+      return `<li>${time(a.at)}　${dest} ・ ${a.result === "connected" ? "接続" : a.result === "released" ? "線を離した" : "接続不可"}</li>`;
+    })
+    .join("");
+  return `<details class="townRecord"><summary>町外配送の記録</summary>
+    <p>家が現れてからのゲーム内時間です。この端末のセーブに保存します。</p>
+    ${row("1軒目の初配達", time(t.delivered))}
+    ${
+      tr
+        ? row("2軒目の初接続", time(tr.connected)) +
+          row("2軒目の初配達", time(tr.delivered)) +
+          row("ヒントを開いた時刻", tr.hint === undefined ? "未使用" : time(tr.hint)) +
+          `<ol>${attempts}</ol>`
+        : ""
+    }
+    </details>`;
+}
 function updateGoal() {
   const bar = $("growth");
   if (practice) {
@@ -374,12 +421,41 @@ function updateGoal() {
     bar.setAttribute("aria-label", label + "。練習の説明を開く");
     return;
   }
-  if (bar.dataset.act === "mission") {
+  const t = s.outside;
+  if (!$("townOffer").hidden) {
+    const sign = $("townOffer").querySelector(".townSign");
+    sign.disabled = !game.canPay(townPrice);
+    sign.textContent = sign.disabled
+      ? `あと ${townPrice - s.points} pt ・ 既存の家の配達で貯めよう`
+      : `ISP と契約する　${Network.ISP_FEE} pt`;
+  }
+  if (game.teachingISP() || (t?.trial && t.trial.delivered === undefined)) {
+    const pending = game.ispWires().length;
+    const label =
+      t.phase === "offer"
+        ? t.seen
+          ? "町外配送の料金を見る"
+          : "町の外の家へ届けよう"
+        : t.phase === "wiring"
+          ? pending
+            ? `点線に沿って接続　残り${pending}本`
+            : "町外への初配達を見よう"
+          : "町外の2軒目　ヒント";
+    setText("goaltext", label);
+    bar.dataset.act = "town";
+    bar.classList.remove("scheduled", "achieved");
+    bar.title = "町外配送の案内を開く";
+    bar.setAttribute("aria-label", label + "。町外配送の案内を開く");
+    goalKey = "";
+    return;
+  }
+  if (bar.dataset.act !== "stats") {
     bar.dataset.act = "stats";
     bar.title = "次の家までの配達数";
     bar.classList.remove("achieved");
   }
-  const { remaining, done, total, n } = game.growth();
+  const { done, total, n, remaining: gap } = game.growth();
+  const remaining = t?.phase === "done" && !t.trial ? 0 : gap;
   const delay = remaining === 0 && s.nextHome > s.time ? Math.ceil(s.nextHome - s.time) : 0;
   const key = [done, total, delay, n].join("/");
   if (goalKey === key) return;
@@ -535,6 +611,14 @@ function handleEvents() {
         best = s.delivered;
         write(".best", best);
       }
+    } else if (e.type === "tip") {
+      if (!game.teachingISP()) notice(e.text);
+    } else if (e.type === "outsideDone") {
+      $("townOffer").hidden = true;
+      board.townGuide();
+      if (!board.manual) board.fit();
+      notice("町の外へ初配達！　次は同じ町にもう1軒増えます");
+      playSound("improve");
     } else if (e.type === "changed") {
       board.redraw(e.id);
       notice("サンタの専門を変更しました");
@@ -546,19 +630,14 @@ function handleEvents() {
 
       const newHome = game.nodes.get(e.id);
       if (!s.sandbox) {
-        const stage = game.stage();
-        if (game.homes().length === 4) notice("別 LAN の家です。ゲーム機サンタ側のルーターへ接続");
-        else if (game.needsTLS(newHome)) notice("鍵のある家は HTTPS を希望。研究で TLS を導入できます");
-        else if (stage > shownStage) {
-          const news = {
-            2: "同じ LAN の家が増えました。中継点で回線を共有できます",
-            3: "専門サンタ、研究、FW・DNS・DC スイッチを解放",
-            4: "家はルーター内蔵。家 → ISP とつなぎ、ISP 同士を接続",
-            5: "光の地域です。家 → ONU → OLT → ISP の順に接続",
-          };
-          notice(news[stage]);
-        }
-        shownStage = stage;
+        const count = game.homes().length;
+        if (count === 4) notice("ゲーム機の注文です。「サンタ」でゲーム機を選び、ルーターにつなごう");
+        else if (count === 5)
+          notice("名前で届く注文です。DNS をルーターにつなぐと次の問い合わせが速くなります");
+        else if (count === 7) notice("「研究」で通信を守る技術を準備できます");
+        else if (game.needsTLS(newHome)) notice("鍵の家には HTTPS が必要です。「研究」で TLS を導入しよう");
+        else if (s.outside?.home === e.id) notice("町の外に家が増えました。家から線を引いてみよう");
+        else if (count === Network.HOMES_PER_AREA * 2 + 1) notice("光回線の町です。まず家と ONU をつなごう");
       }
       playSound("home");
     } else if (e.type === "recovered") {
@@ -599,6 +678,7 @@ function run() {
     if (Dismantle.subject) Dismantle.place();
   };
   setTool("select");
+  board.focusWiring();
   if (s.ended) show("over");
   let prev = performance.now(),
     debt = 0,
@@ -681,7 +761,11 @@ function stats(over = false) {
   const byJob = (key) => homes.filter((n) => n.job === key).length;
   const gap = game.growth().remaining;
   const playing = over ? "今回の配達" : "配達成功";
-  const next = gap ? "あと " + format(gap) + " 件" : Math.max(0, Math.ceil(s.nextHome - s.time)) + " 秒後";
+  const next = game.teachingISP()
+    ? "町外の初配達後"
+    : gap && !(s.outside?.phase === "done" && !s.outside.trial)
+      ? "あと " + format(gap) + " 件"
+      : Math.max(0, Math.ceil(s.nextHome - s.time)) + " 秒後";
   return `<div class="record">
       <div><small>${playing}</small><div class="big">${icon("giftfull")}${format(s.delivered)} <small>件</small></div></div>
       <div class="best"><small>最高記録</small><b>${format(s.sandbox ? best : Math.max(best, s.delivered))} 件</b></div>
@@ -704,6 +788,7 @@ function stats(over = false) {
       ${s.sandbox ? "" : row("被害 / 防御成功", format(s.incidents) + " 件 / " + format(s.blocked) + " 件")}
       ${s.queries ? row("DNS キャッシュ命中", format(s.cacheHits) + " / " + format(s.queries) + " 件") : ""}
     </div>
+    ${townRecord()}
     <div class="stageMemo"><b>${practice ? "練習　" + practice.topic.title : s.sandbox ? "全設備を解放" : "STAGE " + game.stage() + "　" + hw.stages[game.stage() - 1][0]}</b>
       <p>${practice ? (practice.done ? practice.topic.why : practice.topic.hint) : s.sandbox ? "最初の接続後に「ルーター」で設備を選べます。" : hw.stages[game.stage() - 1][1]}</p></div>`;
 }
@@ -775,6 +860,21 @@ function show(type) {
     html = Handbook.render(type);
   } else if (type === "areas") {
     html = areaOverview();
+  } else if (type === "town") {
+    const t = s.outside;
+    const second = t.phase === "done";
+    const local = game.nodes.get(t.local) || s.nodes.find((n) => n.kind === "isp" && n.region === 1);
+    if (second) game.trialHint();
+    html =
+      title("route", second ? "同じ町の家を追加" : "町の外への配線") +
+      `<p>${
+        second
+          ? local
+            ? `新しい家から、同じ町の ISP ${local.id} に1本つなぎます。追加料金は ${COST.link} pt です。`
+            : "地元の ISP を置き直して、サンタ側の ISP につなぎます。"
+          : `家と地元の ISP ${t.local}、サンタ側の ISP ${t.base} と拠点ルーターをそれぞれつなぎます。どちらからでも始められます。`
+      }</p>
+      ${townRecord()}${button("close", "地図に戻る", "primary")}`;
   } else if (type === "mission") {
     const { topic, done, id } = practice;
     const ids = Object.keys(Practice.topics);
@@ -788,6 +888,7 @@ function show(type) {
         ${button("leave-practice", "練習を終了")}
       </div>`;
   } else if (type === "probe") {
+    if (obj()?.id === s.outside?.trial?.id) game.trialHint();
     html = Reports.probe(game, obj());
   } else if (type === "security") {
     html = Research.render(previous !== "security");
@@ -853,10 +954,10 @@ function loadGame(next, pace, preferred) {
   resetSelection();
   Results.reset();
   $("modal").close();
+  $("townOffer").hidden = true;
   modal = "";
   menuChild = false;
   game = next;
-  shownStage = game.stage();
   s = game.s;
   TrafficLog.reset();
   board.g = game;
@@ -875,6 +976,7 @@ function loadGame(next, pace, preferred) {
   gesture = null;
   pinch = null;
   setTool("select");
+  board.focusWiring();
   if (s.ended) show("over");
 }
 function beginPractice(id, fromURL = false) {
@@ -887,19 +989,8 @@ function beginPractice(id, fromURL = false) {
   }
   practice = lesson;
   loadGame(practice.game, 1, 1);
-  // A two-region map can make the connection points too small on phones.
-  // Keep the gateway, both specialists and the drag target clear of the HUD.
-  if (id === "mount" && board.scale < 0.53) {
-    const short = board.h <= 520 && !board.tall;
-    const top = short ? 44 : 90;
-    const bottom = board.h - (short ? 88 : 210);
-    const fit = Math.min((board.w - 32) / 500, (bottom - top) / 500);
-    board.center = board.local({ x: 1475, y: 405 });
-    board.magnify(clamp(fit, 0.35, 0.62) / board.base);
-    board.pan.y = (top + bottom) / 2 - board.mid.y;
-    board.transform();
-    board.draw();
-  }
+  // The full map spans two regions. Give the two peering ports a large
+  // enough touch target on a phone. The existing fit control shows all hops.
   if (id === "peering" && board.scale < 0.48) {
     const top = board.h < 520 ? 38 : 96;
     const bottom = $("growth").getBoundingClientRect().top - 30;
@@ -945,6 +1036,22 @@ function changeSpecialty(n, job) {
 function action(act) {
   const n = obj();
   switch (act) {
+    case "town":
+      if (s.outside?.phase === "offer") townOffer();
+      else if (s.outside) show("town");
+      break;
+    case "town-close":
+      $("townOffer").hidden = true;
+      $("growth").focus({ preventScroll: true });
+      break;
+    case "town-sign":
+      if (!game.signISP()) return notice("境界付近に ISP を置く空き地が必要です", true);
+      $("townOffer").hidden = true;
+      setTool("select");
+      finish("", 0, true, "build");
+      board.fit();
+      board.focusWiring();
+      break;
     case "toggle":
       changeSpeed(speed ? 0 : prior);
       break;
@@ -1014,12 +1121,6 @@ function action(act) {
       if (!links.length) return;
       finish(links.length + " 軒を接続しました", 0, true, "cable");
       Inspection.open(n);
-      break;
-    }
-    case "mounted-peer":
-    case "mounted-link": {
-      const line = game.mountLink(n);
-      if (line) Inspection.open(act === "mounted-link" ? line : game.nodes.get(Network.other(line, n.id)));
       break;
     }
     case "ingress":
@@ -1151,13 +1252,23 @@ function chooseSource(n) {
   board.select(n.id);
   hud();
 }
+function crossingTown(a, p) {
+  const t = s.outside;
+  if (t?.phase !== "offer") return false;
+  const x = board.world(p).x;
+  // Detect intent even if the player lets go between the house and the border.
+  return a.id === t.home ? x < a.x - 32 : a.region === 0 && x >= Network.region(0).x + Network.AREA_W / 2;
+}
 function wire(a, b) {
+  if (s.outside?.phase === "offer" && a.region !== b.region && [a.id, b.id].includes(s.outside.home))
+    return townOffer();
   if (a === b) {
     setTool("select");
     return;
   }
   const error = game.wireError(a, b);
   if (error) {
+    game.recordTrial(a, b, "rejected");
     notice(error, true);
     board.clearPreview();
     return;
@@ -1168,31 +1279,7 @@ function wire(a, b) {
   setTool("select");
   finish("", e.id, true, "cable");
 }
-function showBuild(kind, p, job) {
-  const mount = kind === "router" && game.mountPlan(p);
-  if (mount) return board.mountPreview(mount);
-  board.clearPreview();
-  board.ghost(kind, p, !!game.placeError(kind, p.x, p.y), job);
-}
-function latch(plan, multiple = false) {
-  board.clearPreview();
-  if (plan.error) {
-    notice(plan.error, true);
-    return false;
-  }
-  const router = game.attachRouter(plan.santa, plan.face, plan.router);
-  if (!router) return false;
-  setTool(multiple && game.canPay(COST.router) ? "router" : "select");
-  clearNotice();
-  const hint = practice?.id === "mount" ? "次は ISP に接続" : "外線はルーターへ";
-  finish(s.opening ? "" : hint, router.id, true, "cable");
-  const y = Math.max(board.screen(router).y, board.screen(plan.santa).y);
-  if (y < board.h * 0.44) $("notice").classList.add("belowMount");
-  return true;
-}
 function build(kind, p, multiple = false) {
-  const mount = kind === "router" && game.mountPlan(p);
-  if (mount) return latch(mount, multiple);
   const error = game.placeError(kind, p.x, p.y);
   if (error) {
     notice(error, true);
@@ -1291,7 +1378,7 @@ dock.addEventListener("pointermove", (e) => {
   dock.classList.add("lifting");
   board.svg.dataset.tool = cursor(held.kind);
   const q = snap(p);
-  showBuild(held.kind, q, held.job);
+  board.ghost(held.kind, q, !!game.placeError(held.kind, q.x, q.y), held.job);
 });
 function releasePalette(e) {
   const held = paletteDrag;
@@ -1361,17 +1448,13 @@ function scrollWire(now, elapsed) {
   board.transform();
   linkPreview(drag.start, p);
 }
-function dragMount(a, p) {
-  if (a.kind !== "router" || tool !== "select" || src) return null;
-  const hit = board.nearest(p, 23);
-  if (hit && hit.kind !== "santa" && hit !== a) return null;
-  const plan = game.mountPlan(board.world(p), a);
-  if (plan?.link?.mounted && plan.x === a.x && plan.y === a.y) return null;
-  return plan;
-}
 function linkPreview(a, p) {
-  const mount = dragMount(a, p);
-  if (mount) return board.mountPreview(mount);
+  if (crossingTown(a, p)) {
+    if (gesture) gesture.crossed = true;
+    board.preview(a, p, null, null, false);
+    $("townGuide").classList.add("crossing");
+    return;
+  }
   const b = board.nearest(p, 42);
   if (!b || b === a) {
     board.preview(a, p, null, null, false);
@@ -1461,7 +1544,7 @@ svg.addEventListener("pointermove", (e) => {
     if (!gesture.moved) return;
     if (!gesture.panOnly && building()) {
       const q = snap(p);
-      showBuild(tool, q, chosen);
+      board.ghost(tool, q, !!game.placeError(tool, q.x, q.y), chosen);
     } else if (gesture.start) linkPreview(gesture.start, p);
     else if (gesture.mayPan) {
       svg.classList.add("panning");
@@ -1476,7 +1559,7 @@ svg.addEventListener("pointermove", (e) => {
   } else if (src) linkPreview(src, p);
   else if (building()) {
     const q = snap(p);
-    showBuild(tool, q, chosen);
+    board.ghost(tool, q, !!game.placeError(tool, q.x, q.y), chosen);
   }
 });
 function endPointer(e) {
@@ -1493,11 +1576,11 @@ function endPointer(e) {
   const p = position(e);
   if (!drag.moved || building()) tap(drag.n, p, e.shiftKey);
   else if (drag.start) {
-    const mount = dragMount(drag.start, p);
-    if (mount) return latch(mount);
     const b = board.nearest(p, 42);
-    if (b) wire(drag.start, b);
+    if (drag.crossed || crossingTown(drag.start, p)) return townOffer();
+    if (b && b !== drag.start) wire(drag.start, b);
     else {
+      game.recordTrial(drag.start, null, "released");
       resetSelection();
       hud();
     }
@@ -1528,6 +1611,10 @@ svg.addEventListener(
   { passive: false },
 );
 document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && !$("townOffer").hidden && !modal) {
+    action("town-close");
+    return;
+  }
   if (e.metaKey || e.ctrlKey || e.altKey) return;
   if (!modal && e.key === "Escape" && (e.repeat || TrafficLog.collapse() || Inspection.dismiss())) {
     e.preventDefault();
@@ -1572,7 +1659,7 @@ document.addEventListener("keydown", (e) => {
   else if (/^[1-6]$/.test(e.key)) {
     const action = tools[+e.key - 1][0];
     if (!advanced() && action !== "select" && action !== "link") return;
-    if (!specialist() && ["security", "santa"].includes(action)) return;
+    if (!toolOpen(action)) return;
     if (action === "router" && game.canPay(COST.router)) {
       setTool(tool === "router" ? "select" : "router");
       return;

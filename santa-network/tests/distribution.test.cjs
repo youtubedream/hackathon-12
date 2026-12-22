@@ -165,6 +165,7 @@ test("preview checkpoints use an isolated game, normal upgrades and an actual fi
     growth = restore(data.research),
     final = restore(data.end);
   assert.ok(guide && early && growth && final);
+  assert.equal(restore(data.isp).s.outside.phase, "offer");
   assert.ok(guide.homes().some((n) => n.job === "game"));
   assert.ok(!guide.s.nodes.some((n) => n.kind === "santa" && n.job === "game"));
   assert.ok(guide.canPay(60) && !guide.s.consoleIntroduced);
@@ -177,5 +178,5 @@ test("preview checkpoints use an isolated game, normal upgrades and an actual fi
   const page = preview();
   assert.match(page, /<iframe sandbox="allow-scripts [^"]+"/);
   assert.doesNotMatch(page, /allow-same-origin|santa-network\.v3/);
-  assert.equal(page.match(/<a href="#\w+" data-scene=/g).length, 6);
+  assert.equal(page.match(/<a href="#\w+" data-scene=/g).length, 7);
 });

@@ -1420,7 +1420,7 @@ body:has(dialog[data-view="settings"][open]) main > :not(#map) {
   background: var(--safe);
 }
 .tryMap .icon { flex: none; width: 1.2em; height: 1.2em; }
-#growth[data-act="mission"] {
+#growth:is([data-act="mission"],[data-act="town"]) {
   color: var(--ink);
   font-weight: 760;
   gap: 5px;
@@ -1429,10 +1429,10 @@ body:has(dialog[data-view="settings"][open]) main > :not(#map) {
   background: #f6f9f8eb;
   max-width: calc(100vw - 95px);
 }
-#growth[data-act="mission"] :is(#ticks,.goalcount,[data-icon="addhome"]) { display: none; }
-#growth[data-act="mission"]::after { content: "›"; font-size: 20px; line-height: 1; color: var(--safe); }
-#growth[data-act="mission"].achieved { color: var(--safe); }
-#growth[data-act="mission"].achieved::before { content: "✓"; }
+#growth:is([data-act="mission"],[data-act="town"]) :is(#ticks,.goalcount,[data-icon="addhome"]) { display: none; }
+#growth:is([data-act="mission"],[data-act="town"])::after { content: "›"; font-size: 20px; line-height: 1; color: var(--safe); }
+#growth:is([data-act="mission"],[data-act="town"]).achieved { color: var(--safe); }
+#growth:is([data-act="mission"],[data-act="town"]).achieved::before { content: "✓"; }
 #modal[data-view="mission"] h3 { font-size: 17px; color: var(--safe); }
 #modal[data-view="mission"] p { margin-top: 10px; font-size: 14px; }
 #modal[data-view="mission"]::backdrop { background: #142b3824; }
@@ -1441,3 +1441,65 @@ body:has(dialog[data-view="settings"][open]) main > :not(#map) {
 .exerciseActions button.primary { background: var(--safe); color: white; }
 .exerciseActions button.secondary { background: #e3ebed; }
 .exerciseActions button .icon { width: 18px; height: 18px; }
+
+/* The offer sits above the live map so income continues while the player reads. */
+#townGuide { fill: none; stroke-linecap: round; }
+#townGuide path { vector-effect: non-scaling-stroke; }
+.townBorder { stroke: #7c9ba1; }
+#townGuide:is(.lit,.crossing) .townBorder {
+  stroke: #ed9414;
+  filter: drop-shadow(0 0 6px #ffbf2399);
+}
+#townOffer {
+  position: absolute;
+  z-index: 15;
+  top: 46%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: min(360px, calc(100vw - 32px));
+  max-height: calc(100dvh - 90px);
+  overflow: auto;
+  padding: 20px;
+  border: 1px solid #c2d8d4;
+  border-radius: 19px;
+  background: #fff;
+  box-shadow: 0 10px 46px #21394429;
+  font-size: 14px;
+  line-height: 1.6;
+}
+#townOffer .dismiss { position: absolute; top: 5px; right: 5px; width: 40px; height: 40px; font-size: 22px; }
+#townOffer h2 { font-size: 19px; margin: 0 0 8px; }
+#townOffer ol { margin: 12px 0; padding: 10px 12px 10px 32px; color: #11594f; background: #e9f6f2; border-radius: 10px; font-weight: 700; }
+.townPrices { font-variant-numeric: tabular-nums; }
+.townPrices > div { display: flex; justify-content: space-between; align-items: baseline; }
+.townPrices small { color: #526670; font-size: 12px; }
+.townSign { background: #096d60; color: white; width: 100%; min-height: 42px; border-radius: 11px; margin-top: 14px; font-weight: 720; }
+.townSign:disabled { color: #355963; background: #e4edef; opacity: 1; }
+#modal[data-view="town"] p, .townRecord { font-size: 14px; line-height: 1.7; margin: 12px 0; }
+.townRecord summary { cursor: pointer; font-weight: 750; color: #11594f; }
+.townRecord li { margin-left: 20px; }
+#growth[data-act="town"] { color: #085b50; padding: 5px 12px; border-radius: 14px; background: #e3f4ef; }
+@media (max-height: 500px) {
+  #townOffer { top: 50%; max-height: calc(100dvh - 16px); padding: 14px 18px; }
+  #townOffer ol { margin: 5px 0; padding-block: 5px; }
+}
+@media (max-height: 340px) {
+  #townOffer { width: min(430px, calc(100vw - 24px)); padding: 10px 16px; font-size: 13px; line-height: 1.45; }
+  #townOffer h2 { font-size: 17px; margin-bottom: 5px; }
+  #townOffer .townSign { margin-top: 7px; min-height: 36px; }
+}
+@media (max-height: 360px) and (min-width: 500px) {
+  #townOffer:not([hidden]) {
+    display: grid;
+    grid-template-columns: 1.12fr 1fr;
+    gap: 6px 16px;
+    width: min(540px, calc(100vw - 24px));
+    font-size: 13px;
+    line-height: 1.45;
+    padding: 12px 16px;
+  }
+  #townOffer h2 { grid-column: 1 / -1; margin: 0; }
+  #townOffer ol { grid-column: 1; grid-row: 3; margin: 0; padding: 6px 4px 6px 26px; }
+  #townOffer .townPrices { grid-column: 2; grid-row: 2; }
+  #townOffer .townSign { grid-column: 2; grid-row: 3; align-self: center; margin-top: 0; }
+}
