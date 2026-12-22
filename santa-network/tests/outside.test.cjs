@@ -44,7 +44,7 @@ test("a low balance can recover without adding homes, lateness or attacks", () =
   assert.ok(!s.announced && !s.events.some((e) => e.type === "warning"));
   assert.equal(g.homes().length, 5);
   assert.equal(g.pending(g.nodes.get(t.home)).age, 0);
-  assert.ok(s.points >= 50 && !s.ended);
+  assert.ok(s.points >= ISP_FEE + 2 * COST.link && !s.ended);
   assert.equal(g.spawn(), false);
   assert.ok(reload(g));
   for (const kind of ["isp", "ix", "transit", "border"]) assert.ok(!hw.allowed(s, kind));
@@ -52,14 +52,14 @@ test("a low balance can recover without adding homes, lateness or attacks", () =
 
 for (const reverse of [false, true]) {
   test(
-    "the first contract and two manual lines cost 50 pt in " + (reverse ? "reverse" : "forward") + " order",
+    "the first contract and two manual lines cost 120 yen in " + (reverse ? "reverse" : "forward") + " order",
     (ctx) => {
       let g = playToBorder();
       assert.ok(g.s.points >= ISP_FEE + 2 * COST.link);
       const initial = g.s.points;
       assert.ok(g.signISP());
       assert.equal(g.signISP(), false);
-      assert.equal(initial - g.s.points, 40);
+      assert.equal(initial - g.s.points, ISP_FEE);
       assert.equal(g.ispWires().length, 2);
       assert.equal(g.s.nodes.filter((n) => n.kind === "isp").length, 2);
       assert.ok(!g.canRemove(g.links.get(g.s.outside.trunk)));
@@ -77,7 +77,7 @@ for (const reverse of [false, true]) {
         const [a, b] = reverse ? pairs.at(-1).reverse() : pairs[0];
         assert.ok(g.wire(a, b));
       }
-      assert.equal(initial + income - g.s.points, 50);
+      assert.equal(initial + income - g.s.points, 120);
       const t = g.s.outside;
       const h = g.nodes.get(t.home);
       assert.deepEqual(
@@ -101,7 +101,7 @@ for (const reverse of [false, true]) {
       g.recordTrial(next, null, "released");
       const paid = g.s.points;
       assert.ok(g.wire(g.nodes.get(t.local), next));
-      assert.equal(paid - g.s.points, 5);
+      assert.equal(paid - g.s.points, COST.link);
       assert.equal(t.trial.attempts[1].dest, t.local);
       until(g, () => t.trial.delivered !== undefined);
       assert.ok(g.unlocked("research") && !t.trial.hint);
@@ -121,10 +121,10 @@ test("a saturated gateway, a reload and an exact budget still allow both cables"
     const node = g.add("switch", x, 85, null, true);
     if (node) assert.ok(g.connect(core, node, undefined, true));
   }
-  g.s.points = 50;
+  g.s.points = ISP_FEE + 2 * COST.link;
   assert.ok(g.signISP());
   assert.equal(portLimit(core), g.neighbors(core).length + 1);
-  assert.ok(!g.canPay(5));
+  assert.ok(!g.canPay(1));
   const bad = structuredClone(g.s);
   bad.outside.trunk = 5000;
   assert.equal(restore(bad), null);
@@ -170,9 +170,9 @@ for (const reverse of [false, true])
     assert.match(g.wireError(h, g.nodes.get(g.s.outside.router)), /町をまたぐ線/);
     assert.ok(g.wire(router, santa));
     assert.equal(g.ispWires().length, 2);
-    assert.equal(g.s.points - g.spendable(), 10);
-    // Five points are enough: the two suggested lines are not needed any more.
-    g.s.points = 5;
+    assert.equal(g.s.points - g.spendable(), 2 * COST.link);
+    // One cable is enough: the two suggested lines are not needed any more.
+    g.s.points = COST.link;
     assert.equal(g.wireError(h, router), "");
     assert.ok(reverse ? g.wire(router, h) : g.wire(h, router));
     assert.equal(g.s.points, 0);
@@ -205,7 +205,7 @@ test("a line that leads nowhere yet keeps the suggestion and only its cost", () 
     { router, santa } = beside(g, h);
   assert.ok(g.wire(h, router));
   assert.equal(g.ispWires().length, 2, "no Santa answers there, both lines are still suggested");
-  assert.equal(g.s.points - g.spendable(), 5, "moving the line of the house is free");
+  assert.equal(g.s.points - g.spendable(), COST.link, "moving the line of the house is free");
   // Following the suggestion moves that line, without paying again.
   const before = g.s.points;
   assert.ok(g.wire(h, g.nodes.get(t.local)));

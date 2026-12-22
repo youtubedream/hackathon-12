@@ -675,7 +675,7 @@ const World = (() => {
       return out;
     }
     asName(id) {
-      return id === "own" ? "サンタネット" : id === "k" ? "大陸間キャリア" : this.earth.countries[Number(id.slice(1))].name + "の ISP";
+      return id === "own" ? "Stanter net" : id === "k" ? "大陸間キャリア" : this.earth.countries[Number(id.slice(1))].name + "の ISP";
     }
     dealPrice(kind, tier = 0) {
       return round(DEALS[kind].setup * 3.6 ** tier);

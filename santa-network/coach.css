@@ -45,28 +45,6 @@
   gap: 9px;
   width: min(34vw, 430px);
 }
-/* The way to the rest of the world, once the first night is over. */
-#abroad {
-  position: absolute;
-  left: 50%;
-  top: calc(var(--top) + 2px);
-  transform: translateX(-50%);
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  height: 38px;
-  padding: 0 16px 0 12px;
-  border-radius: 99px;
-  background: #223540;
-  color: #fff;
-  font-size: 14px;
-  font-weight: 740;
-  white-space: nowrap;
-}
-#abroad .icon {
-  width: 20px;
-  height: 20px;
-}
 #night > .icon {
   width: 21px;
   height: 21px;
@@ -154,7 +132,7 @@
   font-size: 15px;
   line-height: 1.55;
 }
-:is(#night, #abroad):not([hidden]) ~ #coach {
+#night:not([hidden]) ~ #coach {
   top: calc(var(--top) + 44px);
   max-width: min(460px, calc(100vw - 24px));
   font-size: 14px;
@@ -183,7 +161,7 @@
   width: 17px;
   height: 17px;
 }
-:is(#night, #abroad):not([hidden]) ~ #notice {
+#night:not([hidden]) ~ #notice {
   top: calc(var(--top) + 46px);
 }
 /* Messages start where the advice ends, however many lines it takes. */
@@ -569,13 +547,10 @@ body:has(#giftWaiting:not([hidden])) #debug {
     top: calc(var(--top) + 74px);
     width: min(56vw, 430px);
   }
-  #abroad {
-    top: calc(var(--top) + 70px);
-  }
-  :is(#night, #abroad):not([hidden]) ~ #coach {
+  #night:not([hidden]) ~ #coach {
     top: calc(var(--top) + 112px);
   }
-  :is(#night, #abroad):not([hidden]) ~ #notice {
+  #night:not([hidden]) ~ #notice {
     top: calc(var(--top) + 114px);
   }
 }
@@ -595,10 +570,7 @@ body:has(#giftWaiting:not([hidden])) #debug {
     top: calc(var(--top) + 72px);
     width: calc(100vw - 40px);
   }
-  #abroad {
-    top: calc(var(--top) + 66px);
-  }
-  :is(#night, #abroad):not([hidden]) ~ #coach {
+  #night:not([hidden]) ~ #coach {
     top: calc(var(--top) + 108px);
   }
   #giftWaiting {
@@ -655,12 +627,7 @@ body:has(#giftWaiting:not([hidden])) #debug {
     left: 54%;
     width: 27vw;
   }
-  #abroad {
-    top: 7px;
-    left: 54%;
-    height: 34px;
-  }
-  :is(#night, #abroad):not([hidden]) ~ #coach {
+  #night:not([hidden]) ~ #coach {
     top: 48px;
   }
 }
@@ -1073,7 +1040,7 @@ body:has(#giftWaiting:not([hidden])) #debug {
     display: none;
   }
 }
-.onAtlas :is(#dock, #growth, #trafficLog, #coach, #hint, .help, .zoom, #alert, #giftWaiting, #townOffer, #orbit, #abroad) {
+.onAtlas :is(#dock, #growth, #trafficLog, #coach, #hint, .help, .zoom, #alert, #giftWaiting, #townOffer, #orbit) {
   visibility: hidden !important;
   pointer-events: none;
 }

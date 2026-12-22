@@ -19,7 +19,7 @@ const {
 } = Network;
 const tools = [
   ["select", "mouse-pointer-2", "選択", "設備や回線を選択して設定"],
-  ["link", "wire", "回線", "2点を選んで接続　5 yen"],
+  ["link", "wire", "回線", `2点を選んで接続　${COST.link} yen〜`],
   ["router", "hammer", "設備", "ルーターなどの設備を選んで置く"],
   ["santa", "santa", "サンタ", "専門を選択"],
   ["erase", "eraser", "撤去", "設備や回線を長押しして撤去"],
@@ -86,7 +86,7 @@ let s = game.s,
   board = new Board(game);
 const previousSpeed = read(".speed", 1);
 let speed = saved && !s.opening ? 0 : 1,
-  prior = saved && !s.opening && [1, 2, 4].includes(previousSpeed) ? previousSpeed : 1,
+  prior = saved && !s.opening && [0.5, 1, 2, 4].includes(previousSpeed) ? previousSpeed : 1,
   tool = "select",
   src = null,
   gesture = null,
@@ -552,11 +552,8 @@ function hud() {
   const total = Realm.net ? Realm.net.s.delivered : s.delivered;
   setText("score", compact(total));
   setText("rep", s.sandbox ? "—" : s.rep);
-  setText("level", s.security);
   $("deliveries").setAttribute("aria-label", "配達数 " + total);
   $("reputation").setAttribute("aria-label", s.sandbox ? "評判の制限なし" : "評判 " + s.rep);
-  $("security").setAttribute("aria-label", "セキュリティ Lv. " + s.security);
-  $("security").hidden = s.security === 0 && !atRisk();
 
   document.body.classList.toggle("guided", s.guide);
   $("rep").classList.toggle("low", s.rep <= 30);
@@ -606,7 +603,8 @@ function hud() {
             : src && !gesture
               ? "接続先を選ぼう"
               : "";
-  setText("hint", instruction);
+  // The tutorial already identifies a placement and points to its tool.
+  setText("hint", s.guide && !src ? "" : instruction);
   Alarm.hud();
   TrafficLog.renderOps();
   Center.refresh();
@@ -670,7 +668,7 @@ function handleEvents() {
     } else if (e.type === "night") {
       Coach.learned();
       playSound("improve");
-      notice("ネットワーク完成！　聖夜のはじまり");
+      notice("3軒の接続が完了！　朝6時まで配達しよう");
     } else if (e.type === "tip") {
       Coach.tell(e.topic);
     } else if (e.type === "outsideDone") {
@@ -876,7 +874,7 @@ function stats(over = false) {
 }
 function settings() {
   const alt = read(bank(!s.sandbox), null);
-  const mode = s.sandbox ? "聖夜（ふつうに遊ぶ）" : "サンドボックス";
+  const mode = s.sandbox ? "通常モード" : "サンドボックス";
   return `<h2 class="sr" id="modal-title">メニュー</h2><button data-act="close" aria-label="閉じる" class="close">${icon("x")}</button>
     <div class="pauseMenu">
       ${button("close", "ゲームに戻る", "continue")}
@@ -1393,7 +1391,7 @@ function showPlacement(p, kind = tool, job = chosen) {
       ? "自動で " + auto.peers.map(partName).join("・") + " へつなぎます　" + (s.sandbox ? "" : Units.yen(auto.price, "+"))
       : "近くに接続先がないため、未接続で置きます"
     : "";
-  board.tip(p, error || [swap, line].filter(Boolean).join("　") || (edge ? "この線の途中に入れます" : ""), !!error);
+  board.tip(p, error || [board.survey, swap, line].filter(Boolean).join("<br>") || (edge ? "この線の途中に入れます" : ""), !!error);
 }
 const partName = (n) => (n.kind === "home" ? "家" : n.kind === "santa" ? jobName(n.job) + "サンタ" : devices[n.kind].label);
 function build(kind, p, multiple = false) {
@@ -1632,12 +1630,13 @@ function estimate(a, b) {
   const { base, bridges, steep, price } = game.quote(a, b);
   const parts = [Units.yen(base)];
   if (bridges) parts.push((bridges > 1 ? "橋" + bridges + "本" : "橋") + " " + Units.yen(price - base - Math.ceil(steep / 30)));
-  if (steep) parts.push("山 " + Units.yen(Math.ceil(steep / 30)));
+  if (steep) parts.push("急斜面 " + Units.yen(Math.ceil(steep / 30)));
   const e = { medium: hw.medium(a, b), level: 0, a: a.id, b: b.id };
   e.len = Network.pathLength(game.plan(a, b));
   if (e.medium === "radio") e.level = (a.kind === "radio" ? a : b).level;
   const time = "片道 " + game.travelTime(e).toFixed(2) + " 秒";
-  if (s.sandbox || moving || !price) return time;
+  const terrain = [bridges ? "川を横断" : "", steep ? "山の急斜面" : ""].filter(Boolean).join("・");
+  if (s.sandbox || moving || !price) return [terrain, time].filter(Boolean).join("　");
   return (parts.length > 1 ? parts.join(" ＋ ") + " ＝ " : "") + Units.yen(price) + "　" + time;
 }
 let hoverReach = 10;
@@ -1680,7 +1679,7 @@ svg.addEventListener("pointerdown", (e) => {
   if (pointers.size === 2) {
     const [a, b] = pointers.values();
     Dismantle.clear();
-    pinch = { d: Network.dist(a, b), z: board.zoom, ratio: 1, low: board.lowest };
+    pinch = { d: Math.max(1, Network.dist(a, b)) };
     gesture = null;
     board.clearPreview();
     return;
@@ -1709,12 +1708,9 @@ svg.addEventListener("pointermove", (e) => {
   if (pointers.has(e.pointerId)) pointers.set(e.pointerId, p);
   if (pinch && pointers.size === 2) {
     const [a, b] = pointers.values();
-    const ratio = Network.dist(a, b) / Math.max(1, pinch.d),
-      z = pinch.z * ratio;
-    if (Globe.open) Globe.pull(ratio / pinch.ratio);
-    else if (pinch.low && ratio < 0.94) Globe.pull(ratio / pinch.ratio);
-    else board.magnify(z, point(a, b, 0.5));
-    if (pinch) pinch.ratio = ratio;
+    const d = Math.max(1, Network.dist(a, b));
+    board.scroll(Math.log(d / pinch.d), point(a, b, 0.5));
+    if (pinch) pinch.d = d;
     return;
   }
   if (gesture) {
@@ -1785,7 +1781,7 @@ svg.addEventListener("contextmenu", (e) => {
 // different numbers. Both should move the camera by a small, even step.
 const wheelStep = (e) => {
   const lines = e.deltaMode === 1 ? 24 : e.deltaMode === 2 ? 240 : 1;
-  return -clamp(e.deltaY * lines, -46, 46) * (e.ctrlKey ? 0.006 : 0.0021);
+  return -clamp(e.deltaY * lines, -72, 72) * (e.ctrlKey ? 0.007 : 0.00175);
 };
 svg.addEventListener(
   "wheel",

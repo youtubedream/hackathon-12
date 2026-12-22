@@ -18,7 +18,7 @@ const pass = (g, seconds) => {
 function town(until, seed = 7) {
   const g = fresh(false, seed);
   g.connect(g.homes()[0], g.s.nodes.find((n) => n.kind === "router"));
-  for (let second = 0; second < 400 && !until(g); second++) {
+  for (let second = 0; second < E.NIGHT + 120 && !until(g); second++) {
     if (second % 2 === 0) expand(g);
     pass(g, 1);
     g.s.events.length = 0;
@@ -248,6 +248,12 @@ test("a ridge hides a house at the same distance, and a station on top sees both
     assert.ok(Math.abs(dist(low, behind) - dist(low, beside)) < 3);
     assert.deepEqual(g.radioCandidates(low), [beside], "seed " + seed);
     assert.deepEqual(g.radioShade(low), [behind]);
+    assert.deepEqual(g.radioSurvey(low), { homes: [beside], shade: [behind], full: 0 });
+    const peak = g.obstruction(low, behind);
+    assert.ok(peak.gap > 0 && peak.ground > peak.beam);
+    assert.ok(Math.abs(dist(low, peak) + dist(peak, behind) - dist(low, behind)) < 1e-6, "the marker is on the actual ray");
+    assert.equal(g.obstruction(low, beside), null);
+    assert.deepEqual(g.radioSurvey(low, behind).shade, [], "a removed house is never counted");
     const high = { ...low, ...at(0, 0) };
     assert.ok(g.ground(high) > 90);
     assert.deepEqual(new Set(g.radioCandidates(high)), new Set([behind, beside]), "seed " + seed);
@@ -272,7 +278,10 @@ test("a line over the ridge pays for the climb, and distance and price ignore th
     { x: ridge.x - Math.sin(ridge.turn) * -200, y: ridge.y + Math.cos(ridge.turn) * -200 },
     { x: ridge.x - Math.sin(ridge.turn) * 200, y: ridge.y + Math.cos(ridge.turn) * 200 },
   ];
-  const work = g.groundwork(across);
+  const markers = [];
+  const work = g.groundwork(across, markers);
+  assert.deepEqual(work, g.groundwork(across), "preview and construction follow one set of contours");
+  assert.equal(Math.round(markers.filter((m) => m.kind === "steep").reduce((sum, m) => sum + dist(m.a, m.b), 0)), work.steep);
   assert.ok(work.steep > 60 && work.price > 0);
   const around = g.groundwork([across[0], { x: ridge.x + Math.cos(ridge.turn) * 420 - 0, y: ridge.y + Math.sin(ridge.turn) * 420 }, across[1]]);
   assert.ok(around.steep < work.steep, "the long way round is flatter");

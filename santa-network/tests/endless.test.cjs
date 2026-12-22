@@ -60,7 +60,7 @@ test("the first three towns are as small as before, later ones fill up as the co
   assert.deepEqual([at[4], at[5], at[8], at[9], at[12], at[13]], [1, 2, 2, 3, 3, 4]);
   assert.ok(at[60] < 12, "more houses go into old towns too: " + at[60]);
 });
-test("from the twelfth house on every twelve presents bring the next family", () => {
+test("in the sandbox every twelve presents bring the next family after house twelve", () => {
   const g = wired(PACE);
   assert.deepEqual([g.growth().total, g.growth().remaining], [PACE, PACE]);
   for (const n of [13, 25, 60]) {
@@ -73,7 +73,7 @@ test("from the twelfth house on every twelve presents bring the next family", ()
   }
 });
 test("the more presents a second, the faster the houses come", () => {
-  const counts = [12, 5, 2].map((every) => play(every, 420).homes().length);
+  const counts = [12, 5, 2].map((every) => play(every, 600).homes().length);
   assert.ok(counts[0] < counts[1] && counts[1] < counts[2], counts.join(" < "));
   assert.ok(counts[2] > 2 * PACE, counts.join());
 });

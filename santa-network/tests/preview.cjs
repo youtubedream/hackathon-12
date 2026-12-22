@@ -3,7 +3,7 @@
 // The parent holds the starting snapshots. Only the sandbox runs the game.
 const fs = require("node:fs");
 const assert = require("node:assert/strict");
-const { fresh, restore, DT } = require("../engine.js");
+const { fresh, restore, DT, ROUTING } = require("../engine.js");
 const { bundle } = require("../build.cjs");
 const { expand, night } = require("./autoplay.cjs");
 
@@ -24,7 +24,7 @@ function checkpoints() {
   for (let second = 0; second < 600 && !state.network; second++) {
     if (g.homes().some((n) => n.job === "game") && !state.santa) state.santa = snapshot();
     if (g.homes().length >= 8 && !state.inspect) state.inspect = snapshot();
-    if (!state.research && g.unlocked("research") && g.canPay(35)) state.research = snapshot();
+    if (!state.research && g.unlocked("research") && g.canPay(ROUTING[0][2])) state.research = snapshot();
     if (g.s.outside?.phase === "offer" && !state.isp) state.isp = snapshot();
     if (g.homes().length >= 12 && !state.network) state.network = snapshot();
     if (second % 3 === 0) expand(g);
@@ -100,7 +100,7 @@ function preview() {
   return `<!doctype html>
 <html lang="ja"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>サンタの配送ネットワーク｜7場面の試遊</title>
+<title>Stanter net｜7場面の試遊</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;overflow:hidden;background:#203440;color:white;font:600 14px system-ui,sans-serif;

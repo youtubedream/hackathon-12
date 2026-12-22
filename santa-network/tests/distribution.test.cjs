@@ -171,7 +171,7 @@ test("preview checkpoints use an isolated game, normal upgrades and an actual fi
   assert.ok(guide.canPay(60) && !guide.s.consoleIntroduced);
   assert.equal(early.homes().length, 8);
   assert.ok(early.s.nodes.some((n) => n.kind === "santa" && n.job === "game" && !n.starter));
-  assert.ok(!growth.s.sandbox && growth.s.routing === 0 && growth.canPay(35));
+  assert.ok(!growth.s.sandbox && growth.s.routing === 0 && growth.canPay(require("../engine.js").ROUTING[0][2]));
   assert.ok(
     final.s.ended && final.s.rep === 0 && final.nodes.get(final.s.lastPenalty.home)?.kind === "home",
   );

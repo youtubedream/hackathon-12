@@ -1,0 +1,218 @@
+/* Map furniture. Keep the route itself clear: status at the top, the
+   active order just below it and construction along the bottom edge. */
+:root {
+  --ink:#173949;
+  --muted:#4c6974;
+  --deep:#183746;
+  --slot:#264959;
+  --paper:#f3f8f6;
+  --safe:#047a67;
+  --amber:#ffcd56;
+  --red:#e74132;
+  --card:#fffdf4;
+  --sea:#007b72;
+  --line:#c9d9d7;
+  --edge-shadow:0 3px 0 #163c4924,0 5px 12px #15334012;
+  --pad:clamp(14px,2.1vw,32px);
+  --top:max(clamp(14px,2.5vh,24px),env(safe-area-inset-top));
+  --bottom:max(clamp(13px,2.4vh,24px),env(safe-area-inset-bottom));
+  --hud-floor:calc(var(--top) + 94px);
+}
+#map .placeLabel {fill:#193a4b;stroke:#fbfdf7;stroke-width:6}
+#map.far .snow {display:none}
+#map .hillName {fill:#33576b;stroke-width:6px}
+#map #survey {pointer-events:none}
+#map:has(#preview .ghost) #survey, #map.drawing #survey {display:none}
+#map .station .pulse {opacity:.7}
+#map .station.free .body .wish {filter:drop-shadow(0 2px 0 #23435324)}
+#map .track .rail {stroke-linejoin:round}
+#map .track .keyline {stroke:#fffef8}
+#sky {background:linear-gradient(168deg,#1c5587 0%,#225681 60%,#b77b83);opacity:calc(var(--dark,0)*.15)}
+/* One hit area for all three statistics that open the same ledger. */
+body #balance {
+  top:var(--top);left:var(--pad);width:max-content;
+  margin:0;padding:0;background:none;color:var(--ink);box-shadow:none;border:0;
+}
+#balance .totals {
+  display:flex;flex-direction:column;align-items:flex-start;
+  gap:0;background:var(--card);border-radius:7px;
+  box-shadow:var(--edge-shadow);overflow:hidden;line-height:1;
+}
+#balance .totals:hover {box-shadow:var(--edge-shadow),0 0 0 2px #21837d}
+#balance .wallet {
+  width:100%;display:flex;align-items:center;gap:5px;padding:4px 14px 6px 8px;
+  font-size:34px;font-weight:800;line-height:1;
+}
+#balance .wallet .icon {width:46px;height:32px}
+#balance .wallet small {margin:0;padding-top:8px;color:#527078;letter-spacing:0;font-size:14px}
+.brand {font:850 26px/1.2 Outfit,sans-serif;letter-spacing:-.045em;white-space:nowrap}
+.brand i {font-style:normal;color:#da4034}
+body:not(.opening) #balance .brand,.onGlobe #balance .brand,.opening:not(.onGlobe) .wallet :is(#pps,#ppsUnit) {display:none}
+#balance .counts {
+  display:flex;gap:14px;align-items:center;background:var(--ink);color:#fff;
+  padding:6px 12px 7px;width:100%;margin:0;justify-content:space-between;
+}
+#balance .counts>span {display:inline-flex;align-items:center;gap:4px;white-space:nowrap;font-size:16px}
+#balance .counts b {font-weight:720}
+#balance .counts .icon {width:16px;height:16px}
+#balance #purse {font-size:17px}
+#balance #purse .icon {width:18px;height:18px}
+#balance #purse small {margin:3px 3px 0 0;color:#ffde93;font-size:12px}
+#balance #deliveries .icon {color:#7ae2bd}
+#balance #reputation .icon,#balance #rep.low {color:#ff7963}
+body .controls {
+  top:var(--top);right:var(--pad);gap:0;
+  color:var(--ink);box-shadow:var(--edge-shadow);background:var(--card);
+  border-radius:7px;padding:0;overflow:hidden;
+}
+.controls button {height:43px;width:43px;gap:2px}
+.controls #menu {margin:0}
+.controls #pace {font-size:18px;min-width:46px;max-width:none;width:auto;padding:0 8px}
+.controls #pace.fast {color:#006b5d}
+.controls #pace.slow {color:#bb5017}
+.controls button:hover {background:#e3eeea}
+.controls #toggle {background:var(--ink);color:white}
+.controls #toggle[data-play="false"] {background:var(--amber)}
+.controls #toggle[data-play="false"] .icon {color:var(--ink)}
+.controls #toggle .icon {width:25px;height:25px}
+.controls #menu .icon {width:22px;height:22px}
+body #modeTag {right:var(--pad);top:calc(var(--top) + 48px);font-size:11px;font-weight:780}
+body #modeTag:not(:empty) {padding:2px 6px;border-radius:3px;background:#fffdf4e8;color:var(--ink)}
+/* The hands move on game time. Clock stays still while milestones scroll by. */
+#night {
+  top:var(--top);width:min(37vw,458px);border-radius:7px;background:var(--card);
+  padding:3px 12px 3px 5px;gap:9px;box-shadow:var(--edge-shadow);
+}
+#night .dial {flex:none;width:36px;height:36px}
+#night #clock {position:static;transform:none;min-width:49px;color:var(--ink);font-size:17px}
+#night .track {background:#ccd9dc;height:8px;margin-inline:2px}
+#night .gone {background:#3d718a}
+#night .busy {background:repeating-linear-gradient(120deg,#e5a026 0 4px,#ffde96 4px 7px)}
+#night>.icon {width:21px;height:21px}
+#night .foe,#night .present {background:white}
+#night .foe {z-index:2}
+#night .present.taken {opacity:.35}
+/* shapez 2's pinned goals: one objective, fixed on the left. */
+body #coach,#night:not([hidden]) ~ #coach,body.onGlobe #coach {
+  left:var(--pad);top:var(--hud-floor);right:auto;bottom:auto;transform:none;
+  width:fit-content;max-width:min(334px,calc(100vw - 2 * var(--pad)));
+  border-radius:0 5px 5px 0;background:#fffdf4;
+  color:var(--ink);padding:8px 10px 8px 9px;gap:10px;
+  box-shadow:var(--edge-shadow);border-left:5px solid #ed503c;
+  font-size:14px;line-height:1.47;font-weight:690;text-align:left;
+}
+#coach .taskStep {font:700 20px/1 Outfit;color:var(--ink);flex:none;display:flex;align-items:baseline}
+#coach .taskStep small {font-size:13px;margin-left:2px;color:var(--muted)}
+#coach p {text-wrap:pretty;overflow-wrap:anywhere;margin:0}
+#coach .taskIcon {width:24px;height:24px;color:#007968;flex:none}
+#coach button[data-act] {align-self:center;margin:0 -5px 0 0;flex:none;width:26px;height:30px;color:#657c82}
+#coach button[data-act]:hover {color:var(--red)}
+#coach .lead {height:32px;white-space:nowrap}
+body #notice {
+  border-radius:4px;top:calc(var(--top) + 58px);max-width:min(540px,calc(100vw - 22px));
+  padding:7px 13px;line-height:1.48;white-space:normal;box-shadow:var(--edge-shadow)
+}
+#coach#coach:not([hidden]) ~ #notice {top:var(--advice,calc(var(--hud-floor) + 82px))}
+body #wireTip {border-radius:4px;font-weight:700;line-height:1.43;white-space:normal;width:max-content;padding:6px 11px;text-align:center;background:var(--ink);box-shadow:var(--edge-shadow)}
+body #wireTip.bad {background:#a73723}
+#alert {top:calc(var(--top) + 56px);width:max-content;max-width:calc(100vw - 24px);background:#fff1cc;border:0;border-left:5px solid #ed8a13;border-radius:0 6px 6px 0;box-shadow:var(--edge-shadow)}
+#alert nav button {border-radius:3px;min-height:32px}
+#alert .aim {line-height:1.5}
+#alert p i {border-radius:3px}
+#alert:not([hidden]) ~ #notice {top:calc(var(--top) + 146px)}
+.opening #trafficLog:not(.expanded) {display:none}
+#trafficLog.quiet:not(.expanded) #trafficBody {visibility:hidden}
+#hint:not(:empty),#worldHint:not(:empty) {
+  font-size:13px;letter-spacing:0;line-height:1.4;font-weight:690;text-shadow:none;
+  background:var(--card);border-radius:4px;padding:6px 14px;color:var(--ink);box-shadow:var(--edge-shadow)
+}
+body.advanced #hint:not(:empty) {bottom:calc(var(--bottom) + var(--height) + 10px)}
+body .zoom {right:var(--pad);bottom:var(--bottom);gap:1px}
+.zoom button {height:36px;width:36px}
+.zoom button:hover {color:#007664}
+#growth {max-width:calc(100vw - 24px)}
+/* A single rack. Price, tool, key. */
+#tools,#specialties,#worldDock,#hardware {
+  background:#173948;box-shadow:0 4px 0 #102837,0 9px 16px #19384822;
+  border-radius:8px;padding:4px;gap:2px
+}
+#tools .tool,#worldDock .tool {
+  border-radius:4px;background:#23485a;border:0;box-shadow:inset 0 1px #ffffff12;
+  color:#fffdf4;gap:3px;
+}
+#tools .tool:not([disabled]):hover,#worldDock .tool:not([disabled]):hover {background:#376276}
+:is(#tools,#worldDock) .tool.active {
+  background:#ffcc52;color:#173948;box-shadow:inset 0 -3px #dd8a2e
+}
+:is(#tools,#worldDock) .tool.active :is(kbd,.price,.label,.fold) {color:#173948}
+:is(#tools,#worldDock) .tool.active::after {display:none}
+#tools .tool[data-tool="security"]:not(.active),#worldDock .tool[data-do="tool:study"]:not(.active) {background:#126561}
+#tools .tool.pointed {background:#ffce59;color:#173948;box-shadow:inset 0 0 0 2px #fff4c2}
+#tools .tool.pointed :is(kbd,.price,.label) {color:#173948}
+#tools .tool .label,#worldDock .tool .label {font-size:13px;font-weight:720}
+#tools .tool kbd,#worldDock .tool kbd {font:650 10px/1 Outfit}
+#hardware #deviceList .ware {border-radius:4px}
+#hardware #deviceHint {font-weight:600}
+@media(max-width:1020px) {
+  :root {--pad:14px;--top:max(12px,env(safe-area-inset-top));--hud-floor:calc(var(--top) + 82px)}
+  #balance .wallet {font-size:29px;padding:3px 9px 4px 5px}
+  #balance .wallet .icon {width:40px;height:28px}
+  #balance .counts {gap:10px;padding:6px 10px}
+  #balance .counts>span,#balance #purse {font-size:15px}
+  #night {width:34vw;gap:5px}
+  #night .dial {width:31px;height:31px}
+  #night #clock {font-size:15px;min-width:42px}
+  #night>.icon {width:18px;height:18px}
+}
+@media(max-width:760px) {
+  :root {--pad:max(10px,env(safe-area-inset-left));--top:max(10px,env(safe-area-inset-top));--hud-floor:calc(var(--top) + 69px)}
+  .brand {font-size:19px}
+  #balance .wallet {font-size:25px;gap:3px;padding:2px 8px 3px 4px}
+  #balance .wallet small {font-size:12px;padding-top:5px}
+  #balance .wallet .icon {width:34px;height:25px}
+  #balance .counts {gap:8px;padding:5px 8px}
+  #balance .counts>span,#balance #purse {font-size:13px;gap:2px}
+  #balance #purse small {font-size:10px}
+  #balance .counts .icon,#balance #purse .icon {width:14px;height:14px}
+  .controls button {height:36px;width:35px}
+  .controls #pace {font-size:15px;min-width:36px;padding-inline:4px}
+  .controls #toggle .icon {width:22px;height:22px}
+  body #modeTag {top:calc(var(--top) + 39px);font-size:10px}
+  body #coach,#night:not([hidden]) ~ #coach {font-size:12.5px;line-height:1.4;padding:6px;gap:7px}
+  #coach .taskStep {font-size:18px}
+  #coach .taskStep small {font-size:11px}
+  #coach button[data-act] {height:26px}
+  body #notice {top:calc(var(--top) + 70px);font-size:12px}
+  #night {gap:4px;padding:1px 6px 1px 2px;width:min(36vw,254px)}
+  #night .dial {width:26px;height:26px}
+  #night #clock {min-width:37px;font-size:13px}
+  #night .track {height:6px}
+  #night .track .present,#night .track .foe {height:15px;width:15px}
+  #night .track .icon {height:12px;width:12px}
+  #tools .tool .label,#worldDock .tool .label {font-size:11px}
+}
+@media(max-width:650px) and (min-height:521px) {
+  #night {top:calc(var(--top) + 65px);width:calc(100vw - 2 * var(--pad));padding-inline:5px 10px;gap:6px}
+  #night:not([hidden]) ~ #coach,#night:not([hidden]) ~ #notice,#alert {top:calc(var(--top) + 101px)}
+  #alert:not([hidden]) ~ #notice {top:calc(var(--top) + 184px)}
+  #hint:not(:empty),#worldHint:not(:empty) {font-size:12px;max-width:calc(100vw - 24px);white-space:normal;width:max-content}
+  .zoom button {width:32px;height:32px}
+}
+@media(max-width:380px) {
+  #balance .counts {gap:5px;padding-inline:5px}
+  #balance .counts>span,#balance #purse {font-size:12px}
+  #balance #purse small {display:none}
+}
+@media(max-height:520px) and (orientation:landscape) {
+  :root {--top:max(7px,env(safe-area-inset-top));--pad:9px;--bottom:9px;--hud-floor:67px}
+  body #coach,#night:not([hidden]) ~ #coach {font-size:11.5px;gap:5px;line-height:1.35;max-width:43vw;padding:3px 4px 3px 7px}
+  .guided #coach:not([hidden]) {top:var(--top);left:calc(50% + 16px);transform:translateX(-50%);width:38vw}
+  .guided #coach p br {display:none}
+  #coach .taskStep {font-size:15px}
+  #coach > button[data-act] {width:22px}
+  #alert {top:calc(var(--top) + 41px)}
+  #night {width:31vw;left:54%;top:var(--top)}
+  #night .dial {display:none}
+  #tools .tool .label,#worldDock .tool .label {font-size:11px}
+}
+@media(prefers-reduced-motion:reduce) {#sky {transition:none}}

@@ -49,7 +49,7 @@ const Coach = (() => {
     }
     if (tip) {
       const now = Guide.topic(game, tip);
-      if (now && !now.wait && s.time - since < 30) return now;
+      if (now && !now.wait && (s.time - since < 30 || (tip === "olt" && now.wire))) return now;
       if (now?.wait) tips.push(tip);
       tip = null;
     }
@@ -61,6 +61,12 @@ const Coach = (() => {
       tip = id;
       since = s.time;
       return next;
+    }
+    // The automatic uplink or a save/reload may precede this topic. An
+    // unfinished access leg remains actionable until used or dismissed.
+    if (s.discovered.olt && s.nodes.some((n) => n.kind === "olt") && quiet !== "olt-home") {
+      const next = Guide.topic(game, "olt");
+      if (next?.key === "olt-home") return next;
     }
     const lost = Guide.stuck(game, s.outside?.trial?.id);
     return lost && lost.key !== quiet ? lost : null;
@@ -82,7 +88,7 @@ const Coach = (() => {
       return;
     }
     // The card of a raid says the same and has the button for it.
-    const doubled = a.key === "firewall" && Alarm.shown;
+    const doubled = !far && Alarm.shown;
     if (doubled) {
       box.hidden = true;
       shown = "";
@@ -90,7 +96,11 @@ const Coach = (() => {
       const fresh = !shown || box.hidden;
       shown = a.key + a.say;
       box.dataset.key = a.key;
-      box.innerHTML = `<span class="face">${icon("santa")}</span><p>${a.say}</p>${a.go ? `<button class="lead" data-do="${a.go}">見る</button>` : ""}<button data-act="tip-close" aria-label="閉じる">${icon("x")}</button>`;
+      const step = ["first", "second", "helper", "helper-line", "third"].indexOf(a.key);
+      const badge = step >= 0 && !far
+        ? `<span class="taskStep" aria-label="手順 ${step + 1} / 5"><b>${step + 1}</b><small>/5</small></span>`
+        : icon(far ? "earth" : a.wire ? "wire" : a.spot ? "hammer" : "route", "taskIcon");
+      box.innerHTML = `${badge}<p>${a.say}</p>${a.go ? `<button class="lead" data-do="${a.go}">見る</button>` : ""}<button data-act="tip-close" aria-label="ヒントを閉じる">${icon("x")}</button>`;
       box.hidden = false;
       if (!reduced.matches)
         box.animate(
@@ -118,7 +128,10 @@ const Coach = (() => {
     else if (s.guide) {
       learned();
       waiting = { key: box.dataset.key, since: Infinity };
-    } else if (tip) tip = null;
+    } else if (tip) {
+      quiet = box.dataset.key;
+      tip = null;
+    }
     else quiet = box.dataset.key;
     shown = "";
     update();
@@ -156,10 +169,18 @@ const Night = (() => {
     double: ["star", "ボーナスタイム", "45秒間、もらえるお金が2倍"],
     shield: ["shield-check", "トナカイの見回り", "悪い子を1回追い返す"],
   };
-  bar.innerHTML = `${icon("moon")}<span class="track"><i class="gone"></i>
+  bar.innerHTML = `<svg class="dial" viewBox="0 0 40 40" aria-hidden="true">
+    <circle cx="20" cy="20" r="18" fill="#fffdf4" stroke="currentColor" stroke-width="2.7"/>
+    <path d="M20 4v4m16 12h-4M20 36v-4M4 20h4" stroke="currentColor" stroke-width="2"/>
+    <path class="hand" d="M20 11v9" stroke="currentColor" stroke-linecap="round" stroke-width="3.2"/>
+    <path class="minute" d="M20 7v16" stroke="#e34534" stroke-linecap="round" stroke-width="2"/>
+    <circle cx="20" cy="20" r="2.4" fill="currentColor"/>
+    </svg><b id="clock"></b><span class="track"><i class="gone"></i>
     ${RUSH.map(([a, b]) => `<i class="busy" style="left:${at(a)};width:${at(b - a)}" title="手紙が増える時間"></i>`).join("")}
     ${GIFT_TIMES.map((t) => `<i class="present" style="left:${at(t)}" title="贈り物を選べる時間">${icon("giftfull")}</i>`).join("")}
-    <i class="foe" title="悪い子が来る時刻">${icon("shield-alert")}</i><b id="clock"></b></span>${icon("sun")}`;
+    <i class="foe" title="悪い子が来る時刻">${icon("shield-alert")}</i></span>${icon("sun")}`;
+  const hand = bar.querySelector(".hand"), minute = bar.querySelector(".minute");
+  let readout = "";
   const gone = bar.querySelector(".gone"),
     foe = bar.querySelector(".foe"),
     presents = [...bar.querySelectorAll(".present")];
@@ -168,8 +189,6 @@ const Night = (() => {
     hud() {
       const on = game.night && !s.cleared;
       bar.hidden = !on;
-      // After the night the way to the rest of the world is in its place.
-      $("abroad").hidden = !(s.sandbox ? game.homes().length >= Network.PACE : s.cleared) || Globe.open || !!modal;
       const pending = $("giftWaiting");
       pending.hidden = !s.gift || !!modal;
       document.body.classList.toggle("rush", on && game.rush());
@@ -177,10 +196,16 @@ const Night = (() => {
       if (!on) return;
       gone.style.width = at(Math.min(NIGHT, game.clock));
       setText("clock", game.hour());
-      $("clock").style.left = at(clamp(game.clock, NIGHT * 0.045, NIGHT * 0.955));
+      if (readout !== game.hour()) {
+        readout = game.hour();
+        const [h, m] = readout.split(":").map(Number);
+        hand.setAttribute("transform", `rotate(${(h % 12 + m / 60) * 30} 20 20)`);
+        minute.setAttribute("transform", `rotate(${m * 6} 20 20)`);
+      }
       presents.forEach((el, i) => el.classList.toggle("taken", i < s.gifts));
-      foe.hidden = s.nextRisk - s.dusk >= NIGHT || game.teachingISP();
-      foe.style.left = at(s.nextRisk - s.dusk);
+      const warning = game.clock + (s.nextRisk - s.time);
+      foe.hidden = warning >= NIGHT || game.teachingISP();
+      foe.style.left = at(warning);
       const label = `${game.hour()}　朝6:00までに届けよう`;
       if (bar.title !== label) bar.title = label;
     },

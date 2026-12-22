@@ -5,13 +5,13 @@
 const Ground = (() => {
   // From the low ground along the water to the snow on the heights.
   const STEPS = [
-    [0.3, "#edf4f4"],
-    [0.45, "#f2f7f7"],
-    [0.6, "#f7fafa"],
-    [0.76, "#fcfdfd"],
+    [0.3, "#deedf0"],
+    [0.45, "#e9f3f3"],
+    [0.6, "#eff7f6"],
+    [0.76, "#fbfbf5"],
   ];
-  const LOW = "#e6eff0",
-    EDGE = "#d9e5e8",
+  const LOW = "#d1e6ec",
+    EDGE = "#bed8e0",
     ROCK = [
       [8, "#dde7ea"],
       [34, "#cfdce1"],
@@ -199,9 +199,9 @@ const Ground = (() => {
   // Each part is a start and the steps from there, for the lower and upper
   // tier. Trees in the wild are only seen from afar and go without a shadow.
   const FIR = [
-    ["#cddde0", [[-9, 12, 17, -4, 18, 3, -18, 5]]],
-    ["#a9cbc2", [[-13, 13, 13, -20, 13, 20, -13, 3], [-10, 1, 10, -20, 10, 20, -10, 3]]],
-    ["#93b9b0", [[0, -7, 13, 20, -11, 2.4], [0, -19, 10, 20, -8.5, 1.8]]],
+    ["#b2cfd4", [[-9, 12, 17, -4, 18, 3, -18, 5]]],
+    ["#6cae9e", [[-13, 13, 13, -20, 13, 20, -13, 3], [-10, 1, 10, -20, 10, 20, -10, 3]]],
+    ["#498c84", [[0, -7, 13, 20, -11, 2.4], [0, -19, 10, 20, -8.5, 1.8]]],
     ["#fff", [[0, -19, -5.6, 11, 4, -2, 3, 3, 4, -1.4], [-8.6, 6, -4.4, 7, 6, -2.5, 3, 1.5]]],
   ];
   function firs(list, at, shadow = true) {
@@ -224,8 +224,16 @@ const Ground = (() => {
     once(country, "trees", () => {
       const { c } = frame(country);
       const near = (t) => Math.abs(t.x - c.x) < 1700 && Math.abs(t.y - c.y) < 1350;
+      // Small groups at the edges of the starting route keep the prologue
+      // legible even if the generated forest starts outside the viewport.
+      const groves = [[289, 396], [479, 457], [666, 259], [893, 414], [724, 502], [509, 230]];
+      const borders = groves.flatMap(([x, y], i) =>
+        [[0, 0, 0.94], [21, 6, 0.66], [-15, 10, 0.53]].slice(0, i % 3 ? 3 : 2)
+          .map(([dx, dy, size]) => ({ x: x + dx + Math.sin(country.seed * 5 + i) * 19, y: y + dy + Math.cos(country.seed * 2 + i) * 11, size }))
+          .filter((p) => !country.wet(p, 18)));
       return country
         .trees(c.x - 4300, c.y - 3600, c.x + 4300, c.y + 3600)
+        .concat(borders)
         .filter((t, i) => near(t) || i % 3 === 0)
         .map((t) => (near(t) ? t : { ...t, size: t.size * 1.35 }));
     });
@@ -277,15 +285,21 @@ const Ground = (() => {
     return `
       <rect x="-24000" y="-24000" width="48000" height="48000" fill="${LOW}"/>
       <defs>${steps.map(({ rings: r }, i) => `<path id="step${i}" d="${ringsPath(r, at, 0)}"/>`).join("")}</defs>
-      <g fill-rule="evenodd">${land}${paint(thickets(country), "#dcebe7", 'opacity=".75"', 0)}</g>
-      ${paint(water(country, 7), "#fff")}${paint(water(country, 1.5), "#aed7e5")}${paint(water(country, -2), "#c3e3ee")}${paint(water(country, -9), "#cdeaf3")}
+      <g fill-rule="evenodd">${land}${paint(thickets(country), "#cee6dc", 'opacity=".75"', 0)}</g>
+      ${paint(water(country, 7), "#fff")}${paint(water(country, 1.5), "#72b8d1")}${paint(water(country, -2), "#8bcce1")}${paint(water(country, -9), "#a9e1ed")}
       <path d="${ripples(country, at)}" fill="none" stroke="#f4fbfe" stroke-width="2.2" stroke-linecap="round" opacity=".9"/>
+      <defs><pattern id="iceCrystals" patternUnits="userSpaceOnUse" width="347" height="253">
+        <g fill="#94b7c1" opacity=".52"><path d="M44 40l1 5 5 1-5 1-1 5-1-5-5-1 5-1Z M226 168l1 3 3 1-3 1-1 3-1-3-3-1 3-1Z"/>
+          <circle cx="98" cy="202" r="1.6"/><circle cx="274" cy="46" r="1.8"/><circle cx="132" cy="81" r="1.25"/><circle cx="25" cy="154" r="1.3"/></g>
+        <g stroke="white" stroke-width="2" opacity=".8" stroke-linecap="round"><path d="M111 121h10m-5-5v10m176 86h13m-6-7v13M10 226h5m130-201h3m89 56h5"/></g>
+      </pattern></defs>
+      <rect class="snow" x="-1800" y="-1800" width="4700" height="4300" fill="url(#iceCrystals)"/>
       <g id="wild"></g>`;
   }
   // The mountain of one town, its summits back to front.
   function mountain(country, h, at) {
     const { steps, peaks } = slope(country, h),
-      faces = ["#b7c8cf", "#90a7b2", "#fff", "#dce8ee"];
+      faces = ["#97b3c2", "#638a9e", "#fff", "#d1e2ec"];
     const range = peaks
       .map((p) => ({ p: at(p), shape: p }))
       .sort((a, b) => a.p.y - b.p.y)

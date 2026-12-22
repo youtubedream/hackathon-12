@@ -255,7 +255,7 @@ const Panels = (() => {
     const front = new Map(net.frontier(60).map((f, i) => [f.t, i]));
     rest.sort((a, b) => (front.get(a.id) ?? 99) - (front.get(b.id) ?? 99));
     return head("earth", "世界の普及率　" + share(c.rate), `開通した町 ${c.open} / ${c.towns}・${n0(c.on)} / ${n0(c.all)} 世帯`) + meter(c.rate, "full") +
-      (rest.length ? `<h3>まだ届いていない町</h3>${rest.slice(0, 40).map((t) => townRow(net, t)).join("")}` : `<p class="why ok">${icon("circle-check")}<span>世界じゅうに届くようになりました！</span></p>${act("eve", "聖夜の本番へ", "primary wide")}`);
+      (rest.length ? `<h3>まだ届いていない町</h3>${rest.slice(0, 40).map((t) => townRow(net, t)).join("")}` : `<p class="why ok">${icon("circle-check")}<span>世界じゅうに届くようになりました！</span></p>${act("eve", "世界同時配送へ", "primary wide")}`);
   }
   // 99.99% is not everybody. Only the last family makes it 100%.
   const share = (rate) => (rate >= 1 ? "100%" : rate > 0.999 ? "99.9%" : rate < 0.001 ? "0.1%" : (Math.floor(rate * 1000) / 10).toFixed(1) + "%");
@@ -321,7 +321,7 @@ const Panels = (() => {
     const compared = compare?.done
       ? `<table class="versus"><tr><th></th><th>配らない</th><th>先に配る</th></tr>${[["期限内", (r) => rate(r.ok, r.total)], ["間に合わない", (r) => n0(r.missed) + " 件"], ["海をわたる量", (r) => n0(r.sea / 1000) + " Tbit"], ["混雑箇所", (r) => r.top], ["最高 PPS", (r) => Units.pps(r.peak)]].map(([label, f]) => `<tr><th>${label}</th>${compare.list.map((r) => `<td>${f(r)}</td>`).join("")}</tr>`).join("")}</table>`
       : compare ? `<div class="reach"><small>2つの夜をくらべています</small>${meter(compare.k, "full")}</div>` : "";
-    return head("moon", "クリスマスイブ", "夜が地球を一周する間に、1世帯あたり8個ずつ届けよう") +
+    return head("moon", "世界同時配送", "夜が地球を一周する間に、1世帯あたり8個ずつ届けよう") +
       (ready ? "" : `<p class="why">${icon("lock")}<span>本番は普及率が 100% になってから始めます（いま ${share(c.rate)}）</span></p>`) +
       `${prepare(net)}
       <div class="go start">${act("begin", "本番をはじめる", ready && steady(net) ? "primary" : "", !ready)}${act("rehearse", "予行演習")}</div>

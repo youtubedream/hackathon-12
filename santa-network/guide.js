@@ -84,13 +84,13 @@ const Guide = (() => {
       core = router(g),
       homes = g.homes(),
       home = homes.find((h) => !g.parent(h));
-    if (homes.length === 1) return home && { key: "first", say: "家からルーターへ、線を引こう。", wire: [home, core] };
+    if (homes.length === 1) return home && { key: "first", say: "子供の家からルーターまでドラッグして回線を引こう。", wire: [home, core] };
     if (homes.length === 2) return home && { key: "second", say: "もう1軒！　同じようにつなごう。", wire: [home, core] };
     const helper = s.nodes.find((n) => n.kind === "santa" && (n.nextJob || n.job) === "game");
     if (!helper)
       return {
         key: "helper",
-        say: "青い家の子はゲーム機がほしいんだ。<br>ゲーム機のサンタを置こう。",
+        say: "青い家はゲーム機を希望。<br>ゲーム機を作るサンタを置こう。",
         tool: '[data-tool="santa"]',
         also: '[data-build="game"]',
         kind: "santa",
@@ -156,15 +156,28 @@ const Guide = (() => {
       return h ? { say: "鍵のマークの家は暗号化が必要だよ。「研究」で TLS を導入しよう。", tool: '[data-tool="security"]', look: h } : null;
     },
     olt(g) {
-      const idle = loose(g, "olt"),
-        built = g.s.nodes.some((n) => n.kind === "olt");
-      if (built && !idle) return null;
-      const far = g.homes().filter((h) => h.region && g.parent(h)?.kind === "isp")
-        .sort((a, b) => dist(b, g.parent(b)) - dist(a, g.parent(a)))[0];
+      const olts = g.s.nodes.filter((n) => n.kind === "olt");
+      const adjacent = (n) => g.neighbors(n).map((e) => g.nodes.get(other(e, n.id)));
+      const uplink = (n) => adjacent(n).find((v) => v.kind === "isp");
+      const customers = (n) => adjacent(n).flatMap((v) => v.kind === "splitter" ? adjacent(v) : [v]).filter((v) => v.kind === "home");
+      // A PoP uplink alone has no subscribers. Follow the actual fibre
+      // downstream, including a splitter added before the first lesson.
+      const ready = olts.filter(uplink);
+      if (ready.some((n) => customers(n).length)) return null;
+      const homes = g.homes().filter((h) => g.parent(h)?.kind === "isp" && !g.radioReserved(h))
+        .sort((a, b) => dist(b, g.parent(b)) - dist(a, g.parent(a)) || a.id - b.id);
+      for (const home of homes) {
+        const olt = ready.find((v) => v.region === home.region && uplink(v) === g.parent(home) && !g.wireError(home, v));
+        if (olt) return { key: "olt-home", say: "この家から OLT へドラッグして、光回線につなぎ替えよう。", wire: [home, olt] };
+      }
+      for (const olt of olts.filter((n) => !uplink(n))) {
+        const isp = g.s.nodes.find((v) => v.kind === "isp" && v.region === olt.region && !g.wireError(olt, v));
+        if (isp) return { key: "olt-pop", say: "OLT と同じ町の PoP をつなごう。", wire: [olt, isp] };
+      }
+      const far = homes.find((h) => h.region && !olts.some((v) => v.region === h.region));
       if (!far) return { wait: true };
-      const isp = idle ? g.s.nodes.find((n) => n.kind === "isp" && n.region === idle.region) : g.parent(far);
-      if (idle) return isp ? { say: "OLT を PoP につないでから、家の回線を OLT につなぎ直そう。", wire: [idle, isp] } : null;
-      return { say: "遠い家には光回線が便利だよ。PoP の近くに OLT を置こう。", ...device("olt"), look: far, spot: site(g, "olt", { x: isp.x, y: isp.y + 140 }, isp.region) };
+      const isp = g.parent(far);
+      return { say: "遠い家まで光回線を引こう。まずは PoP の近くに OLT を置こう。", ...device("olt"), look: far, spot: site(g, "olt", { x: isp.x, y: isp.y + 140 }, isp.region) };
     },
     radio(g) {
       if (g.radios.length) return offline(g);
@@ -174,7 +187,7 @@ const Guide = (() => {
       // Worth it while houses are still coming, or waiting for a line.
       if (!area.index || !isp || (here.length >= g.townSize() && here.filter((h) => !g.parent(h)).length < 2)) return { wait: true };
       return {
-        say: "基地局を置くと、近くの家は線なしでつながる。",
+        say: "基地局から見通せる家は無線でつなげます。山の位置に注意しましょう。",
         ...device("radio"),
         spot: cell(g, area),
       };

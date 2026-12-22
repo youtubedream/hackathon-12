@@ -145,7 +145,7 @@ const Atlas = (() => {
           `<b>${bulk.ready.length} か所に設置</b>`,
           bulk.evicted ? `<em>取り壊す家 ${bulk.evicted} 軒</em>` : "",
           joins ? `${joins} 軒がつながる` : "",
-          shade ? `<em>山のかげ ${shade} 軒</em>` : "",
+          shade ? `<em>山で圏外 ${shade} 軒</em>` : "",
           loose ? `<em>未接続 ${loose} か所</em>` : "",
           s.sandbox ? "" : "合計 " + Units.yen(bulk.price),
           bulk.short ? `<em>あと ${Units.yen(bulk.price - game.spendable())}</em>` : "",
@@ -210,6 +210,14 @@ const Atlas = (() => {
       if (!site.error)
         for (const h of site.shade) {
           const q = see(h);
+          const block = game.obstruction({ ...shape, kind: "radio" }, h);
+          if (block) {
+            const ridge = see(block);
+            road([p, ridge], Math.max(1.6, 3 * k), "#da7c14");
+            ctx.setLineDash([5, 4]);
+            road([ridge, q], Math.max(1.6, 3 * k), "#bf3620");
+            disc(ridge, Math.max(3.5, 6 * k), "#ffbe3b", "#7a341f", 1.5);
+          }
           ctx.setLineDash([3 * k, 4 * k]);
           ctx.beginPath();
           ctx.arc(q.x, q.y, 19 * k, 0, 7);
@@ -723,7 +731,18 @@ const Atlas = (() => {
     "wheel",
     (e) => {
       e.preventDefault();
-      if (e.deltaY < 0 && hover >= 0) visit(hover);
+      if (drag || leaving || armed || e.target.closest("#fleet,nav")) return;
+      if (e.deltaY < 0) {
+        const p = place(e);
+        const region = game.regionAt(back(p.x, p.y));
+        return visit(region?.index ?? hover);
+      }
+      if (e.deltaY > 0) {
+        hide();
+        board.fit();
+        board.magnify(board.minZoom);
+        Globe.launch();
+      }
     },
     { passive: false },
   );

@@ -79,8 +79,11 @@ const Remedy = (() => {
         load("IP　配布中", use.used, use.pool) +
         load("加入者枠（接続口）", game.neighbors(n).length, portLimit(n)) +
         fact("IP　空き・予備", (use.waiting.length ? use.waiting.length + " 軒が待ち　" : "") + "空き " + use.free + "・予備 " + s.reserve, use.waiting.length ? "off wide" : "wide");
-    } else if (n.kind === "radio")
-      out += load("つながる家", game.radioLoad(n), hw.radioSlots(n));
+    } else if (n.kind === "radio") {
+      out += load("接続中の家", game.radioLoad(n), hw.radioSlots(n));
+      const shade = game.radioShade(n);
+      if (shade.length) out += `<p class="terrainWarning">山が${shade.length}軒への電波を遮っています。高台に移すか、有線でつなぎましょう。</p>`;
+    }
     else if (n.kind === "santa") out += fact("IP", game.address(n));
     else if (n.kind === "dns") {
       const names = ["toy", "game"].filter((job) => n.cache[job] > s.time).map(jobName);

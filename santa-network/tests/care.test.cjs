@@ -2,7 +2,7 @@
 // Addresses, jams, raids and what the panels say about them.
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const { Game, DT, FLOOD_TIME, POOL, RESERVE, BLOCK, BLOCK_PRICE, fresh, restore } = require("../engine.js");
+const { Game, COST, DT, FLOOD_TIME, POOL, RESERVE, BLOCK, BLOCK_PRICE, fresh, restore } = require("../engine.js");
 const { night } = require("./autoplay.cjs");
 const Care = require("../care.js");
 
@@ -346,7 +346,7 @@ test("the center offers one press for several places and never spends more than 
   for (const o of list) assert.ok(Care.perform(g, o));
   assert.equal(points - g.s.points, cost);
   assert.ok(g.served(lone));
-  g.s.points = 5;
+  g.s.points = COST.link;
   move();
   assert.ok(Care.plan(g).cost <= 0);
 });

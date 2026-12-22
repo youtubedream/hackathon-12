@@ -811,3 +811,19 @@ test("a world that was edited by hand is refused", () => {
     assert.equal(W.restore(s), null, String(spoil));
   }
 });
+
+test("#63 a visible tree belongs to the same ground cell from any camera latitude and across the date line", () => {
+  const E = require("../earth.js");
+  let seen = 0;
+  for (const j of [-655, 0, 415, 770]) {
+    const band = E.treeBand(j);
+    for (let i = -100; i < 100; i++) {
+      const p = E.treeAt(i,j,9);
+      if (p) seen++;
+      assert.deepEqual(E.treeAt(i + band.count, j, 9), p);
+      assert.deepEqual(E.treeAt(i - band.count, j, 9), p);
+      if (p) assert.ok(Math.abs(p.lat - j * E.TREE_STEP) <= E.TREE_STEP);
+    }
+  }
+  assert.ok(seen > 20);
+});

@@ -6,35 +6,35 @@ const Network = (() => {
   const land = typeof module !== "undefined" ? require("./land.js") : Land;
   const { dice, rise } = land;
   const TECH = [
-    ["ファイアウォール", 1994, 45, "大量の手紙（DoS）", "brick-wall"],
-    ["TLS", 1999, 70, "手紙の盗み見", "lock-keyhole"],
-    ["SHA-256", 2002, 110, "荷物のすり替え", "fingerprint"],
-    ["DNSSEC", 2005, 150, "偽の宛先情報", "globe"],
-    ["DDoS対策", 2006, 220, "大量通信による混雑", "shield-check"],
+    ["ファイアウォール", 1994, 80, "大量の手紙（DoS）", "brick-wall"],
+    ["TLS", 1999, 140, "手紙の盗み見", "lock-keyhole"],
+    ["SHA-256", 2002, 240, "荷物のすり替え", "fingerprint"],
+    ["DNSSEC", 2005, 360, "偽の宛先情報", "globe"],
+    ["DDoS対策", 2006, 550, "大量通信による混雑", "shield-check"],
   ];
   const HAZARDS = ["大量の手紙（DoS）", "手紙の盗み見", "荷物のすり替え", "偽の DNS 応答", "大量通信（DDoS）"];
   // Names and years identify the documents behind each game mechanic.
   // The model forwards service requests, never real IP packets.
   const ROUTING = [
-    ["OSPF", 1989, 35, "道が2本以上あるときは、混んでいる回線やルーターを避けて通り道を選びます。", "route"],
+    ["OSPF", 1989, 75, "道が2本以上あるときは、混んでいる回線やルーターを避けて通り道を選びます。", "route"],
     [
       "BGP-4",
       1994,
-      60,
+      160,
       "通信会社どうしで「ここを通れば届く」と情報を教え合います。IXやトランジット、ほかの会社の PoP を使った配達ができるようになります。",
       "network",
     ],
-    ["DiffServ", 1998, 110, "出してから20秒以上たった手紙を、ルーターの待ち列で優先的に通します。", "list-ordered"],
-    ["高速迂回", 2008, 180, "線を外したとき、同じサンタへ別の道があれば、荷物をなくさずに回り道して届けます。", "split"],
+    ["DiffServ", 1998, 250, "出してから20秒以上たった手紙を、ルーターの待ち列で優先的に通します。", "list-ordered"],
+    ["高速迂回", 2008, 400, "線を外したとき、同じサンタへ別の道があれば、荷物をなくさずに回り道して届けます。", "split"],
   ];
   // How the work itself is done. Neither is a protocol, so neither has a year.
   // The columns are those of TECH and ROUTING.
   const WORKS = [
-    ["AUTO配線", 0, 50, "設備を置くと、近くの接続先まで自動で線を引きます。", "auto"],
+    ["AUTO配線", 0, 240, "設備を置くと、近くの接続先まで自動で線を引きます。", "auto"],
     [
       "上書き建設",
       0,
-      90,
+      380,
       "家の上にも設備を建てられます。家は取り壊され、家族は同じ町の別の場所に引っ越します。",
       "rebuild",
     ],
@@ -45,14 +45,14 @@ const Network = (() => {
     [
       "ISPになる",
       0,
-      120,
+      220,
       "自分でインターネット接続サービスを提供し、各地域に自社の接続拠点（PoP）を設置できるようになります。",
       "route",
     ],
     [
       "管理センター",
       0,
-      160,
+      420,
       "全地域の設備や IP の空き、警告を1つの画面で確認し、その場で対処できます。家を近くの設備につなぐ操作もワンタップです。",
       "chart-no-axes-column",
     ],
@@ -178,7 +178,7 @@ const Network = (() => {
   const COST = {
     ...Object.fromEntries(Object.entries(devices).map(([kind, spec]) => [kind, spec.cost])),
     santa: 60,
-    link: 5,
+    link: 10,
   };
   const REWARD = 10;
   // Carrying more costs less apiece, so a larger town pays less for each
@@ -189,19 +189,19 @@ const Network = (() => {
   const FIRST_HOMES = 3,
     ALLOWANCE = 100;
   // One campaign is Christmas Eve, 18:00 to 06:00. A gift is chosen on the way.
-  const NIGHT = 300,
-    GIFT_TIMES = [100, 200],
-    HOME_GAP = 7;
+  const NIGHT = 480,
+    GIFT_TIMES = [160, 320],
+    HOME_GAP = 24;
   // Everybody is online at the same time around midnight and before dawn.
   const RUSH = [
-    [130, 165],
-    [245, 290],
+    [210, 260],
+    [390, 455],
   ];
-  const FIRST_RISK = 105,
-    RISK_GAP = 44,
+  const FIRST_RISK = 126,
+    RISK_GAP = 78,
     WARNING = 14;
   // Presents delivered by dawn, less what the reputation lost.
-  const RANKS = [300, 215, 140];
+  const RANKS = [440, 310, 200];
   const FLOOD_TIME = 14,
     FLOOD_GAP = 0.3;
   const LATE = 35,
@@ -210,14 +210,14 @@ const Network = (() => {
     SLOW = 22,
     TIMEOUT = 62,
     RATE_WINDOW = 30;
-  const ISP_FEE = 40;
+  const ISP_FEE = 100;
   // Addresses for subscribers. A site starts with a few, the company keeps a
   // reserve for all its sites, and more can be bought by the block.
   const POOL = 4,
     POOL_STEP = 8,
     RESERVE = 16,
     BLOCK = 16,
-    BLOCK_PRICE = 40;
+    BLOCK_PRICE = 90;
   // A queue counts as a jam once a real letter has waited this long in it,
   // and is over when nobody has waited for a while.
   const JAM = 3,
@@ -225,7 +225,7 @@ const Network = (() => {
     LOOK = 0.5;
   const OPS = 160;
   // Compensation for a family that has to move out of the way.
-  const MOVING_FEE = 20;
+  const MOVING_FEE = 40;
   const X = 1200,
     Y = 800,
     DT = 0.05;
@@ -266,7 +266,7 @@ const Network = (() => {
     return !santas ? 103 : santas === 1 && (a === "router" || b === "router") ? 110 : 121;
   };
   const upgradeCost = (n) =>
-    (({ santa: 45, router: 30, link: 20 })[n.kind] ?? Math.ceil(COST[n.kind] / 10) * 5) * (n.level + 1);
+    (({ santa: 75, router: 55, link: 35 })[n.kind] ?? Math.ceil(COST[n.kind] / 10) * 5) * (n.level + 1);
   const name = (x) => (x === "toy" ? "おもちゃ" : "ゲーム機");
   // Octilinear tracks. Move the diagonal along the straight run to separate ports.
   function bends(a, b, fraction) {
@@ -436,6 +436,7 @@ const Network = (() => {
       // losses of reputation. "dusk" is the moment it does.
       guide: false,
       dusk: 0,
+      clockOffset: 0,
       grown: 0,
       regions: 1,
       discovered: {},
@@ -530,6 +531,13 @@ const Network = (() => {
       for (const k of ["responseTime", "filtered", "served", "gifts", "doubleUntil", "shield", "dusk"])
         this.s[k] ??= 0;
       this.s.guide ??= false;
+      // A saved five-minute night keeps its position on the new clock. Do
+      // not change simulation time: leases, warnings and in-flight letters
+      // are timestamped against that clock.
+      if (this.s.clockOffset === undefined) {
+        const elapsed = Math.min(300, Math.max(0, this.s.time - this.s.dusk));
+        this.s.clockOffset = this.night ? (elapsed * (NIGHT - 300)) / 300 : 0;
+      }
       this.s.works ??= 0;
       // Whoever could already build sites keeps that right.
       this.s.business ??= this.s.discovered.isp ? 1 : 0;
@@ -610,16 +618,28 @@ const Network = (() => {
     }
     // A ridge between the mast and the roof stops the signal, however near
     // the two are. From the top of the ridge both sides are in view.
-    shaded(site, home) {
-      if (this.s.seed === undefined || site.region !== home.region || !this.land(site.region).hills.length) return false;
+    obstruction(site, home, first = false) {
+      if (this.s.seed === undefined || site.region !== home.region || !this.land(site.region).hills.length) return null;
       const from = this.ground(site) + MAST,
         to = this.ground(home) + ROOF,
         n = Math.ceil(dist(site, home) / 12);
-      for (let i = 1; i < n; i++) if (this.ground(point(site, home, i / n)) > from + ((to - from) * i) / n) return true;
-      return false;
+      let peak = null;
+      for (let i = 1; i < n; i++) {
+        const p = point(site, home, i / n),
+          ground = this.ground(p),
+          beam = from + ((to - from) * i) / n;
+        if (ground > beam && (!peak || ground - beam > peak.gap)) {
+          peak = { ...p, ground, beam, gap: ground - beam };
+          if (first) break;
+        }
+      }
+      return peak;
+    }
+    shaded(site, home) {
+      return !!this.obstruction(site, home, true);
     }
     // What the ground adds to a cable that really runs along this path.
-    groundwork(path) {
+    groundwork(path, marks = null) {
       const out = { bridges: 0, steep: 0, price: 0 };
       if (this.s.seed === undefined || !path) return out;
       const xs = path.map((p) => p.x),
@@ -635,12 +655,23 @@ const Network = (() => {
         for (const { width, lake, path: water } of rivers)
           for (let j = 1; j < water.length; j++)
             // A cable goes into a lake and out again, which is one crossing.
-            if (crossing(a, b, water[j - 1], water[j])) (out.bridges += lake ? 0.5 : 1), (out.price += BRIDGE(width));
+            if (crossing(a, b, water[j - 1], water[j])) {
+              out.bridges += lake ? 0.5 : 1;
+              out.price += BRIDGE(width);
+              if (marks) {
+                const p = water[j - 1], q = water[j];
+                const side = (v) => (q.x - p.x) * (v.y - p.y) - (q.y - p.y) * (v.x - p.x);
+                marks.push({ kind: "bridge", ...point(a, b, side(a) / (side(a) - side(b))) });
+              }
+            }
         const n = Math.ceil(d / 15);
         let last = this.ground(a);
         for (let k = 1; k <= n; k++) {
           const next = this.ground(point(a, b, k / n));
-          if ((Math.abs(next - last) * n) / d > STEEP) out.steep += d / n;
+          if ((Math.abs(next - last) * n) / d > STEEP) {
+            out.steep += d / n;
+            if (marks) marks.push({ kind: "steep", a: point(a, b, (k - 1) / n), b: point(a, b, k / n) });
+          }
           last = next;
         }
       }
@@ -917,7 +948,7 @@ const Network = (() => {
     }
     // Seconds since 18:00.
     get clock() {
-      return this.s.guide ? 0 : this.s.time - this.s.dusk;
+      return this.s.guide ? 0 : this.s.time - this.s.dusk + this.s.clockOffset;
     }
     averageResponse() {
       return this.s.delivered ? this.s.responseTime / this.s.delivered : 0;
@@ -1430,8 +1461,15 @@ const Network = (() => {
     // Near enough, but behind a ridge.
     radioShade(site) {
       return this.homes().filter(
-        (h) => h.region === site.region && !this.parent(h) && !hw.pairError(site, h) && this.shaded(site, h),
+        (h) => h.region === site.region && !this.parent(h) && !this.radioReserved(h) && !hw.pairError(site, h) && this.shaded(site, h),
       );
+    }
+    // Report a ridge only for a house that could otherwise use this mast.
+    radioSurvey(site, omit = null) {
+      const free = hw.radioSlots(site) - (site.id && this.nodes.has(site.id) ? this.radioLoad(site) : 0);
+      const homes = this.radioCandidates(site).filter((h) => h !== omit);
+      const shade = this.radioShade(site).filter((h) => h !== omit);
+      return { homes: homes.slice(0, Math.max(0, free)), shade, full: Math.max(0, homes.length - free) };
     }
     joinRadio(home) {
       if (this.s.opening || this.parent(home) || this.radioReserved(home)) return null;
@@ -2447,12 +2485,17 @@ const Network = (() => {
         this.launch(o, e);
       }
     }
-    // The next family comes once every house has had a present since the last
-    // one arrived, about one each. In a country of more than twelve houses it
-    // is one family for every twelve presents, so the PPS sets the pace.
+    // At first, leave time for the new connection and its first reply.
+    // The interval shortens as the country grows. The independent delivery
+    // target below still has to be met even by very slow networks.
+    settlementGap() {
+      const count = this.homes().length;
+      if (this.s.sandbox) return count <= PACE ? 7 : 1;
+      return count <= PACE ? HOME_GAP : Math.max(6, Math.ceil(HOME_GAP * PACE / (count * 2)));
+    }
     growth() {
       const n = this.homes().length,
-        total = Math.min(n, PACE),
+        total = Math.min(n, this.s.sandbox ? PACE : PACE * 2),
         done = Math.min(total, this.s.delivered - this.s.grown);
       return { n, done, total, remaining: total - done };
     }
@@ -2470,12 +2513,11 @@ const Network = (() => {
         .map((area) => ({ area, living: living.get(area.index) || 0 }))
         .filter((v) => v.living < size);
     }
-    // Nobody settles in a new town while a family in this one has no line yet.
-    // From the twelfth house on they come one by one: the next when the last
-    // one has its line.
+    // Do not pile new homes on top of unfinished wiring. The sandbox
+    // keeps its original town-at-a-time pace for experimenting.
     unsettled() {
       const homes = this.homes();
-      return ((homes.length >= PACE || homes.length % this.perTown === 0) && homes.find((h) => !this.served(h))) || null;
+      return ((homes.length >= (this.s.sandbox ? PACE : this.perTown) || homes.length % this.perTown === 0) && homes.find((h) => !this.served(h))) || null;
     }
     // Why nobody comes although there were presents enough. People move to
     // where the post is on time, so a network that is full stops the growth
@@ -2697,8 +2739,8 @@ const Network = (() => {
         }
         t.phase = "done";
         t.delivered = s.time - t.start;
-        s.nextHome = s.time + 4;
-        s.nextRisk = Math.max(s.nextRisk, s.time + 26);
+        s.nextHome = s.time + 18;
+        s.nextRisk = Math.max(s.nextRisk, s.time + 44);
         s.announced = false;
         s.warningHome = 0;
         this.event("outsideDone", { id });
@@ -3259,7 +3301,7 @@ const Network = (() => {
       if (!s.guide) return;
       s.guide = false;
       s.dusk = s.time;
-      s.nextHome = s.time;
+      s.nextHome = s.time + HOME_GAP;
       s.nextRisk = s.time + FIRST_RISK;
     }
     evening() {
@@ -3318,7 +3360,9 @@ const Network = (() => {
         !this.held()
       ) {
         this.spawn();
-        s.nextHome = s.time + (this.homes().length > PACE ? 1 : HOME_GAP);
+        // Space out decisions in the first towns. Later, better throughput
+        // and automation can shorten that window without a burst of arrivals.
+        s.nextHome = s.time + this.settlementGap();
       }
       this.threats();
       this.evening();
@@ -3477,6 +3521,7 @@ const Network = (() => {
       Array.isArray(s.junk) &&
       [s.responseTime, s.doubleUntil, s.dusk].every((v) => Number.isFinite(v) && v >= 0) &&
       s.dusk <= s.time &&
+      Number.isFinite(s.clockOffset) && s.clockOffset >= 0 && s.clockOffset <= NIGHT - 300 &&
       s.grown <= s.delivered &&
       typeof s.guide === "boolean" &&
       typeof s.autoWire === "boolean" &&
@@ -4091,6 +4136,9 @@ const Network = (() => {
     ALLOWANCE,
     NIGHT,
     GIFT_TIMES,
+    FIRST_RISK,
+    RISK_GAP,
+    RANKS,
     RUSH,
     COST,
     REWARD,

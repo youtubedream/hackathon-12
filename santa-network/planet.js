@@ -291,19 +291,26 @@ color=vec4(mix(c,sky,clamp((d-1.)*r+.5,0.,1.)),1.);}`;
   function woods(earth, ppd) {
     const at = find(middle());
     if (!at) return;
-    const gap = 0.085, side = Math.cos(at.lat * RAD), across = board.w / ppd / 2 + 0.2, down = board.h / ppd / 2 + 0.2;
+    // Select by geography, not by the camera latitude. Include the extra
+    // margin revealed by the inspector moving the centre of projection.
+    const gap = Earth.TREE_STEP, side = Math.cos(at.lat * RAD);
+    const across = ((board.w / 2 + Math.abs(shift.x)) / ppd + 0.45) / Math.max(0.08, side);
+    const down = (board.h / 2 + Math.abs(shift.y)) / ppd + 0.75;
     ctx.globalAlpha = smooth(120, 190, ppd);
     ctx.setLineDash([]);
-    for (let j = Math.floor((at.lat - down) / gap); j < (at.lat + down) / gap; j++)
-      for (let i = Math.floor((at.lon - across / side) / gap * side); i < ((at.lon + across / side) / gap) * side; i++) {
-        const k = Earth.hash(i, j, 3, earth.seed);
-        if (Earth.noise(i / 11, j / 11, 4, earth.seed) + k * 0.4 < 0.72) continue;
-        const p = { lon: ((i + k) * gap) / side, lat: (j + ((k * 13) % 1)) * gap }, m = earth.at(p);
+    for (let j = Math.floor((at.lat - down) / gap); j < (at.lat + down) / gap; j++) {
+      const band = Earth.treeBand(j);
+      for (let i = Math.floor((at.lon - across) / band.step); i < (at.lon + across) / band.step; i++) {
+        const p = Earth.treeAt(i, j, earth.seed, band);
+        if (!p) continue;
+        const m = earth.at(p);
         if (m < 30 || m > 1300) continue;
         const q = L.see(Earth.vec(p.lon, p.lat));
-        if (earth.towns.some((t) => Math.abs(t.lat - p.lat) < 0.6 && Earth.angle(t, p) < 0.13 + 0.0215 * Math.sqrt(Math.min(512, t.households)))) continue;
-        tree(q, (0.75 + ((k * 7) % 1) * 0.6) * clamp(ppd / 190, 0.6, 1.8));
+        if (q.z <= 0 || q.x < -10 || q.y < -10 || q.x > board.w + 10 || q.y > board.h + 20) continue;
+        if (earth.towns.some((t) => Math.abs(t.lat - p.lat) < 0.7 && Earth.angle(t, p) < 0.13 + 0.0215 * Math.sqrt(Math.min(512, t.households)))) continue;
+        tree(q, (0.75 + ((p.k * 7) % 1) * 0.6) * clamp(ppd / 190, 0.6, 1.8));
       }
+    }
     ctx.globalAlpha = 1;
   }
   function tree(p, u) {
@@ -529,6 +536,7 @@ color=vec4(mix(c,sky,clamp((d-1.)*r+.5,0.,1.)),1.);}`;
   }
   function street(net, earth, ppd) {
     const big = ppd > 280;
+    ctx.globalAlpha = smooth(LEVELS[3][0], 217, ppd);
     for (const t of earth.towns) {
       const at = L.see(spot(t));
       if (at.z < 0 || at.x < -260 || at.y < -260 || at.x > board.w + 260 || at.y > board.h + 260) continue;
@@ -549,7 +557,7 @@ color=vec4(mix(c,sky,clamp((d-1.)*r+.5,0.,1.)),1.);}`;
       }
       for (const h of list) {
         const p = L.see(spot(h)), served = (h.i + 1) * list.each <= on, busy = h.i * list.each < act;
-        const k = big ? 1 : 0.68;
+        const k = 0.68 + 0.32 * smooth(230, 305, ppd);
         if (h.i === chosen) {
           ctx.fillStyle = "#ffca59";
           ctx.beginPath();
@@ -574,7 +582,7 @@ color=vec4(mix(c,sky,clamp((d-1.)*r+.5,0.,1.)),1.);}`;
   function overlay(net, earth) {
     const ratio = Math.min(2, devicePixelRatio || 1), w = board.w, h = board.h, ppd = cam.r * RAD;
     if (sheet.width !== Math.round(w * ratio) || sheet.height !== Math.round(h * ratio)) (sheet.width = Math.round(w * ratio)), (sheet.height = Math.round(h * ratio));
-    ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+    ctx.setTransform(sheet.width / w, 0, 0, sheet.height / h, 0, 0);
     ctx.clearRect(0, 0, w, h);
     const v = prepare(earth), inside = (p) => p.z > 0.02 && p.x > -20 && p.y > -20 && p.x < w + 20 && p.y < h + 20;
     ctx.globalAlpha = smooth(0.55, 0.9, rise);
@@ -582,7 +590,7 @@ color=vec4(mix(c,sky,clamp((d-1.)*r+.5,0.,1.)),1.);}`;
     if (ppd > 7) {
       ink("#8fc0d8", clamp(ppd / 34, 0.7, 5));
       ctx.globalAlpha *= smooth(7, 16, ppd);
-      for (const r of v.rivers) if (inside(L.see(r[0])) || inside(L.see(r.at(-1)))) stroke(r);
+      for (const r of v.rivers) if (r.some((v) => inside(L.see(v)))) stroke(r);
       ctx.globalAlpha = 1;
     }
     if (ppd > 5) {
@@ -609,7 +617,10 @@ color=vec4(mix(c,sky,clamp((d-1.)*r+.5,0.,1.)),1.);}`;
       if (ppd > 120) woods(earth, ppd);
     }
     lights(net, earth, ppd);
-    if (ppd >= LEVELS[3][0]) street(net, earth, ppd);
+    if (ppd >= LEVELS[3][0]) {
+      street(net, earth, ppd);
+      ctx.globalAlpha = 1;
+    }
     if (net) {
       lines(net, ppd);
       ships(net, ppd);
@@ -677,7 +688,7 @@ color=vec4(mix(c,sky,clamp((d-1.)*r+.5,0.,1.)),1.);}`;
   // ---- towns and stations are real buttons, so that every key and every
   // screen reader finds them
   const pins = new Map();
-  let placed = 0;
+  let placed = 0, lastLevel = -1;
   function pin(key, place, cls) {
     let el = pins.get(key);
     if (!el) {
@@ -703,7 +714,8 @@ color=vec4(mix(c,sky,clamp((d-1.)*r+.5,0.,1.)),1.);}`;
     el.wide = 0;
   };
   function signs(net, earth, now) {
-    const at = level(), fresh = now - placed > 180;
+    const at = level(), fresh = !placed || at !== lastLevel || now - placed > 180;
+    lastLevel = at;
     if (fresh) {
       placed = now;
       for (const el of pins.values()) el.used = false;
@@ -760,7 +772,17 @@ color=vec4(mix(c,sky,clamp((d-1.)*r+.5,0.,1.)),1.);}`;
       }
       Realm.shown(over);
     }
-    document.querySelector('[data-zoom="-"]').disabled = over ? cam.r <= fit() * 1.001 : document.querySelector('[data-zoom="-"]').disabled;
+    if (over) {
+      const out = document.querySelector('[data-zoom="-"]');
+      out.disabled = cam.r <= fit() * 1.001;
+      if (out.dataset.low !== "world") {
+        out.dataset.low = "world";
+        out.innerHTML = icon("minus");
+        out.title = "縮小（−）";
+        out.setAttribute("aria-label", "縮小");
+      }
+      document.querySelector('[data-zoom="+"]').disabled = cam.r >= most() && !resting();
+    }
   }
   let sunKey = "", warned = false;
   function tick(now) {
@@ -771,7 +793,7 @@ color=vec4(mix(c,sky,clamp((d-1.)*r+.5,0.,1.)),1.);}`;
     // Let go early and the town comes back, let go late and the climb goes on.
     if (goal === null && rise > 0 && rise < 1 && now > idle && !held.size && !pinch) goal = rise < (heading < 0 ? 0.72 : 0.22) ? 0 : 1;
     if (goal !== null) {
-      const pace = still.matches ? 9 : 1.15;
+      const pace = still.matches ? 15 : 2.4;
       rise += clamp(goal - rise, -dt * pace, dt * pace);
       if (Math.abs(goal - rise) < 0.001) (rise = goal), (goal = null);
     }
@@ -823,23 +845,52 @@ color=vec4(mix(c,sky,clamp((d-1.)*r+.5,0.,1.)),1.);}`;
     if (!frame) frame = requestAnimationFrame(tick);
   }
   const blocked = () => document.body.classList.contains("finished") || !!modal;
-  function climb(factor) {
-    const before = rise;
-    rise = clamp(rise - Math.log2(factor) * 0.55, 0, 1);
-    // Two fingers report one after the other: judge by the whole movement.
-    heading = heading * 0.8 + (rise - before);
-    goal = null;
-    idle = performance.now() + 380;
-    if (!frame) last = performance.now();
-    wake();
-  }
-  // One turn of the wheel: out of the town, or closer to the planet.
-  function pull(factor, p) {
-    if (blocked()) return;
-    // Low over the first town the way leads back down to its real houses.
-    if (rise < 1 || (factor > 1 && cam.r >= most() * 0.55 && resting())) return climb(factor);
-    if (goal !== null) return;
-    zoom(factor, p || middle());
+  // A single logarithmic zoom axis. The small bridge between the two maps
+  // is shorter than an octave. Only the planet needs faster travel, from a
+  // street to a hemisphere. Retain the pointer target in both directions.
+  const BRIDGE = 0.88, GEAR = 2.65, LANDING = 235 / RAD;
+  function scroll(step, p = middle()) {
+    if (!step || blocked()) return;
+    if (rise === 0 && step > 0) return board.magnify(board.zoom * Math.exp(step), p);
+    const now = performance.now();
+    goal = flight = spin = null;
+    if (!frame) last = now;
+    if (rise === 1) {
+      // Centre on the first town when the pointer is over its marker. Near
+      // any other city the local houses of that city stay available.
+      const eye = lens(), home = eye.see(spot(HOME));
+      const at = step > 0 ? under(p, 22) : null;
+      const target = at?.startsWith("p") ? Realm.earth().towns[Number(at.slice(1))] : null;
+      const aimed = target?.id === 0 || (!target && home.z > 0 && Math.hypot(home.x - p.x, home.y - p.y) < 28);
+      const land = step > 0 && !Realm.practice && !Realm.draft && (aimed || (!target && resting() && Earth.angle(find(p) || cam, HOME) * cam.r * RAD < 90));
+      const limit = land ? Math.max(0, Math.log(LANDING / cam.r) / GEAR) : Infinity;
+      const used = Math.min(step, limit);
+      if (used) {
+        if (target && step > 0) {
+          zoom(Math.exp(used * GEAR), p);
+          hold(target, p);
+          stale = true;
+        } else zoom(Math.exp(used * GEAR), aimed && step > 0 ? home : p);
+      }
+      step -= used;
+      if (!step) return wake();
+    }
+    if (!rise) {
+      Object.assign(cam, HOME, { r: ARRIVE / RAD });
+      shift = { x: 0, y: 0 };
+      stale = true;
+    }
+    const before = rise, next = rise - step / BRIDGE;
+    rise = clamp(next, 0, 1);
+    heading = heading * 0.72 + (rise - before);
+    idle = now + 160;
+    if (next > 1) zoom(Math.exp((1 - next) * BRIDGE * GEAR), p);
+    if (!rise) {
+      // The last input can land between frames. Keep hit testing, gesture
+      // capture and the currently displayed map in sync on this very event.
+      show();
+      board.magnify(board.zoom * Math.exp(-next * BRIDGE), p);
+    }
     wake();
   }
   const travel = (to) => {
@@ -919,7 +970,7 @@ color=vec4(mix(c,sky,clamp((d-1.)*r+.5,0.,1.)),1.);}`;
   root.addEventListener("wheel", (e) => {
     if (e.target.closest(".scrolls")) return;
     e.preventDefault();
-    pull(Math.exp(wheelStep(e) * 1.5), place(e));
+    board.scroll(wheelStep(e), place(e));
   }, { passive: false });
   root.addEventListener("pointerdown", (e) => {
     if ((e.button !== 0 && e.button !== 1) || blocked() || rise < HAZE) return;
@@ -948,7 +999,7 @@ color=vec4(mix(c,sky,clamp((d-1.)*r+.5,0.,1.)),1.);}`;
     if (!grip) return;
     if (held.size === 2 && grip.pinch) {
       const s2 = spread();
-      pull(s2.d / grip.pinch, s2);
+      scroll(Math.log(s2.d / grip.pinch), s2);
       grip.pinch = s2.d;
       if (grip.at && rise >= 1) hold(grip.at, s2);
       stale = true;
@@ -996,12 +1047,13 @@ color=vec4(mix(c,sky,clamp((d-1.)*r+.5,0.,1.)),1.);}`;
   });
 
   function land(index) {
+    if (Realm.practice) return notice("町に戻るには予行演習を終了してください");
     if (index !== undefined) board.focusArea(index);
     else board.fit();
     travel(0);
   }
   return {
-    pull, land, fly, pulse, frameAll, houses,
+    scroll, land, fly, pulse, frameAll, houses,
     launch() {
       if (!rise) Object.assign(cam, HOME, { r: ARRIVE / RAD });
       travel(1);

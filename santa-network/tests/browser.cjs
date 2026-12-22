@@ -198,17 +198,17 @@ async function exercise(width, height, mode) {
       };
       changeSpeed(0);
       game.connect(h, r);
-      set({ points: 44, delivered: 8, rep: 77 });
-      check(s.points === 44 && s.rep === 77 && s.delivered === 8, "points, reputation and deliveries can be set");
+      set({ points: TECH[0][2] - 1, delivered: 8, rep: 77 });
+      check(s.points === TECH[0][2] - 1 && s.rep === 77 && s.delivered === 8, "points, reputation and deliveries can be set");
       const introducing = () => {
         show("security");
         const label = find('.techNode[data-tech="security-0"]').getAttribute("aria-label");
         closeModal();
         return label;
       };
-      check(introducing().includes("残高不足"), "44 pt does not introduce the firewall");
-      set({ points: 45 });
-      check(introducing().includes("導入可能"), "45 pt does");
+      check(introducing().includes("残高不足"), "one yen short of the firewall");
+      set({ points: TECH[0][2] });
+      check(introducing().includes("導入可能"), "the price suffices");
       const homes = game.homes().length;
       click("[data-debug=home]");
       const added = game.homes().at(-1);
@@ -292,7 +292,7 @@ async function exercise(width, height, mode) {
     drag(game.homes()[2], r);
     step(() => !s.guide, 1);
     check(s.nodes.map((n) => n.id).join().startsWith(town) && !$("night").hidden && inView("#night"), "the night begins in the very same town");
-    check(!modal && $("notice").textContent.includes("聖夜"), "without another screen in between");
+    check(!modal && $("notice").textContent.includes("朝6時"), "without another screen in between");
     step(() => s.delivered >= 5);
     check(s.points > 0 && s.rep === 100, "it pays from the start");
     check(!document.querySelector('[data-act="stages"], [data-stage]'), "there are no stages to pick");
@@ -502,10 +502,10 @@ async function exercise(width, height, mode) {
       await hold("security-1", 1100);
       check(s.points === 165 && s.routing === 0 && s.security === 0, "locked technologies cannot be bought");
       await hold("security-0", 1500);
-      check(s.security === 1 && s.routing === 0 && s.points === 165 - price && price === 45, "holding buys the firewall once: 165 to 120");
+      check(s.security === 1 && s.routing === 0 && s.points === 165 - price && price === 80, "holding buys the firewall once: 165 to 85");
       check(document.querySelector("#modal").textContent.includes("1 / 5") || document.querySelector("#modal").textContent.includes("1/5"), "coverage shows 1 of 5");
       await hold("security-0", 1100);
-      check(s.points === 120, "a known technology is not bought again");
+      check(s.points === 165 - price, "a known technology is not bought again");
       s.points = 3;
       show("security");
       await hold("security-1", 1100);
@@ -513,8 +513,8 @@ async function exercise(width, height, mode) {
       closeModal();
     }
 
-    // Scrolling out stops at a view over everything. Scrolling once more from
-    // there climbs through the haze to the globe.
+    // A continuous wheel gesture passes the local map, the neighbourhood
+    // and the entire planet without a pause or a separate world button.
     {
       const g = Network.fresh(true);
       g.connect(g.homes()[0], g.s.nodes[1]);
@@ -526,20 +526,15 @@ async function exercise(width, height, mode) {
       const before = board.zoom;
       roll(svg, 100);
       check(board.zoom > before * 0.88, "one notch is a small step");
-      for (let i = 0; i < 80; i++) roll(svg, 100);
-      check(board.lowest && Globe.rise === 0 && !Globe.open, "however far the wheel is spun, the town stays");
+      for (let i = 0; i < 90 && !board.lowest; i++) roll(svg, 100);
+      check(board.lowest && Globe.rise < 0.2, "one step passes smoothly through the edge of the region");
       check(s.nodes.every((n) => {
         const p = board.screen(n);
         return p.x > 0 && p.y > 0 && p.x < width && p.y < height;
       }), "and every house of all three towns is in view");
       check(find('[data-zoom="-"]').title.includes("地球"), "the minus button now leads to the globe");
-      await wait(320);
-      roll(svg, 100);
-      check(Globe.rise > 0 && Globe.rise < 0.2 && !document.body.classList.contains("onGlobe"), "a new turn of the wheel enters the haze");
-      for (let i = 0; i < 40 && Globe.rise > 0; i++) await wait(100);
-      check(Globe.rise === 0 && !Globe.open, "a single notch comes back to the town");
-      await wait(320);
-      for (let i = 0; i < 80 && Globe.rise < 1; i++) roll(Globe.rise < 0.5 ? svg : $("planet"), 100);
+      for (let i = 0; i < 90; i++) roll(svg, 100);
+      check(Globe.level === 0, "one unbroken swipe reaches the world scale");
       for (let i = 0; i < 60 && (Globe.rise < 1 || $("planet").hidden || !document.body.classList.contains("onGlobe")); i++) await wait(50);
       await wait(120);
       check(Globe.rise === 1 && !$("planet").hidden && inView("#worldDock") && reachable('#worldDock [data-do="tool:town"]'), "scrolling on reaches the globe");
@@ -555,10 +550,11 @@ async function exercise(width, height, mode) {
         shade = eye.getContext("2d").getImageData(0, 0, 1, 1).data;
       }
       check(shade[3] === 255, "the globe is painted");
-      click('#worldDock [data-do="tool:town"]');
+      for (let i = 0; i < 60 && Globe.open; i++) roll($("planet"), -100);
+      check(!Globe.open, "zooming in on the first town returns without pressing a button");
       for (let i = 0; i < 40 && Globe.open; i++) await wait(100);
       check(!Globe.open && !board.svg.style.transform && $("planet").hidden, "the town returns");
-      check(board.zoom === 1, "and fits the screen");
+      check(board.zoom >= board.minZoom, "continues into a valid local map");
     }
 
     // The camera has arrived once the towns stop moving on the screen.
@@ -623,7 +619,7 @@ async function exercise(width, height, mode) {
       };
       const hints = () => document.querySelectorAll(".ispHint").length;
       let [h, near, server] = fresh59();
-      check(hints() === 2 && s.points - game.spendable() === 10, "both suggested lines are drawn and paid for");
+      check(hints() === 2 && s.points - game.spendable() === 2 * COST.link, "both suggested lines are drawn and paid for");
       tapNode(h);
       check(obj() === h && inView("#panel") && $("panel").textContent.includes("未接続"), "a tap shows the house " + place("#panel"));
       const before = [s.links.length, s.points].join();
@@ -760,7 +756,7 @@ async function exercise(width, height, mode) {
       while (g.homes().length < 12) g.spawn();
       const isps = g.areas().slice(1).map((a) => g.add("isp", a.x - 280, a.y - 10, null, true));
       check(isps.every(Boolean), "both other towns have an ISP");
-      paying(g, 900);
+      paying(g, 1800);
       await wait(320);
       board.focusArea(0);
       await wait(320);
@@ -797,12 +793,12 @@ async function exercise(width, height, mode) {
       pointer("up", at);
       const tower = game.radios[0];
       check(tower && game.uplink(tower) && game.radioLoad(tower) >= 1, "one press places, plugs in and serves");
-      check(s.points === money - 50, "for 45 and 5 pt");
+      check(s.points === money - COST.radio - COST.link, "station and uplink are both paid");
       check(document.querySelectorAll(".track.air").length === game.radioLoad(tower), "each house on the air has a dotted line");
       check(!!Network.restore(JSON.parse(JSON.stringify(s))), "and it can be saved");
       setTool("select");
       tapNode(tower);
-      check($("panel").textContent.includes("つながる家") && inView("#panel"), "its card counts the houses " + place("#panel"));
+      check($("panel").textContent.includes("接続中の家") && inView("#panel"), "its card counts the houses " + place("#panel"));
       setTool("select");
       // Over a house: said first, then done, and the family moves.
       setTool("switch");
@@ -830,7 +826,7 @@ async function exercise(width, height, mode) {
       while (g.homes().length < 12) g.spawn();
       for (const a of g.areas().slice(1)) g.add("isp", a.x - 280, a.y - 10, null, true);
       g.s.works = 2;
-      paying(g, 900);
+      paying(g, 1800);
       await wait(320);
       click("#areaMap");
       await landed();
@@ -910,8 +906,8 @@ async function exercise(width, height, mode) {
       check($("hills").firstElementChild === first && $("hills").childElementCount >= hills && $("woods").childElementCount === g.s.regions, "a new town is added without drawing the old ones again");
       hud();
       Night.hud();
-      check(visible($("abroad")) && inView("#abroad") && reachable("#abroad"), "the way to the rest of the world stays on screen " + place("#abroad"));
-      click("#abroad");
+      check(!$("abroad"), "no extra floating button is needed to reach the world");
+      for (let i = 0; i < 120 && Globe.rise < 1; i++) board.scroll(-0.12, board.mid);
       for (let i = 0; i < 60 && Globe.rise < 1; i++) await wait(100);
       check(Globe.rise === 1, "and leads up to the globe");
       const homes = g.homes().length;
@@ -1080,7 +1076,7 @@ async function exercise(width, height, mode) {
       hud();
       check(game.alarm()?.phase === "coming" && Alarm.rate() === 0.25 && $("pace").textContent.includes("0.25"), "a warning slows the clock down " + $("pace").textContent);
       check(inView("#alert") && text("#alert").includes("予告中") && text("#alert").includes("対象") && +find("#alert .left b").textContent > 40, "the alert has phase, target and time " + place("#alert") + text("#alert"));
-      check(["fix", "place", "log", "rate"].every((what) => pressable('#alert [data-alarm="' + what + '"]')), "and its buttons can be pressed");
+      check(["fix", "place", "log"].every((what) => pressable('#alert [data-alarm="' + what + '"]')) && reachable("#pace"), "alarm actions and the single global speed control can be pressed");
       // The checks so far held up the clock. Let it catch up first.
       await wait(300);
       const t0 = s.time, r0 = performance.now();
@@ -1143,7 +1139,8 @@ async function exercise(width, height, mode) {
     checkFit("dawn");
     check(!!document.querySelector(".rank") && inView("#modal"), "dawn shows a rank");
     closeModal();
-    click(".help");
+    click("#menu");
+    click('#modal [data-act="help"]');
     for (const tab of document.querySelectorAll(".chapters button")) {
       tab.click();
       const chapter = $(tab.getAttribute("aria-controls"));
@@ -1452,9 +1449,9 @@ const source = bundle().replace(
     exercise.toString() +
     ")(/*test dimensions*/);</script></body>",
 );
-const doc = `<!doctype html><meta charset="utf-8"><title>Santa Network browser regression suite</title>
+const doc = `<!doctype html><meta charset="utf-8"><title>Stanter net browser regression suite</title>
 <style>body{font:16px/1.6 system-ui;color:#243b47;background:#f5f9fa}pre{white-space:pre-wrap}pre{position:relative;z-index:1;background:#f5f9fa}iframe{border:0;position:absolute;left:0;top:0;opacity:.04}</style>
-<h2>Santa Network browser regression suite</h2><pre></pre>
+<h2>Stanter net browser regression suite</h2><pre></pre>
 <script>(${suite.toString()})(${JSON.stringify(source).replaceAll("<", "\\u003c")})</script>`;
 if (require.main === module) {
   const dest = process.argv[2];

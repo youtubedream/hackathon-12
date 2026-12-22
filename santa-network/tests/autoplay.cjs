@@ -1,5 +1,5 @@
 "use strict";
-const { PACE, TECH, ROUTING, portLimit, dist, upgradeCost, other } = require("../engine.js");
+const { COST, PACE, TECH, ROUTING, portLimit, dist, upgradeCost, other } = require("../engine.js");
 
 // Use only normal purchases and wires. No test money, instant builds,
 // pre-filled orders or scripted rewards. Construct near underserved houses,
@@ -48,7 +48,7 @@ function elsewhere(g, n) {
     .filter((v) => v.region === n.region && ["router", "isp", "switch"].includes(v.kind) && g.reaches(v, (x) => x.kind === "santa"))
     .sort((a, b) => dist(a, n) - dist(b, n));
   if (sites.some((v) => !g.wireError(n, v) && join(g, n, v))) return true;
-  if (!g.canPay(40)) return false;
+  if (!g.canPay(COST.switch + 2 * COST.link)) return false;
   for (const v of sites) {
     if (v.kind === "switch" || g.neighbors(v).length >= portLimit(v)) continue;
     const hub = buildNear(g, "switch", n);
@@ -90,7 +90,7 @@ function expand(g, savings = 0) {
   for (const job of ["toy", "game"]) {
     const demand = g.homes().filter((h) => h.job === job).length;
     const supply = s.nodes.filter((n) => n.kind === "santa" && n.job === job).length;
-    if (!demand || supply >= Math.ceil(demand / 5) || s.points < 70) continue;
+    if (!demand || supply >= Math.ceil(demand / 5) || s.points < COST.santa + COST.link) continue;
     if (g.homes().length > PACE && s.points > 160 && serveTown(g, job)) continue;
     const core = s.nodes.find((n) => n.kind === "router");
     const server = buildNear(g, "santa", core, job);

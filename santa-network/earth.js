@@ -630,8 +630,22 @@ const Earth = (() => {
     world.lane = (p) => lanes.some((l) => l.some((q) => Math.abs(p.lat - q.lat) < 1.2 && angle(p, q) < 1.2));
     return world;
   }
+  // Each latitude band has a fixed, integral number of cells around the
+  // planet. The camera only selects cells: it never defines a longitude or
+  // a seed. The same tree spans the antimeridian regardless of view.
+  const TREE_STEP = 0.085;
+  function treeBand(j) {
+    const count = Math.max(1, Math.round((360 * Math.cos((j + 0.5) * TREE_STEP * Math.PI / 180)) / TREE_STEP));
+    return { count, step: 360 / count };
+  }
+  function treeAt(i, j, seed, band = treeBand(j)) {
+    i = ((i % band.count) + band.count) % band.count;
+    const k = hash(i, j, 3, seed);
+    if (noise(i / 11, j / 11, 4, seed) + k * 0.4 < 0.72) return null;
+    return { lon: wrap((i + k) * band.step), lat: (j + ((k * 13) % 1)) * TREE_STEP, k };
+  }
   let last = null;
   const create = (seed) => (last?.seed === seed ? last : (last = build(seed)));
-  return { VERSION, W, H, HOUSEHOLDS, HOME, RADIUS, KM, create, build, hash, dice, noise, vec, geo, wrap, angle, km, length, arc };
+  return { TREE_STEP, treeAt, treeBand, VERSION, W, H, HOUSEHOLDS, HOME, RADIUS, KM, create, build, hash, dice, noise, vec, geo, wrap, angle, km, length, arc };
 })();
 if (typeof module !== "undefined") module.exports = Earth;

@@ -222,3 +222,34 @@ test("the suggested station reaches the house that waits at the edge of its town
     g.reindex();
   }
 });
+
+test("#65 the OLT lesson continues through manual and automatic uplinks until a home actually uses the fibre", () => {
+  for (const automatic of [false, true]) {
+    const g = fresh(true);
+    g.start();
+    g.openRegion();
+    const r = g.s.nodes[1], root = g.add("isp", 1020, 510, null, true),
+      pop = g.add("isp", 1390, 510, null, true), olt = g.add("olt", 1460, 350, null, true);
+    const near = g.add("home", 1540, 600, "toy", true),
+      far = g.add("home", 2020, 650, "toy", true);
+    for (const [a, b] of [[r, root], [root, pop], [near, pop], [far, pop]]) assert.ok(g.wire(a,b));
+    assert.deepEqual(Guide.topic(g,"olt").wire, [olt,pop]);
+    if (automatic) {
+      g.s.works = 1; g.s.autoWire = true;
+      assert.equal(g.autoConnect(olt).length, 1);
+    } else assert.ok(g.wire(olt,pop));
+    const advice = Guide.topic(g,"olt");
+    assert.deepEqual(advice.wire, [far,olt]);
+    assert.equal(advice.key,"olt-home");
+    assert.equal(g.parent(far),pop);
+    assert.ok(g.wire(...advice.wire));
+    const path = g.route(far);
+    assert.ok(path && path.route.length >= 3);
+    const [access, upstream] = path.route.slice(0, 2).map((id) => g.links.get(id));
+    assert.equal(access.medium, "fiber");
+    assert.deepEqual(new Set([access.a, access.b]), new Set([far.id, olt.id]));
+    assert.deepEqual(new Set([upstream.a, upstream.b]), new Set([olt.id, pop.id]));
+    assert.equal(Guide.topic(g,"olt"), null);
+    assert.equal(Guide.topic(reload(g),"olt"), null);
+  }
+});

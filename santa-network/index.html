@@ -3,9 +3,9 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
-    <meta name="theme-color" content="#f6f9f8" />
-    <title>Santa Network — サンタの配送ネットワーク</title>
-    <link rel="icon" href="data:," />
+    <meta name="theme-color" content="#e9f3f3" />
+    <title>Stanter net</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2032%2032'%3E%3Cpath%20fill='%23ed4838'%20d='M2%208L16%202L30%208V25L16%2031L2%2025Z'/%3E%3Cpath%20fill='none'%20stroke='%23ffefb6'%20stroke-width='3'%20d='M2%208L16%2015L30%208M16%2015V31M9%205L23%2011V19'/%3E%3C/svg%3E" />
     <link rel="stylesheet" href="style.css" />
     <link rel="stylesheet" href="selection.css" />
     <link rel="stylesheet" href="traffic.css" />
@@ -13,6 +13,7 @@
     <link rel="stylesheet" href="coach.css" />
     <link rel="stylesheet" href="world.css" />
     <link rel="stylesheet" href="care.css" />
+    <link rel="stylesheet" href="dispatch.css" />
   </head>
   <body class="opening">
     <main>
@@ -32,6 +33,7 @@
         <g id="traffic"></g>
         <g id="townGuide" pointer-events="none" aria-hidden="true"></g>
         <g id="jams" pointer-events="none" aria-hidden="true"></g>
+        <g id="survey" pointer-events="none" aria-hidden="true"></g>
         <g id="stations"></g>
         <g id="queues"></g>
         <g id="preview"></g>
@@ -75,23 +77,17 @@
       <nav id="worldDock" aria-label="世界の道具" hidden></nav>
       <aside id="site" class="scrolls" aria-label="選んだ場所" hidden></aside>
       <section id="balance" aria-label="配送実績">
-        <button class="wallet" data-act="stats" aria-label="配送速度">
-          <span data-icon="giftfull"></span><b id="pps">0</b><small id="ppsUnit">PPS</small>
+        <button class="totals" data-act="stats" title="配送の統計を開く">
+          <span class="wallet">
+            <span data-icon="postmark"></span><span class="brand">Stanter <i>net</i></span>
+            <b id="pps">0</b><small id="ppsUnit">PPS</small>
+          </span>
+          <span class="counts">
+            <span id="purse" title="残高"><span data-icon="coin"></span><b id="points">0</b><small id="pointsUnit">yen</small></span>
+            <span id="deliveries" title="配達数"><span data-icon="circle-check"></span><b id="score">0</b></span>
+            <span id="reputation" title="評判"><span data-icon="heartfull"></span><b id="rep">100</b></span>
+          </span>
         </button>
-        <div class="counts">
-          <button data-act="stats" id="purse" title="残高">
-            <span data-icon="coin"></span><b id="points">0</b><small id="pointsUnit">yen</small>
-          </button>
-          <button data-act="stats" id="deliveries" title="配達数と配送状況">
-            <span data-icon="circle-check"></span><b id="score">0</b>
-          </button>
-          <button data-act="stats" id="reputation" title="評判">
-            <span data-icon="heartfull"></span><b id="rep">100</b>
-          </button>
-          <button data-act="security" id="security" title="セキュリティ" hidden>
-            <span data-icon="strong"></span><b id="level">0</b>
-          </button>
-        </div>
       </section>
       <nav class="controls" aria-label="時間とメニュー">
         <button id="toggle" data-act="toggle" aria-label="一時停止" title="一時停止（Space）">
@@ -105,7 +101,6 @@
         </button>
       </nav>
       <div id="night" hidden></div>
-      <button id="abroad" data-act="orbit" hidden><span data-icon="earth"></span>世界の町へ</button>
       <div id="modeTag"></div>
       <section hidden id="alert" role="status" aria-label="悪い子の知らせ"></section>
       <section id="coach" aria-live="polite" aria-label="サンタのアドバイス" hidden></section>
@@ -135,9 +130,6 @@
         </nav>
         <nav id="tools" aria-label="建設ツール"></nav>
       </div>
-      <button class="help" data-act="help" title="遊び方（?）" aria-label="遊び方">
-        <span data-icon="circle-help"></span>
-      </button>
       <div class="zoom">
         <span id="scale"></span>
         <button id="centerOpen" data-act="center" title="管理センター（C）" hidden>

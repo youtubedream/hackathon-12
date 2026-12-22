@@ -33,7 +33,7 @@ const Alarm = (() => {
       s.brisk = 0;
       return 1;
     }
-    return prior === 1 ? 2 : prior === 2 ? 4 : 1;
+    return prior === 4 ? 0.5 : prior * 2;
   }
   const place = (a) => a.edge || a.home;
   const words = {
@@ -85,7 +85,7 @@ const Alarm = (() => {
       const [word, ic] = words[phase];
       card.innerHTML = `${icon(ic)}<p><b><i>${word}</i>${HAZARDS[now.risk]}</b><span class="aim">${line}</span></p>
         <span class="left" ${a?.until ? "" : "hidden"}><small>${phase === "coming" ? "あと" : "残り"}</small><b></b><small>秒</small></span>
-        ${a && phase !== "after" ? `<nav>${fix ? `<button class="fix" data-alarm="fix" ${fix.can ? "" : "disabled"}>${fix.label}${fix.cost ? " " + Units.yen(fix.cost) : ""}</button>` : ""}<button data-alarm="place">${icon("locate")}場所</button><button data-alarm="log">${icon("list-ordered")}ログ</button><button data-alarm="rate" title="速さを変える"></button></nav>` : ""}
+        ${a && phase !== "after" ? `<nav>${fix ? `<button class="fix" data-alarm="fix" ${fix.can ? "" : "disabled"}>${fix.label}${fix.cost ? " " + Units.yen(fix.cost) : ""}</button>` : ""}<button data-alarm="place">${icon("locate")}場所</button><button data-alarm="log">${icon("list-ordered")}ログ</button></nav>` : ""}
         <u aria-hidden="true"></u>`;
       if (fresh && !reduced.matches)
         card.animate([{ opacity: 0, translate: "0 -10px" }, { opacity: 1, translate: "0 0" }], { duration: 200, easing: "ease-out" });
@@ -98,15 +98,11 @@ const Alarm = (() => {
       const el = card.querySelector(".left b");
       if (el.textContent !== seconds) el.textContent = seconds;
       card.querySelector("u").style.width = (100 * left) / Network.FLOOD_TIME + "%";
-      const button = card.querySelector('[data-alarm="rate"]'),
-        text = (!speed ? "停止中" : (slow() ? SLOW : speed) + "×");
-      if (button && button.textContent !== text) button.textContent = text;
     } else card.querySelector("u").style.width = "0";
   }
   function press(what) {
     const a = news();
     if (!a) return;
-    if (what === "rate") return action("pace");
     if (what === "log") return TrafficLog.open("ops");
     if (what === "fix") {
       const fix = Care.faults(game).find((f) => f.alarm)?.offers.find((o) => ["wall", "block", "research"].includes(o.id));

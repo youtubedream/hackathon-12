@@ -181,23 +181,47 @@ const ICONS = `<svg xmlns="http://www.w3.org/2000/svg" aria-hidden="true" style=
 <symbol id="i-help" viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="M11,18H13V16H11V18M12,2A10,10 0 0,0 2,12A10,10 0 0,0 12,22A10,10 0 0,0 22,12A10,10 0 0,0 12,2M12,20C7.59,20 4,16.41 4,12C4,7.59 7.59,4 12,4C16.41,4 20,7.59 20,12C20,16.41 16.41,20 12,20M12,6A4,4 0 0,0 8,10H10A2,2 0 0,1 12,8A2,2 0 0,1 14,10C14,12 11,11.75 11,15H13C13,12.75 16,12.5 16,10A4,4 0 0,0 12,6Z" /></symbol>
 <symbol id="i-addhome" viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="M17 14H19V17H22V19H19V22H17V19H14V17H17V14M12 3L22 12H18C14.69 12 12 14.69 12 18C12 18.7 12.12 19.37 12.34 20H5V12H2L12 3Z" /></symbol>
 <symbol id="i-handpt" viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="M13.75,10.19L14.38,10.32L18.55,12.4C19.25,12.63 19.71,13.32 19.65,14.06V14.19L19.65,14.32L18.75,20.44C18.69,20.87 18.5,21.27 18.15,21.55C17.84,21.85 17.43,22 17,22H10.12C9.63,22 9.18,21.82 8.85,21.47L2.86,15.5L3.76,14.5C4,14.25 4.38,14.11 4.74,14.13H5.03L9,15V4.5A2,2 0 0,1 11,2.5A2,2 0 0,1 13,4.5V10.19H13.75Z" /></symbol>
-<symbol id="i-santa" viewBox="0 0 36 36" ><path fill="#FFD0A2" d="M5 21c0 2.209-1.119 4-2.5 4S0 23.209 0 21s1.119-4 2.5-4S5 18.791 5 21z"/><path fill="#FFD0A2" d="M3 18.562C3 10.037 8.373 3.125 15 3.125s12 6.912 12 15.438C27 27.088 21.627 34 15 34S3 27.088 3 18.562z"/><path fill="#F0453F" d="M20 0c-.249 0-.478.007-.713.012C19.19.01 19.097 0 19 0 9 0 2 4.582 2 9s6.373 4 13 4c4.442 0 7.648 0 9.966-.086L25 13l6 15h2s.343-3.055 1-7c1-6 .533-21-14-21z"/><path fill="#FFD0A2" d="M30 21c0 2.209-1.119 4-2.5 4S25 23.209 25 21s1.119-4 2.5-4 2.5 1.791 2.5 4z"/><path fill="#272F38" d="M10 21a1 1 0 0 1-1-1v-2a1 1 0 0 1 2 0v2a1 1 0 0 1-1 1zm10 0a1 1 0 0 1-1-1v-2a1 1 0 1 1 2 0v2a1 1 0 0 1-1 1z"/><path fill="#DF7861" d="M16 26h-2a1 1 0 1 1 0-2h2a1 1 0 1 1 0 2z"/><path fill="#FFFFFF" d="M27 25c0-2-2.293-.707-3 0-1 1-3 3-5 2-2.828-1.414-4-1-4-1s-1.171-.414-4 1c-2 1-4-1-5-2-.707-.707-3-2-3 0s1 2 1 2c-1 2 1 3 1 3 0 3 3 3 3 3 0 3 4 2 4 2 1 1 3 1 3 1s2 0 3-1c0 0 4 1 4-2 0 0 3 0 3-3 0 0 2-1 1-3 0 0 1 0 1-2z"/><path fill="#FFD0A2" d="M15 28c7 0 4 2 0 2s-7-2 0-2z"/><ellipse cx="3" cy="14" fill="#E1EAF0" rx="2" ry="4"/><ellipse cx="26" cy="14" fill="#E1EAF0" rx="2" ry="4"/><circle cx="32" cy="29" r="4" fill="#FFFFFF"/><path fill="#FFFFFF" d="M29 12a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2v-1a2 2 0 0 1 2-2h25a2 2 0 0 1 2 2v1z"/></symbol>
-<symbol id="i-coin" viewBox="0 0 36 36" ><circle cx="18" cy="19" r="17" fill="#C7780B"/><circle cx="18" cy="17" r="17" fill="#FFC745"/><circle cx="18" cy="18" r="14" fill="#FFE8B6"/><circle cx="18" cy="17" r="14" fill="#F1A718"/><g fill="#C77506" transform="translate(6 6.7)"><path d="M12,17.27L18.18,21L16.54,13.97L22,9.24L14.81,8.62L12,2L9.19,8.62L2,9.24L7.45,13.97L5.82,21L12,17.27Z" /></g><g fill="#FFF3BA" transform="translate(6 5)"><path d="M12,17.27L18.18,21L16.54,13.97L22,9.24L14.81,8.62L12,2L9.19,8.62L2,9.24L7.45,13.97L5.82,21L12,17.27Z" /></g></symbol>
-<symbol id="i-cabin" viewBox="15 12 42 48" ><g>
-    <rect x="19" y="32" width="34" height="24" fill="#FFFFFF" stroke="none"/>
-    <rect x="25" y="40" width="9" height="16" fill="#475967" stroke="none" stroke-linecap="round" stroke-linejoin="round" stroke-miterlimit="10" stroke-width="2.65"/>
-    <rect x="40" y="40" width="8" height="7" fill="#FFD266" stroke="none" stroke-linecap="round" stroke-linejoin="round" stroke-miterlimit="10" stroke-width="2.65"/>
-    <polygon fill="currentColor" stroke="none" stroke-linecap="round" stroke-linejoin="round" stroke-miterlimit="10" stroke-width="2.65" points="53,32 19,32.0003 19,31 36,15 53,31"/>
-    <polygon fill="currentColor" stroke="none" stroke-linecap="round" stroke-linejoin="round" stroke-miterlimit="10" stroke-width="2.65" points="29,21 24,26 24,17 29,17"/>
+<symbol id="i-postmark" viewBox="0 0 56 38">
+  <path d="M6 10h11M2 17h12M7 24h7" stroke="#f45136" stroke-linecap="round" stroke-width="4"/>
+  <g transform="translate(21 2) skewX(-10)" stroke="#183849" stroke-linejoin="round" stroke-width="2.6">
+    <path d="M0 10 15 3l16 7v19l-16 6-15-6Z" fill="#f6513c"/>
+    <path d="M0 10l15 6 16-6M15 16v19" fill="none"/>
+    <path d="m8 7 15 6v9" stroke="#ffedbf" stroke-width="3.8" fill="none"/>
+    <path d="m9 5-1-4q6-3 8 4 5-7 9-3l-4 5" fill="#ffbf43"/>
   </g>
-  <g/>
-  <g/>
-  <g/>
-  <g>
-    <rect x="25" y="40" width="9" height="16" fill="none" stroke="#273945" stroke-linecap="round" stroke-linejoin="round" stroke-miterlimit="10" stroke-width="2.65"/>
-    <rect x="40" y="40" width="8" height="7" fill="none" stroke="#273945" stroke-linecap="round" stroke-linejoin="round" stroke-miterlimit="10" stroke-width="2.65"/>
-    <polygon fill="none" stroke="#273945" stroke-linecap="round" stroke-linejoin="round" stroke-miterlimit="10" stroke-width="2.65" points="53,32 19,32.0003 19,31 36,15 53,31"/>
-    <rect x="19" y="32" width="34" height="24" fill="none" stroke="#273945" stroke-linecap="round" stroke-linejoin="round" stroke-miterlimit="10" stroke-width="2.65"/>
-    <polygon fill="none" stroke="#273945" stroke-linecap="round" stroke-linejoin="round" stroke-miterlimit="10" stroke-width="2.65" points="29,21 24,26 24,17 29,17"/>
-  </g></symbol>
+</symbol>
+<symbol id="i-santa" viewBox="0 0 64 64">
+  <g stroke="#173749" stroke-linejoin="round" stroke-width="2.3">
+    <path fill="#ed4937" d="M9 28q-1-12 13-20Q33 1 47 6q11 4 12 16l-8 3-6-7-7 12Z"/>
+    <circle cx="56.4" cy="22" r="6.2" fill="#fffdf1"/>
+    <path d="M11 25Q3 29 9 38Q5 45 15 49q1 8 10 8 6 8 13 2 11 1 13-10 10-4 5-14l-4-11Z" fill="#fffdf3"/>
+    <path d="M16 26q-3 17 10 16h14q13-1 8-18Z" fill="#ffb77b" stroke="none"/>
+    <rect x="7" y="17" width="47" height="11" rx="5.5" fill="#fffefa" transform="rotate(-4 31 22)"/>
+    <path d="M14 21l26-2M25 7q-8 3-10 8" fill="none" stroke="white" opacity=".65" stroke-linecap="round"/>
+    <path d="M21 45q11 16 21 0" fill="#5a3331"/>
+    <path d="M32 40c-10-8-11 6-19 3q9 11 19 2 10 9 19-3c-7 4-12-11-19-2" fill="#fff" stroke-width="1.8"/>
+  </g>
+  <g fill="#1b3743"><ellipse cx="24" cy="33" rx="2.35" ry="3"/><ellipse cx="40" cy="32" rx="2.35" ry="3"/></g>
+  <g fill="#f48260"><ellipse cx="19.5" cy="36" rx="3.3" ry="2"/><ellipse cx="44.7" cy="35" rx="3.3" ry="2"/></g>
+  <ellipse cx="32" cy="37" rx="5.4" ry="4" fill="#f46449"/>
+  <path d="M29 36l2-1" stroke-width="1.6" stroke="white" stroke-linecap="round"/>
+</symbol>
+<symbol id="i-coin" viewBox="0 0 36 36" ><circle cx="18" cy="19" r="17" fill="#C7780B"/><circle cx="18" cy="17" r="17" fill="#FFC745"/><circle cx="18" cy="18" r="14" fill="#FFE8B6"/><circle cx="18" cy="17" r="14" fill="#F1A718"/><g fill="#C77506" transform="translate(6 6.7)"><path d="M12,17.27L18.18,21L16.54,13.97L22,9.24L14.81,8.62L12,2L9.19,8.62L2,9.24L7.45,13.97L5.82,21L12,17.27Z" /></g><g fill="#FFF3BA" transform="translate(6 5)"><path d="M12,17.27L18.18,21L16.54,13.97L22,9.24L14.81,8.62L12,2L9.19,8.62L2,9.24L7.45,13.97L5.82,21L12,17.27Z" /></g></symbol>
+<symbol id="i-cabin" viewBox="0 0 64 64">
+  <g stroke="#193b4d" stroke-linejoin="round" stroke-width="2.5">
+    <path d="M42 23v31l15-5V25Z" fill="#b6d5d8"/>
+    <path d="M7 29v26h35V29L24 12Z" fill="#fffbef"/>
+    <path d="M3 31 23 8l18-2 20 20-18 5-19-17L6 34Z" fill="currentColor"/>
+    <path d="M24 9l17-3 19 20-18 5Z" fill="currentColor"/>
+    <path d="M37 12V3h8v14" fill="#e76948"/>
+    <path d="M35 4V1h12v3Z" fill="#fff"/>
+    <path d="M3 28 22 7l15-2v6l-10 1-3 3-4 1-8 10-6 4Z" fill="#fff" stroke-width="1.6"/>
+    <path d="M12 55V35h12v20Z" fill="#406579"/>
+    <path d="M29 33h9v11h-9Z" fill="#ffbd43" stroke-width="2"/>
+    <path d="M47 34l6-1v10l-6 1Z" fill="#ffdf82" stroke-width="1.5"/>
+    <path d="M5 56h38" stroke-linecap="round"/>
+  </g>
+  <circle cx="20" cy="46" r="1.5" fill="#fff3be"/>
+  <path d="M33.5 34v9m-4-5h8" stroke="#fff8de" stroke-width="1.4"/>
+</symbol>
 </defs></svg>`;

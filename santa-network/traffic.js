@@ -390,6 +390,7 @@ const TrafficLog = (() => {
     (row?.querySelector("button") || toggle).focus({ preventScroll: true });
   }
   function sync(entries) {
+    panel.classList.toggle("quiet", !entries.length && !s.ops?.length);
     const list = expanded ? entries.filter(matches) : entries.slice(-4);
     if (rows.firstChild) remember();
     const last = visible.at(-1)?.no;

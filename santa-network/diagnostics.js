@@ -168,8 +168,8 @@ const Diagnostics = (() => {
       if (near.length < sites.length && sites.some((n) => !hw.pairError(h, n)))
         return issue(
           "shade",
-          "山のかげで電波が届きません",
-          "山が電波をさえぎっています。高い所に基地局を置くか、" + hw.accessHint(h) + " の順に線でつなごう。",
+          "山が電波を遮っています",
+          "基地局を高台に移すか、" + hw.accessHint(h) + " の順に有線でつなぎましょう。",
           h,
         );
       if (sites.length)

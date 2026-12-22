@@ -3,8 +3,8 @@ const $ = (id) => document.getElementById(id);
 const icon = (name, cls = "") => `<svg aria-hidden="true" class="icon ${cls}"><use href="#i-${name}"/></svg>`;
 const use = (name, x, y, size, color = "currentColor", sw = 2.1) =>
   `<use href="#i-${name}" x="${x - size / 2}" y="${y - size / 2}" width="${size}" height="${size}" color="${color}" stroke-width="${sw}"/>`;
-const INK = "#273944",
-  COLORS = { toy: "#f04b41", game: "#3684de", trunk: "#e6a130" };
+const INK = "#173949",
+  COLORS = { toy: "#ed4838", game: "#287bce", trunk: "#e9a12d" };
 const PAPER = "#f6f9f8";
 const svgNS = "http://www.w3.org/2000/svg";
 const clamp = (x, a, b) => Math.max(a, Math.min(x, b));
@@ -138,23 +138,14 @@ class Board {
     const count = this.g.s.nodes.length;
     const { w, h } = this,
       landscape = h <= 520 && w > h;
-    // Reserve the compact log's footprint even before the first letter so
-    // incoming rows never move a target. Short screens fit beside the log.
-    const mapWidth = landscape ? Math.max(220, w - (w <= 960 ? 310 : 365)) : w;
-    const wide = w >= 930 && count >= 6;
-    // While the first town is built Santa's advice sits above the map.
-    // Later the names on the borders start below the clock of the night.
+    const mapWidth = w;
     const top = this.g.s.guide
-      ? landscape ? 66 : w <= 650 ? 158 : 122
-      : landscape
-        ? 54
-        : this.g.s.regions > 1 && w <= 1080
-          ? w <= 650 ? 114 : 132
-          : w < 540 ? 90 : wide ? 81 : 100;
-    let bottom = count <= 3 ? 118 : 190;
-    if (landscape) bottom = 78;
-    else if (w <= 960) bottom = count <= 3 ? 210 : 242;
-    else if (w <= 1200) bottom = 220;
+      ? landscape ? 78 : w <= 650 ? 135 : 153
+      : landscape ? 64 : w <= 650 ? 118 : 99;
+    let bottom = count <= 3 ? 82 : 158;
+    if (landscape) bottom = count <= 3 ? 42 : 80;
+    else if (w <= 960) bottom = count <= 3 ? 87 : 196;
+    else if (w <= 1200) bottom = count <= 3 ? 82 : 165;
     const padX = clamp(
       mapWidth * (count <= 3 ? 0.179 : count < 6 ? 0.125 : 0.067),
       Math.min(mapWidth * 0.143, 55),
@@ -174,7 +165,7 @@ class Board {
       ),
     );
     const center = { x: (xmin + xmax) / 2, y: (ymin + ymax) / 2 };
-    this.mid = { x: mapWidth / 2, y: top + (h - top - bottom) / 2 + (count > 3 ? 5 : -10) };
+    this.mid = { x: mapWidth / 2, y: top + (h - top - bottom) / 2 + (count > 3 ? 5 : 0) };
     return { scale, center };
   }
   resize() {
@@ -288,7 +279,9 @@ class Board {
   transform() {
     const sw = this.tall ? Network.Y : Network.X,
       sh = this.tall ? Network.X : Network.Y;
-    const pad = this.g.s.rings * 144;
+    // A cursor over a neighbouring district may be far from the centre.
+    // Include the width of the viewport when clamping a zoom about it.
+    const pad = this.g.s.rings * 144 + Math.max(this.w, this.h) * 0.52 / this.scale;
     this.pan.x = clamp(
       this.pan.x,
       (this.center.x - sw - pad) * this.scale,
@@ -426,20 +419,15 @@ class Board {
     this.manual = true;
     this.transform();
   }
-  // Scrolling out stops at the widest view, however hard the wheel was spun.
-  // Only a new turn of the wheel from there climbs on to the globe.
+  // Carry the unused part of the gesture past the edge of the local map.
+  // Wheel events can stay targeted at this SVG for the whole trackpad swipe
+  // even after the globe has been painted over it.
   scroll(step, p) {
-    if (Globe.open) return Globe.pull(Math.exp(step * 1.5), p);
-    const now = performance.now(),
-      fresh = now - (this.scrolled || 0) > 280;
-    this.scrolled = now;
-    if (step < 0 && this.lowest) {
-      if (fresh) this.climbing = true;
-      if (this.climbing) Globe.pull(Math.exp(step));
-      return;
-    }
-    this.climbing = false;
-    this.magnify(this.zoom * Math.exp(step), p);
+    if (!step || modal || s.ended) return;
+    if (Globe.open) return Globe.scroll(step, p);
+    const next = this.zoom * Math.exp(step), floor = this.minZoom;
+    this.magnify(Math.max(floor, next), p);
+    if (next < floor) Globe.scroll(Math.log(next / floor), p);
   }
   // The buttons and keys: the same way out, one step at a time.
   step(factor) {
@@ -727,8 +715,8 @@ class Board {
           <circle r="32" stroke="${c}" fill="#fff" fill-opacity=".78" stroke-width="2.5" stroke-dasharray="4 7" stroke-linecap="round"/>`
             : ""
         }
-        <ellipse rx="25" ry="5" cy="22" cx="2" fill="#253a45" opacity=".13"/>
-        <g id="${id}">${use("cabin", 0, -1, 53, c)}</g>
+        <path d="M-22 18 12 16 40 26 26 33-6 30Z" fill="#527c8c" opacity=".23"/>
+        <g id="${id}">${use("cabin", 0, -1, 62, c)}</g>
         <g class="homeRouter" transform="translate(14 17)">
           <title>家庭用ルーター内蔵</title>
           <rect x="-11" y="-10" width="22" height="19" rx="6" fill="#176b66" stroke="white" stroke-width="2"/>
@@ -744,12 +732,12 @@ class Board {
       labelY = 54;
       rad = 39;
       html = `<rect class="halo" x="-40" y="-40" width="80" height="80" rx="24" fill="#c9dce1"/>
-        <rect x="-29" y="-25" width="58" height="58" rx="15" fill="#a3b6be" stroke="${INK}" stroke-width="4"/>
-        <rect x="-29" y="-29" width="58" height="57" rx="15" fill="#fff" stroke="${INK}" stroke-width="4"/>
-        ${use("crossroads", 0, -8, 33, INK, 2.5)}
-        <rect x="-19" y="12" width="38" height="11" rx="5" fill="${INK}"/>
-        <circle cx="-10" cy="17.5" r="2.3" fill="${led}"/><circle cx="-2" cy="17.5" r="2.3" fill="${led}"/>
-        <rect x="7" y="16" width="7" height="3" rx="1.5" fill="white"/>`;
+        <path d="M-28 16 23 -8 49 18 35 40 1 38Z" fill="#527c8c" opacity=".23"/>
+        <rect x="-31" y="-22" width="62" height="54" rx="13" fill="#23495a" stroke="${INK}" stroke-width="3.6"/>
+        <rect x="-31" y="-30" width="62" height="46" rx="13" fill="#fdfcf3" stroke="${INK}" stroke-width="3.6"/>
+        ${use("crossroads", 0, -7.5, 33, INK, 2.8)}
+        <circle cx="-18" cy="23" r="2.6" fill="${led}"/><circle cx="-9" cy="23" r="2.6" fill="${led}"/>
+        <path d="M6 21v5m5-5v5m5-5v5m5-5v5" stroke="#b9dae1" stroke-width="2.4"/>`;
     } else if (Network.hw.device(n)) {
       const spec = Network.devices[n.kind];
       label = spec.label;
@@ -760,8 +748,9 @@ class Board {
           ? label + " " + n.id
           : { switch: "スイッチ", border: "境界R", relay: "中継" }[kind] || label;
       html = `<rect class="halo" x="-40" y="-40" width="80" height="80" rx="24" fill="#c9dce1"/>
-        <rect x="-29" y="-25" width="58" height="58" rx="15" fill="${spec.color}" stroke="${INK}" stroke-width="3.5"/>
-        <rect x="-29" y="-29" width="58" height="57" rx="15" fill="white" stroke="${INK}" stroke-width="3.5"/>
+        <path d="M-28 16 23 -8 49 18 35 40 1 38Z" fill="#527c8c" opacity=".23"/>
+        <rect x="-29" y="-25" width="58" height="58" rx="12" fill="${spec.color}" stroke="${INK}" stroke-width="3.5"/>
+        <rect x="-29" y="-29" width="58" height="57" rx="12" fill="white" stroke="${INK}" stroke-width="3.5"/>
         ${use(spec.icon, 0, -9, 27, spec.color, 2.5)}
         <rect x="-22" y="6" width="44" height="17" rx="5" fill="${spec.color}"/>
         <text y="19" font-weight="820" font-size="${Math.min(13, 68 / short.length)}" fill="#fff" text-anchor="middle">${short}</text>
@@ -771,10 +760,10 @@ class Board {
       labelY = 66;
       rad = 50;
       html = `<circle class="halo" r="55" fill="#ccdde1"/>
-        <circle r="42" cy="4" fill="${INK}" opacity=".18"/>
-        <circle r="42" fill="white" stroke="${c}" stroke-width="4.5"/>
-        <circle r="36" fill="#324d5b"/>
-        ${use("santa", 1, 0, 60)}
+        <path d="M-34 26Q-6 54 46 45L59 27 33 5Z" fill="#527c8c" opacity=".24"/>
+        <circle r="44" cy="2" fill="${INK}"/><circle r="43" fill="#fffef5" stroke="${c}" stroke-width="5"/>
+        <circle r="36" fill="${c}"/>
+        ${use("santa", -1, -3, 68)}
         <circle cx="30" cy="29" r="16" stroke="#fff" stroke-width="3" fill="${c}"/>
         ${use(n.job, 30, 29, 22, "#fff")}`;
     }
@@ -1028,6 +1017,19 @@ class Board {
       $("node" + cable.b)?.classList.add("selected");
     }
     const home = this.g.nodes.get(id);
+    const survey = $("survey");
+    survey.replaceChildren();
+    if (home?.kind === "radio") {
+      survey.innerHTML = this.g.radioShade(home).map((h) => this.shadow(home, h)).join("");
+    } else if (home?.kind === "home" && !this.g.parent(home) && !this.g.radioReserved(home)) {
+      const inRange = this.g.radios.filter((n) => n.region === home.region && !Network.hw.pairError(n, home));
+      if (inRange.length && inRange.every((n) => this.g.shaded(n, home))) {
+        const closest = inRange.sort((a, b) => Network.dist(a, home) - Network.dist(b, home))[0];
+        survey.innerHTML = this.shadow(closest, home);
+      }
+    } else if (cable && cable.medium !== "radio") {
+      survey.innerHTML = this.terrainMarks(this.g.path(cable));
+    }
     const site = home?.kind === "radio" ? home : home?.kind === "home" ? this.g.parent(home) : cable?.medium === "radio" ? this.g.radioSite(cable) : null;
     if (site?.kind === "radio") {
       $("cell" + site.id)?.classList.add("selected");
@@ -1079,6 +1081,8 @@ class Board {
       (b
         ? `<circle cx="${end.x}" cy="${end.y}" r="${(b.kind === "santa" ? 62 : 52) * u}" fill="none" stroke="${color}" stroke-width="${5 * u}"/>`
         : `<circle cx="${end.x}" cy="${end.y}" r="${7 * u}" fill="white" stroke="#7d929c" stroke-width="${3 * u}"/>`);
+    if (b && !invalid && path && Network.hw.medium(a, b) !== "radio")
+      $("preview").insertAdjacentHTML("beforeend", this.terrainMarks(path));
     this.svg.dataset.snapped = b ? (invalid ? "bad" : "yes") : "no";
     this.tip(p, b ? error || "離すとつながります" + (note ? "　" + note : "") : "", invalid);
   }
@@ -1090,7 +1094,8 @@ class Board {
     tip.className = bad ? "bad" : "";
     const half = tip.offsetWidth / 2 + 8;
     tip.style.left = clamp(p.x, half, Math.max(half, this.w - half)) + "px";
-    tip.style.top = (p.y > 110 ? p.y - 62 : p.y + 34) + "px";
+    const h = tip.offsetHeight;
+    tip.style.top = clamp(p.y > h + 94 ? p.y - h - 33 : p.y + 37, 8, Math.max(8, this.h - h - 8)) + "px";
   }
   // The part underneath fades, and so do the cables the new one cannot take.
   replacingPart(n, plan) {
@@ -1117,6 +1122,34 @@ class Board {
     $("preview").insertAdjacentHTML("afterbegin", cables);
     this.tip(this.screen(p), error, true);
   }
+  // Mark the actual sample blocking the line of sight. Only the part of
+  // the ray beyond the ridge is dashed. Text remains in screen coordinates.
+  shadow(site, home) {
+    const peak = this.g.obstruction(site, home);
+    if (!peak) return "";
+    const a = this.local(site), b = this.local(home), p = this.local(peak);
+    const u = clamp(1 / this.scale, this.unit * 0.6, this.unit * 3);
+    const line = (a, b) => `M${a.x} ${a.y}L${b.x} ${b.y}`;
+    return `<g class="ridgeRay" fill="none" stroke-linecap="round" stroke-linejoin="round">
+      <path d="${line(a, b)}" stroke="#fffdf5" stroke-width="${6 * u}"/>
+      <path d="${line(a, p)}" stroke="#e27b19" stroke-width="${3 * u}"/>
+      <path d="${line(p, b)}" stroke="#c13c25" stroke-width="${3 * u}" stroke-dasharray="${4 * u} ${6 * u}"/>
+      <circle transform="${tr(b)}" r="${41 * this.unit}" stroke="#c13c25" stroke-dasharray="${5 * u} ${4 * u}" stroke-width="${2.5 * u}"/>
+      <g transform="${tr(p)} scale(${u})"><path d="M0 -14 14 11H-14Z" fill="#ffcf51" stroke="#532d24" stroke-width="2.3"/>
+      <path d="M0 -5v7M0 6v.1" stroke="#532d24" stroke-width="3.3"/></g></g>`;
+  }
+  terrainMarks(path) {
+    const marks = [], u = clamp(1 / this.scale, this.unit * 0.5, this.unit * 2);
+    this.g.groundwork(path, marks);
+    return marks.map((mark) => {
+      if (mark.kind === "bridge")
+        return `<g class="riverCrossing" transform="${tr(this.local(mark))} scale(${u})">
+          <circle r="11" fill="#166181" stroke="#fff" stroke-width="2"/>
+          <path d="M-7 -3H7M-5 -5V5M5 -5V5M-7 5q2 -2 4 0t4 0t4 0" fill="none" stroke="white" stroke-width="1.7" stroke-linecap="round"/></g>`;
+      const a = this.local(mark.a), b = this.local(mark.b);
+      return `<path class="mountainSpan" d="M${a.x} ${a.y}L${b.x} ${b.y}" stroke="#fba92b" stroke-width="${4 * u}" stroke-dasharray="${3 * u} ${3 * u}"/>`;
+    }).join("");
+  }
   // The cables a new part will plug in by itself, and whom the air reaches.
   brings(shape, peers = []) {
     const u = this.unit;
@@ -1125,13 +1158,14 @@ class Board {
       const d = curved(Network.bends(shape, v, 0.5).map((q) => this.local(q)));
       html += `<path class="autoLine" d="${d}" stroke="${COLORS.trunk}" stroke-width="${6 * u}" fill="none" stroke-dasharray="${10 * u} ${8 * u}" stroke-linecap="round"/>`;
     }
-    if (shape.kind === "radio")
-      for (const h of this.g.radioCandidates(shape).filter((v) => v.x !== shape.x || v.y !== shape.y).slice(0, Network.hw.radioSlots(shape)))
+    if (shape.kind === "radio") {
+      const under = this.g.homes().find((v) => v.x === shape.x && v.y === shape.y);
+      const { homes, shade, full } = this.g.radioSurvey(shape, under);
+      for (const h of homes)
         html += `<circle class="joins" transform="${tr(this.local(h))}" r="${42 * u}" fill="none" stroke="${Network.devices.radio.color}" stroke-width="${4 * u}"/>`;
-    if (shape.kind === "radio")
-      for (const h of this.g.radioShade(shape))
-        html += `<g transform="${tr(this.local(h))} scale(${u})"><circle r="42" fill="none" stroke="#8a6d5a" stroke-width="4" stroke-dasharray="4 7"/>
-          <g transform="translate(0 -52)"><rect x="-37" y="-12" width="74" height="22" rx="11" fill="#74594a"/><text y="4" text-anchor="middle" font-size="13" font-weight="760" fill="#fff">山のかげ</text></g></g>`;
+      for (const h of shade) html += this.shadow(shape, h);
+      this.survey = [`接続候補 ${homes.length}軒`, shade.length ? `山で電波が届かない家 ${shade.length}軒` : "", full ? `上限超過 ${full}軒` : ""].filter(Boolean).join("　");
+    }
     return html;
   }
   ghost(kind, p, bad, job, edge = null, peers = [], shape = {}) {
@@ -1149,6 +1183,7 @@ class Board {
     body.removeAttribute("aria-label");
     body.classList.add("ghost");
     body.classList.toggle("invalid", bad);
+    this.survey = "";
     if (!bad) preview.insertAdjacentHTML("afterbegin", this.brings({ ...sample, region: this.g.regionAt(p)?.index ?? 0, ...shape }, peers));
     if (bad)
       body.insertAdjacentHTML(

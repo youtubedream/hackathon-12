@@ -14,6 +14,8 @@ const {
   bends,
   restore,
   HOME_GAP,
+  COST,
+  WARNING,
   REWARD,
   FIRST_HOMES,
   ALLOWANCE,
@@ -166,7 +168,7 @@ test("the first network is built with help, and the night begins in that same to
   pass(g, 1);
   assert.ok(g.clock > 0.9 && g.hour() === "18:00");
 });
-test("houses arrive one at a time, a new town waits for the last line, and they stop at twelve", () => {
+test("houses arrive one at a time, a new town waits for the last line, and the first twelve fill three towns", () => {
   const { g } = first();
   const wire = () => {
     for (const h of g.homes()) if (!g.parent(h)) assert.ok(g.connect(h, g.nodes.get(2)));
@@ -272,7 +274,7 @@ test("a link cut during a trip cancels the outstanding path and retries without 
   assert.equal(g.pending(h).phase, "waiting");
   g.connect(a, b);
   until(g, () => g.s.delivered === 1, 10);
-  assert.equal(g.s.points, points - 5 + REWARD);
+  assert.equal(g.s.points, points - COST.link + REWARD);
 });
 test("home/santa are endpoints only, duplicate connections fail, ports and costs are enforced", () => {
   const { g, a, h, santa, wrong, b } = simple();
@@ -338,7 +340,7 @@ test("costs, upgrades and refunds balance including any attached links", () => {
   const a = g.add("router", 120, 220),
     b = g.add("santa", 320, 170, "toy"),
     c = g.connect(a, b);
-  assert.equal(g.s.points, 895);
+  assert.equal(g.s.points, 1000 - COST.router - COST.santa - COST.link);
   for (let i = 0; i < 3; i++) assert.ok(g.upgrade(c));
   assert.equal(capacity(c), 8);
   assert.equal(g.upgrade(c), false);
@@ -352,7 +354,7 @@ test("costs, upgrades and refunds balance including any attached links", () => {
 });
 test("research shortens the pause between letters and a deployed firewall completes coverage", () => {
   const g = new Game(empty());
-  g.s.points = 1000;
+  g.s.points = TECH.reduce((sum, t) => sum + t[2], 3 * COST.link);
   g.s.delivered = 180;
   let pause = g.pause();
   assert.deepEqual(
@@ -392,7 +394,7 @@ test("unprotected incident warning, damage, delayed request, timeout and termina
   pass(g, 36);
   assert.equal(g.s.late, 1);
   assert.equal(g.s.rep, 96);
-  pass(g, 60);
+  pass(g, g.s.nextRisk - WARNING - g.s.time + 0.1);
   assert.equal(g.s.announced, true, "a warning comes before the first attack");
   assert.equal(g.s.raids, 0);
   pass(g, 14);
@@ -554,7 +556,7 @@ test("a large backlog of deliveries still brings one house at a time", () => {
   assert.equal(g.homes().length, 2);
   assert.equal(g.growth().remaining, 2);
   g.s.delivered = 200;
-  pass(g, HOME_GAP - 0.2);
+  pass(g, g.settlementGap() - 0.2);
   assert.equal(g.homes().length, 2);
   pass(g, 0.4);
   assert.equal(g.homes().length, 3);

@@ -9,6 +9,9 @@ const {
   portLimit,
   DT,
   REWARD,
+  COST,
+  TECH,
+  upgradeCost,
   asName,
   devices,
   hw,
@@ -221,17 +224,17 @@ test("a relay preserves the client application’s selected server", () => {
 });
 test("batch wiring respects locality, price and free ports, and never steals an existing home", () => {
   const { g, h, r, e } = opening(false);
-  g.s.points = 11;
+  g.s.points = COST.link * 2 + 1;
   const nearby = add(g, "home", 690, 570, "toy");
   for (let i = 0; i < 5; i++) add(g, "home", 140 + 125 * i, 720, "game");
   g.openRegion();
   const far = add(g, "home", 1290, 250, "toy");
-  assert.equal(g.batchPlan(r).price, 10);
+  assert.equal(g.batchPlan(r).price, COST.link * 2);
   assert.equal(g.batchConnect(r).length, 2);
   assert.equal(g.parent(nearby), r);
   assert.equal(g.s.points, 1);
   assert.equal(g.batchConnect(r).length, 0);
-  g.s.points += 50;
+  g.s.points += 4 * COST.link + upgradeCost(r);
   assert.equal(g.batchConnect(r).length, 2);
   assert.equal(g.neighbors(r).length, portLimit(r));
   assert.ok(g.upgrade(r));
@@ -243,11 +246,12 @@ test("batch wiring respects locality, price and free ports, and never steals an 
 test("adding a PC at a data center is an ordinary refundable server and LAN purchase", () => {
   const { g, r } = opening(false);
   g.s.delivered = 10;
-  g.s.points = devices.switch.cost + 5 + 64;
+  const server = COST.santa + COST.link;
+  g.s.points = devices.switch.cost + COST.link + server - 1;
   g.discover("switch");
   const sw = g.add("switch", 740, 630);
   chain(g, sw, r);
-  assert.equal(g.s.points, 64);
+  assert.equal(g.s.points, server - 1);
   const before = JSON.stringify(g.s);
   assert.equal(g.expandDC(sw, "game"), null);
   assert.equal(JSON.stringify(g.s), before);
@@ -256,10 +260,10 @@ test("adding a PC at a data center is an ordinary refundable server and LAN purc
   assert.equal(g.s.points, 0);
   assert.equal(pc.kind, "santa");
   assert.equal(g.parent(pc), sw);
-  assert.equal(g.refund(pc), 65);
+  assert.equal(g.refund(pc), server);
   assert.ok(copy(g));
   assert.ok(g.remove(pc));
-  assert.equal(g.s.points, 65);
+  assert.equal(g.s.points, server);
   assert.equal(g.remove(pc), false);
 });
 test("DNS resolution is separate from TLS, works with an external resolver and caches locally", () => {
@@ -417,7 +421,7 @@ test("unplugging the house that sends the junk also stops it", () => {
 });
 test("a firewall outside the route protects nothing; TLS, DNSSEC and the DDoS defense stay independent", () => {
   const { g, h, r } = opening(false);
-  g.s.points = 5;
+  g.s.points = COST.link;
   const extra = add(g, "firewall", 300, 620);
   chain(g, extra, r);
   const attack = (risk) => {
@@ -429,7 +433,7 @@ test("a firewall outside the route protects nothing; TLS, DNSSEC and the DDoS de
     return g.s.attack;
   };
   assert.equal(attack(0).status, "hit");
-  g.s.points = 1000;
+  g.s.points = TECH.reduce((sum, t) => sum + t[2], 0);
   assert.ok(g.buyTech());
   assert.equal(attack(0).status, "hit", "research alone cannot filter a path that bypasses the FW");
   const rep = g.s.rep;

@@ -868,10 +868,8 @@ const Realm = (() => {
       const c = $("orbit").firstElementChild;
       c.innerHTML = `<b>冬の地球</b><span>町 50・262,144 世帯</span>`;
       render(true);
-      if (over && net && !net.s.seen.view) {
-        net.s.seen.view = true;
-        setTimeout(() => Globe.rise > 0.5 && !sel && Globe.frameAll(earth().countries[0].towns.slice(0, 5).map((t) => earth().towns[t]), 0.8), 700);
-      }
+      // Do not pull the camera back to the capital mid-gesture.
+      if (over && net) net.s.seen.view = true;
     },
     save: () => (main || net)?.s || null,
     result: () => Panels.result(net),
