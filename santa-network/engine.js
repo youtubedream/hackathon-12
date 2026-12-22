@@ -62,6 +62,10 @@ const Network = (() => {
     link: 5,
   };
   const REWARD = 10;
+  // Distance between the two block centers in map units. Camera changes
+  // never move the physical ports or change the cost of a delivery.
+  const MOUNT_DISTANCE = 80;
+  const faces = { left: [-1, 0], right: [1, 0], top: [0, -1], bottom: [0, 1] };
   const LATE = 35,
     TIMEOUT = 62,
     RATE_WINDOW = 30;
@@ -586,17 +590,31 @@ const Network = (() => {
     stage() {
       return hw.stage(this.s);
     }
-    placeError(kind, x, y) {
+    placeError(kind, x, y, host = null, moving = null) {
       if (hw.device({ kind }) && kind !== "router" && !hw.allowed(this.s, kind))
         return "ステージ " + devices[kind].unlock + " で解放されます";
       if (!Number.isFinite(x) || !Number.isFinite(y)) return "地図の内側に置いてください";
-      if (!this.canPay(COST[kind] || 0)) return "ポイントが足りません";
+      if (!moving && !this.canPay(COST[kind] || 0)) return "ポイントが足りません";
       const area = this.regionAt({ x, y });
       if (!area || Math.abs(x - area.x) > AREA_W / 2 - 32 || Math.abs(y - area.y) > AREA_H / 2 - 50)
         return "地域の内側に置いてください";
-      if (this.s.nodes.some((n) => dist(n, { x, y }) < (kind === "santa" || n.kind === "santa" ? 121 : 103)))
+      if (
+        this.s.nodes.some(
+          (n) =>
+            n !== host &&
+            n !== moving &&
+            dist(n, { x, y }) < (kind === "santa" || n.kind === "santa" ? 121 : 103),
+        )
+      )
         return "ほかの設備から少し離してください";
-      if (this.s.links.some((e) => pathDistance({ x, y }, this.path(e)) < (kind === "santa" ? 49 : 39)))
+      if (
+        this.s.links.some(
+          (e) =>
+            e.a !== moving?.id &&
+            e.b !== moving?.id &&
+            pathDistance({ x, y }, this.path(e)) < (kind === "santa" ? 49 : 39),
+        )
+      )
         return "回線から少し離してください";
       return "";
     }
@@ -604,7 +622,9 @@ const Network = (() => {
       if (!hw.device({ kind }) && (!["home", "santa"].includes(kind) || !["toy", "game"].includes(job)))
         return null;
       if (!initial && this.placeError(kind, x, y)) return null;
-      const spent = initial ? 0 : COST[kind] || 0;
+      return this.insertNode(kind, x, y, job, initial ? 0 : COST[kind] || 0);
+    }
+    insertNode(kind, x, y, job, spent) {
       this.pay(spent);
       const n = {
         kind,
@@ -626,6 +646,60 @@ const Network = (() => {
       this.adj.set(n.id, []);
       this.revision++;
       return n;
+    }
+    mountLink(n) {
+      return this.neighbors(n)?.find((e) => e.mounted);
+    }
+    // Preview and drop validate the same placement. The router and the short
+    // LAN connection still own their normal port, upgrade and refund records.
+    routerMount(santa, face, router = null) {
+      if (santa?.kind !== "santa" || this.nodes.get(santa.id) !== santa || !Object.hasOwn(faces, face))
+        return null;
+      if (router && (router.kind !== "router" || this.nodes.get(router.id) !== router)) return null;
+      const [dx, dy] = faces[face];
+      const x = santa.x + dx * MOUNT_DISTANCE,
+        y = santa.y + dy * MOUNT_DISTANCE;
+      const link = router && this.neighbors(router).find((e) => other(e, router.id) === santa.id);
+      const price = (router ? 0 : COST.router) + (link ? 0 : this.linkPrice(santa, router));
+      let error = "";
+      if (this.s.ended) error = "配送が終了しています";
+      else if (!this.canPay(price)) error = "取り付けには回線を含めて " + price + " pt 必要です";
+      else if (router && router.region !== santa.region) error = "同じ地域のルーターを使います";
+      else if (this.regionAt({ x, y })?.index !== santa.region) error = "地域の内側の面に取り付けます";
+      else if (router && this.mountLink(router) && !link?.mounted)
+        error = "取り付け済みのルーターです。別のサンタへは回線を引きます";
+      else if (link?.mounted && router.x === x && router.y === y) error = "すでに取り付けられています";
+      else if (!link)
+        error =
+          this.portError(santa, router || { kind: "router" }) ||
+          (router ? this.portError(router, santa) : "");
+      error ||= this.placeError("router", x, y, santa, router);
+      return { santa, face, router, x, y, link, price, error };
+    }
+    attachRouter(santa, face, router = null) {
+      const site = this.routerMount(santa, face, router);
+      if (!site || site.error) return null;
+      const { x, y } = site;
+      if (!router) router = this.insertNode("router", x, y, null, COST.router);
+      else {
+        // Re-route the drawn cables, preserving link IDs, paid upgrades and
+        // any packets already travelling on these links.
+        router.x = x;
+        router.y = y;
+        const cables = this.neighbors(router);
+        const paths = this.s.links.filter((e) => !cables.includes(e)).map((e) => this.path(e));
+        for (const e of cables) {
+          const a = this.nodes.get(e.a),
+            b = this.nodes.get(e.b);
+          e.path = e === site.link ? bends(a, b, 0.5) : planWire(a, b, this.s.nodes, paths);
+          e.len = pathLength(e.path);
+          paths.push(e.path);
+        }
+      }
+      const link = site.link || this.connect(router, santa, 0.5);
+      link.mounted = true;
+      this.revision++;
+      return router;
     }
     path(e) {
       return e.path || bends(this.nodes.get(e.a), this.nodes.get(e.b), e.bend);
@@ -723,7 +797,7 @@ const Network = (() => {
       if (!n || this.nodes.get(n.id) !== n || !hw.access(n) || this.s.ended || this.s.opening) return plan;
       const free = portLimit(n) - this.neighbors(n).length;
       const candidates = this.homes()
-        .filter((h) => n.region === h.region && !this.parent(h))
+        .filter((h) => n.region === h.region && !this.parent(h) && !hw.pairError(h, n))
         .sort((a, b) => dist(n, a) - dist(n, b) || a.id - b.id);
       for (const h of candidates) {
         if (plan.homes.length >= free) break;
@@ -999,7 +1073,11 @@ const Network = (() => {
         this.findPath(home, new Map([[this.address(server), 0]]), { inbound: true, bytes })?.route || null
       );
     }
-    findPath(home, directory, { inbound = false, bytes = 424, transit: allowTransit = false } = {}) {
+    findPath(
+      home,
+      directory,
+      { inbound = false, bytes = 424, transit: allowTransit = false, probeLocalIX = false } = {},
+    ) {
       const ingress = this.parent(home);
       const first = this.neighbors(home)[0].id;
       if (ingress.kind === "santa")
@@ -1016,6 +1094,7 @@ const Network = (() => {
         path: [first],
         access: hw.accessStep(home, 0, home, ingress),
       };
+      if (seed.access < 0) return null;
       const labels = new Map([[ingress.id, [seed]]]),
         open = [seed];
       let best = null;
@@ -1035,7 +1114,9 @@ const Network = (() => {
           if (access < 0) continue;
           const nextArea = hw.area(v);
           if (v.kind === "transit" && !transit) continue;
-          if (router.kind === "ix" && nextArea === cur.areas.at(-1)) continue;
+          // The delivery test can identify an otherwise viable, but invalid,
+          // exchange. Real traffic never uses an IX to cross a gap in one AS.
+          if (router.kind === "ix" && nextArea === cur.areas.at(-1) && !probeLocalIX) continue;
           const crossing = nextArea !== null && cur.areas.at(-1) !== nextArea;
           if (crossing && ((!transit && cur.areas.length > 1) || cur.areas.includes(nextArea))) continue;
           const areas = crossing ? [...cur.areas, nextArea] : cur.areas;
@@ -1765,6 +1846,7 @@ const Network = (() => {
       return null;
     const nodeMap = new Map(state.nodes.map((n) => [n.id, n]));
     const pairs = new Set(),
+      mounted = new Set(),
       obsolete = new Set();
     for (const e of state.links) {
       const pair = [e.a, e.b].sort((x, y) => x - y).join("/");
@@ -1795,6 +1877,21 @@ const Network = (() => {
         Math.abs(e.len - pathLength(e.path)) > 0.01
       )
         return null;
+      if (e.mounted !== undefined) {
+        const router = a.kind === "router" ? a : b;
+        const santa = router === a ? b : a;
+        if (
+          e.mounted !== true ||
+          router.kind !== "router" ||
+          santa.kind !== "santa" ||
+          mounted.has(router.id) ||
+          (a.x !== b.x && a.y !== b.y) ||
+          Math.abs(dist(a, b) - MOUNT_DISTANCE) > 0.01 ||
+          Math.abs(e.len - MOUNT_DISTANCE) > 0.01
+        )
+          return null;
+        mounted.add(router.id);
+      }
       if (e.ip !== undefined && !Number.isSafeInteger(e.ip)) return null;
     }
     // v3 saves made before the specialist hint did not have this flag.
@@ -1927,6 +2024,10 @@ const Network = (() => {
         const nodes = game.stops(home, forward);
         let access = 0;
         for (let i = 1; i < nodes.length; i++) {
+          if (nodes[i - 1].kind === "ix" && nodes[i - 2].region === nodes[i].region) {
+            access = -1;
+            break;
+          }
           access = hw.accessStep(home, access, nodes[i - 1], nodes[i]);
           if (access < 0) break;
         }
@@ -1989,6 +2090,7 @@ const Network = (() => {
     AREA_W,
     AREA_H,
     HOMES_PER_AREA,
+    MOUNT_DISTANCE,
     COST,
     goal,
     REWARD,

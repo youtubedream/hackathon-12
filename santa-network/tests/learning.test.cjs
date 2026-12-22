@@ -170,6 +170,11 @@ test("a local IX does not turn two disconnected parts of one AS into a regional 
   const border = add(g, "border", 720, 610);
   chain(g, r, local, ix, gateway, border, t);
   assert.equal(g.route(h), null);
+  const { problem } = inspect(g, h);
+  assert.equal(problem.code, "sameAsIx");
+  assert.equal(problem.target, ix);
+  assert.ok(problem.summary.includes("ISP " + local.id + " → IX " + ix.id + " → ISP " + gateway.id));
+  assert.match(problem.action, /AS64496.*直接/);
   g.buyRouting();
   g.buyRouting();
   assert.equal(g.route(h), null);
@@ -304,7 +309,7 @@ test("a single-ended optical line and a single-ended firewall point to the missi
   ]) {
     const node = add(g, kind, 210, 600);
     if (kind === "onu") {
-      assert.match(g.wireError(h, node), /宅内ルーター/);
+      assert.equal(g.wireError(h, node), "", "the home includes the domestic router");
       g.remove(g.neighbors(g.nodes.get(1))[0]);
       assert.ok(g.wire(r, node));
     } else assert.ok(g.wire(h, node));
@@ -455,4 +460,28 @@ test("malformed metadata is rejected; the operation journal is bounded", () => {
     edit(data);
     assert.equal(restore(data), null);
   }
+});
+
+test("the delivery test identifies just the unusable IX on this home's route", () => {
+  const { g, r, t, h } = opening();
+  const isp = add(g, "isp", 880, 195);
+  const other = add(g, "isp", 645, 180);
+  const exchange = add(g, "ix", 765, 90);
+  const unused = add(g, "ix", 990, 540);
+  chain(g, isp, unused, add(g, "isp", 910, 680));
+  assert.ok(g.wire(h, isp));
+  assert.notEqual(inspect(g, h).problem.code, "sameAsIx", "the other IX leads nowhere");
+  chain(g, isp, exchange, other, r);
+  const before = structuredClone(g.s);
+  const test = inspect(g, h);
+  assert.equal(test.problem.code, "sameAsIx");
+  assert.equal(test.problem.target, exchange);
+  assert.deepEqual(test.rows, []);
+  assert.deepEqual(g.s, before, "a diagnosis cannot send a real letter");
+  assert.equal(g.route(h), null);
+  assert.equal(g.reply(h, t), null);
+  assert.ok(g.wire(isp, other), "a direct intra-AS connection resolves the issue");
+  assert.deepEqual(g.stops(h, g.route(h).route), [h, isp, other, r, t]);
+  assert.notEqual(inspect(g, h).problem.code, "sameAsIx");
+  assert.ok(copy(g));
 });

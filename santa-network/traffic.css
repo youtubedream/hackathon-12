@@ -1,10 +1,10 @@
 #trafficLog {
   --console: #0f161e;
-  --console-bar: #1c2a34;
-  --console-line: #30414e;
-  --console-sub: #9bafbf;
-  --console-text: #dce8ee;
-  --console-active: #1c4056;
+  --console-bar: rgb(13 32 46 / 66%);
+  --console-line: rgb(171 205 224 / 22%);
+  --console-sub: #bccfdc;
+  --console-text: #edf6fa;
+  --console-active: rgb(22 77 102 / 88%);
   --console-accent: #73e1c4;
   --mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
   position: absolute;
@@ -14,10 +14,7 @@
   overflow: hidden;
   display: flex;
   flex-direction: column;
-  border-radius: 8px;
   color: var(--console-text);
-  background: var(--console);
-  box-shadow: 0 0 0 1px #12222d38, 0 5px 18px #142a3526;
   font-size: 12px;
   font-weight: 550;
   color-scheme: dark;
@@ -60,11 +57,9 @@
   height: 34px;
   color: var(--console-sub);
 }
-#resizeLog { width: 40px; border-radius: 0; border-left: 1px solid var(--console-line); }
+#resizeLog { width: 40px; border-radius: 0; border-left: 1px solid var(--console-line); transition-property: background-color; }
 #resizeLog[aria-expanded="true"] path:first-child,
-#resizeLog[aria-expanded="false"] path:last-child,
-#trafficLog.maximized #maximizeLog path:first-child,
-#trafficLog:not(.maximized) #maximizeLog path:last-child { display: none; }
+#resizeLog[aria-expanded="false"] :is(path:last-child, span) { display: none; }
 #trafficFilter, #latest {
   padding: 0 9px;
   border-radius: 5px;
@@ -83,8 +78,6 @@
   background: #344957;
   color: white;
 }
-#trafficHint { color: var(--console-sub); font-size: 11px; }
-#trafficLog.expanded #trafficHint,
 #trafficLog:not(.expanded) :is(#trafficSearchBox, .trafficFooter) { display: none; }
 #trafficSearchBox {
   display: flex;
@@ -122,7 +115,7 @@
   font-size: 11px;
 }
 #trafficCount { font-family: var(--mono), Rounded, sans-serif; }
-.trafficKeys { margin-left: auto; padding-right: 15px; }
+.trafficKeys { margin-left: auto; }
 #trafficBody {
   position: relative;
   display: flex;
@@ -156,7 +149,7 @@
 #trafficHistory thead {
   position: sticky;
   top: 0;
-  background: #16232d;
+  background: #172d3b;
   border-bottom: 1px solid var(--console-line);
   z-index: 1;
 }
@@ -191,7 +184,7 @@
   background: #ffffff05;
 }
 #trafficLog.expanded tbody tr:is(.error,.delay):not([aria-current]) {
-  background: color-mix(in srgb, var(--tone) 7%, var(--console));
+  background: color-mix(in srgb, var(--tone) 10%, transparent);
 }
 #trafficHistory td {
   overflow: hidden;
@@ -240,8 +233,45 @@
 @container (min-width: 681px) {
   #trafficHistory tr.http { grid-template-columns: 10em 1fr 1fr 1.5fr 1.5fr 1fr .85fr; }
 }
-#trafficLog:not(.expanded) thead { display: none; }
-#trafficLog:not(.expanded) tbody tr { height: 25px; }
+/* Keep the map visible between glyphs. The light outline survives dark tracks. */
+#trafficLog:not(.expanded) {
+  --console-sub: #385768;
+  --console-text: #183341;
+  --glyph-outline: 0 1px 1px white, 0 -1px 1px white, 1px 0 1px white, -1px 0 1px white, 0 0 4px white;
+  flex-direction: row-reverse;
+  align-items: center;
+  text-shadow: var(--glyph-outline);
+}
+#trafficLog:not(.expanded) .request { --tone: #0e568f; }
+#trafficLog:not(.expanded) .retry { --tone: #65429e; }
+#trafficLog:not(.expanded) .success { --tone: #00644f; }
+#trafficLog:not(.expanded) .delay { --tone: #905000; }
+#trafficLog:not(.expanded) .error { --tone: #ae2532; }
+#trafficLog:not(.expanded) .trafficBar { padding: 0; background: transparent; border: 0; }
+#trafficLog:not(.expanded) :is(#trafficTitle, thead) { display: none; }
+#trafficLog:not(.expanded) #resizeLog {
+  width: 28px;
+  min-width: 28px;
+  height: 38px;
+  border: 0;
+  border-radius: 5px;
+  color: #285262;
+  filter: drop-shadow(0 0 2px white);
+}
+#trafficLog:not(.expanded) #trafficBody { min-width: 0; }
+#trafficLog:not(.expanded) #trafficHistory { padding: 0; }
+#trafficLog:not(.expanded) tbody tr { height: 23px; padding: 0 2px 0 5px; }
+#trafficLog:not(.expanded) tbody tr::after { content: none; }
+#trafficLog:not(.expanded) td { font-weight: 650; }
+#trafficLog:not(.expanded) td:nth-child(4)::after { color: var(--console-sub); }
+#trafficLog:not(.expanded) td button { font-weight: 800; text-shadow: inherit; }
+#trafficLog:not(.expanded) :is(#resizeLog, tbody tr):is(:hover, :focus-within) {
+  background: rgb(255 255 255 / 60%);
+  border-radius: 4px;
+}
+#trafficLog:not(.expanded) :is(#resizeLog:focus-visible, tr:has(button:focus-visible)) {
+  outline-color: #007565;
+}
 @container (max-width: 680px) {
   #trafficHistory tr { grid-template-columns: 1fr 1fr 1.1fr 1.55fr 1.55fr; }
   #trafficHistory tr.http { grid-template-columns: 10em 1fr 1fr 1.45fr 1.45fr; }
@@ -281,140 +311,28 @@
   .advanced:not(.inspecting) #trafficLog:not(.expanded) { bottom: calc(var(--bottom) + var(--height) + 32px); }
 }
 
-/* Bounded floating window. The compact HUD never inherits its position. */
-#trafficSnap {
-  position: absolute;
-  z-index: 7;
-  pointer-events: none;
-  display: grid;
-  place-items: center;
-}
-#trafficSnap::before {
-  content: "";
-  position: absolute;
-  inset: 7px;
-  border-radius: 12px;
-  border: 2px solid #87f9e2;
-  background: linear-gradient(145deg, #65d8d32e, #4ba5e337);
-  box-shadow: 0 0 0 1px #0f5a6855, inset 0 0 36px #79f4db20;
-}
-#trafficSnap > span {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  padding: 8px 14px;
-  border: 1px solid #81e8d4a1;
-  border-radius: 8px;
-  background: #10242ff5;
-  color: #effffc;
-  box-shadow: 0 5px 18px #05131b40;
-  font-size: 13px;
-}
-#trafficSnap i {
-  position: relative;
-  width: 24px;
-  height: 18px;
-  border: 1px solid #aac4cd;
-  border-radius: 3px;
-}
-#trafficSnap i::after {
-  content: "";
-  position: absolute;
-  inset: 2px;
-  background: #79e5c9;
-  border-radius: 1px;
-}
-#trafficSnap[data-zone*="left"] i::after { right: 52%; }
-#trafficSnap[data-zone*="right"] i::after { left: 52%; }
-#trafficSnap[data-zone^="top"] i::after { bottom: 52%; }
-#trafficSnap[data-zone^="bottom"] i::after { top: 52%; }
-#trafficSnap[data-zone="bottom-right"] i::after {
-  inset: 2px;
-  background: repeating-linear-gradient(#79e5c9 0 1px, transparent 1px 3px);
-}
-@media (prefers-reduced-motion: no-preference) {
-  #trafficSnap::before { animation: snapOutline .14s ease-out; }
-  #trafficSnap > span { animation: snapLabel .14s ease-out; }
-  #trafficLog.snapped { animation: snapSettle .14s ease-out; }
-}
-@keyframes snapSettle {
-  from { clip-path: inset(7px round 12px); opacity: .9; }
-  to { clip-path: inset(0 round 0); opacity: 1; }
-}
-@keyframes snapOutline {
-  from { opacity: 0; transform: scale(.965); }
-}
-@keyframes snapLabel {
-  from { opacity: 0; transform: translateY(5px); }
-}
+/* The full journal fills the game area without entering browser fullscreen. */
+main:has(> #trafficLog.expanded) > :not(#map, #trafficLog) { visibility: hidden; }
 #trafficLog.expanded {
-  inset: var(--log-y) auto auto var(--log-x);
-  width: var(--log-width);
-  height: var(--log-height);
-  container: traffic-window / size;
+  inset: 0;
+  width: auto;
+  -webkit-backdrop-filter: blur(3px);
+  backdrop-filter: blur(3px);
   z-index: 6;
   font-size: 13px;
-  border-radius: 10px;
-  box-shadow: 0 0 0 1px #14253288, 0 8px 16px #162a381a, 0 22px 60px #162a3845;
+  background: rgb(5 18 30 / 79%);
 }
-#trafficLog.maximized { border-radius: 0; box-shadow: none; }
-@container traffic-window (max-width: 430px) {
-  #trafficLog.expanded .detailBar { padding-block: 0; }
-  #trafficLog.expanded #trafficSummary { padding: 10px 0; }
-  #trafficLog.expanded .trailTitle { padding: 10px 0 6px; }
-  #trafficLog.expanded #trafficTrail button { min-height: 36px; }
-  #trafficLog.expanded #trafficData { margin-top: 10px; }
-}
-#trafficLog.expanded .trafficBar {
-  padding-left: 14px;
-  gap: 8px;
-  cursor: grab;
-  touch-action: none;
-}
+#trafficLog.expanded .trafficBar { padding-left: 15px; gap: 10px; }
 #trafficLog.expanded #trafficTitle { font-size: 15px; }
-#trafficLog.expanded #trafficTitle::after {
-  content: "";
-  flex: none;
-  width: 25px;
-  height: 10px;
-  margin-left: 7px;
-  background: radial-gradient(circle, #8095a4 1px, transparent 1.4px) 0 0 / 5px 5px;
+#trafficLog.expanded #resizeLog {
+  width: auto;
+  height: 48px;
+  padding: 0 16px;
+  gap: 5px;
+  font-size: 13px;
+  color: var(--console-text);
 }
-#trafficLog.moving .trafficBar { cursor: grabbing; }
-#trafficLog.moving #trafficTitle::after { filter: brightness(1.5); }
-#trafficLog.expanded :is(#resizeLog, #maximizeLog) {
-  height: 44px;
-  width: 42px;
-  border-radius: 0;
-}
-#trafficLog.expanded #resizeLog { border: 0; margin-left: -8px; }
-#maximizeLog { border-left: 1px solid var(--console-line); }
-#trafficGrip { display: none; }
-#trafficLog.expanded:not(.maximized) #trafficGrip {
-  display: block;
-  position: absolute;
-  z-index: 2;
-  right: 0;
-  bottom: 0;
-  width: 24px;
-  height: 24px;
-  cursor: nwse-resize;
-  touch-action: none;
-  color: #899eac;
-}
-#trafficGrip::before {
-  content: "";
-  position: absolute;
-  inset: 6px;
-  background: repeating-linear-gradient(135deg, transparent 0 3px, currentColor 3px 4.5px);
-  clip-path: polygon(100% 0, 100% 100%, 0 100%);
-}
-#trafficLog #trafficGrip:hover, #trafficLog.sizing #trafficGrip { color: var(--console-accent); }
 #trafficLog.expanded #trafficSearchBox { cursor: text; }
-@media (pointer: coarse) {
-  #trafficLog.expanded:not(.maximized) #trafficGrip { width: 30px; height: 30px; }
-}
 /* The expanded journal and the inspector scroll independently. */
 #trafficLog.expanded #trafficHistory {
   overflow-y: auto;
@@ -425,8 +343,8 @@
   display: flex;
   flex-direction: column;
   width: clamp(350px, 39%, 430px);
-  background: #15212b;
-  border-left: 1px solid #354753;
+  background: rgb(6 24 38 / 42%);
+  border-left: 1px solid var(--console-line);
 }
 .detailBar {
   padding: 5px 8px 5px 18px;
@@ -525,23 +443,22 @@
 }
 .rawData { margin-left: 15px; }
 #trafficRaw { margin: 0; padding: 10px; border-radius: 5px; background: var(--console); white-space: pre-wrap; overflow-wrap: anywhere; }
-@container traffic-window (min-width: 640px) and (max-width: 740px) {
+@media (min-width: 640px) and (max-width: 740px) {
   #trafficDetail { width: 312px; }
   #trafficContent { padding-inline: 12px; }
   #trafficTrail button { grid-template-columns: 4.3em 4.8em 1fr; }
-  #trafficLog.expanded #trafficTitle::after { margin-left: 0; width: 15px; }
   #trafficLog.expanded #trafficSearchBox { width: 205px; }
 }
-@container traffic-window (max-width: 639px) {
+@media (max-width: 639px) {
   #trafficLog.expanded .trafficBar { flex-wrap: wrap; gap: 5px; padding-left: 9px; }
   #trafficLog.expanded #trafficSearchBox { order: 1; width: 100%; margin: 0 9px 6px 0; }
   #trafficLog.expanded #trafficSearch { font-size: 16px; height: 33px; }
   #trafficSearch::placeholder { font-size: 13px; }
   .trafficKeys { display: none; }
-  .trafficFooter { gap: 8px; padding: 6px 28px 6px 9px; justify-content: space-between; font-size: 10px; }
+  .trafficFooter { gap: 8px; padding: 6px 10px; justify-content: space-between; font-size: 10px; }
   #trafficLog.expanded #trafficTitle { font-size: 13px; }
-  #trafficLog.expanded #resizeLog { margin-left: -5px; }
-  #trafficLog.expanded :is(#resizeLog, #maximizeLog) { width: 37px; }
+  #trafficLog.expanded #resizeLog { width: 44px; height: 44px; padding: 0; }
+  #resizeLog span { display: none; }
   #trafficLog.expanded #trafficHistory tbody tr { height: 42px; }
   #trafficLog.hasDetail :is(#trafficSearchBox,#trafficFilter,#latest,.trafficFooter) { display: none; }
   #trafficLog.hasDetail #trafficHistory { visibility: hidden; position: absolute; inset: 0; }
@@ -556,9 +473,8 @@
   #trafficFilter, #latest { font-size: 11px; padding: 0 5px; }
   #latest .icon { display: none; }
 }
-@container traffic-window (max-width: 380px) {
+@media (max-width: 380px) {
   #trafficLog.expanded .terminalMark { display: none; }
-  #trafficLog.expanded:not(.hasDetail) #trafficTitle::after { display: none; }
   #trafficLog.expanded #trafficFilter { padding-inline: 3px; }
   #trafficLog.expanded #trafficNew { display: none; }
   #trafficLog.expanded tbody tr:not(.http) { grid-template-columns: 1.1fr 1fr .95fr 1.45fr 1.35fr; }
@@ -566,7 +482,7 @@
   #trafficTrail button { min-height: 38px; }
   .trailTitle { padding-top: 10px; }
 }
-@container traffic-window (max-height: 400px) {
+@media (max-height: 400px) {
   .trafficFooter { display: none; }
   #trafficSummary { padding: 9px 0; }
   .trailTitle { padding-top: 8px; }

@@ -547,8 +547,8 @@ const Handbook = (() => {
       "地域",
       "地域どうしをつなぐ",
       "routing-1",
-      "9軒目は家 → ルーター → ISP。地域の ISP 同士を結び、サンタ側は ISP → ルーターか DC 境界 R → サンタとつなぎます。",
-      "ISP 同士は直結か IX で接続。中継 AS 経由は BGP-4 が必要です。3地域目以降の新しい家はルーター → ONU → OLT → ISP の光回線を使います。",
+      "家には家庭用ルーターが入っています。9軒目からは家を地域の ISP へ。拠点ではサンタの横にルーターをドラッグし、光った面で離します。外の回線や別のサンタをそのルーターにつなぎます。",
+      "異なる地域の ISP は直接か IX で接続。同じ地域の ISP は直接つなぎます。中継 AS には BGP-4 が必要です。3地域目からは家 → ONU → OLT → ISP とつなぎます。",
     ],
     [
       "flask-conical",
@@ -633,9 +633,14 @@ const Handbook = (() => {
             ? `${demonstrate(topic)}${title}<p>${body}</p><p>${detail}</p>`
             : title + shortcuts()
           : title + topic;
-        const trial = help && Object.entries(Practice.topics).find(([, lesson]) => lesson.chapter === i);
-        const tryIt = trial
-          ? `<button class="tryMap" data-practice="${trial[0]}">${icon("playfull")}練習　${trial[1].title}</button>`
+        const tryIt = help
+          ? Object.entries(Practice.topics)
+              .filter(([, lesson]) => lesson.chapter === i)
+              .map(
+                ([id, lesson]) =>
+                  `<button class="tryMap" data-practice="${id}">${icon("playfull")}練習　${lesson.title}</button>`,
+              )
+              .join("")
           : "";
         return `<section id="chapter${i}" ${i ? "hidden" : ""}>${content}${tryIt}</section>`;
       })

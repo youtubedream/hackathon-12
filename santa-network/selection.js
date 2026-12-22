@@ -14,7 +14,7 @@ function markSize(n) {
   return (
     size *
     board.scale *
-    board.unit *
+    board.stationUnit(n) *
     (board.svg.classList.contains("far") ? clamp(0.26 / board.scale, 1, 5.5) : 1)
   );
 }
@@ -28,17 +28,17 @@ const Inspection = (() => {
     router: [
       "ルーター",
       "宛先 IP をもとに、別のネットワークへデータを中継します。サンタの専門を選ぶのは家のアプリです。",
-      "家からサンタまで線をたどって、どのルーターを通るか調べよう。",
+      "サンタの左か右へドラッグし、光った面で離すと取り付けられます。外の回線や別のサンタはルーターへ。",
     ],
     home: [
       "家（クライアント）",
-      "クライアントは、必要なものを頼む側です。家から出る手紙がリクエスト（依頼）にあたります。",
-      "同じ LAN なら直結できます。配送テストで家の IP とサンタの IP を比べよう。",
+      "家が送る手紙がリクエスト（依頼）です。家には家庭用ルーターが入っているので、加入先の ISP に直接つなげます。",
+      "同じ LAN ならサンタに直結できます。光の地域では、家から ONU へ線を引きます。",
     ],
     santa: [
       "サンタ（サーバー）",
       "サーバーは、依頼を受けて結果を返す側です。サンタは手紙を読み、専門に合ったプレゼントを作って返します。",
-      "サンタが作れる品物と、家の吹き出しにある希望の品を見比べよう。",
+      "横にルーターを取り付け、別の専門のサンタも同じルーターにつなげます。",
     ],
     link: [
       "ケーブル（リンク）",
@@ -68,7 +68,7 @@ const Inspection = (() => {
     isp: [
       "ISP",
       "インターネットへの接続を提供する事業者です。ここでは地域の家の回線をまとめ、ほかの地域と手紙をやり取りします。",
-      "別の地域のサンタへ向かう手紙が、どこから地域を出るか調べよう。",
+      "複数の家から同じ ISP に線を引きます。光の地域では、OLT から ISP へつなぎます。",
     ],
     transit: [
       "中継 AS",
@@ -78,7 +78,7 @@ const Inspection = (() => {
     ix: [
       "IX（交換点）",
       "ネットワークどうしが直接通信を交換する場所です。ここを通ると、別の事業者に手紙の中継を頼まずに済みます。",
-      "緑の線をたどって、どの地域どうしがつながったか確認しよう。",
+      "違う地域の ISP 同士をつなぎます。同じ地域は同じ AS なので、ISP 同士に直接線を引きます。",
     ],
     border: [
       "DC 境界ルーター",
@@ -87,7 +87,7 @@ const Inspection = (() => {
     ],
     onu: [
       "ONU",
-      "家の側で光信号と電気信号を変換する機器です。宅内ルーターを光回線につなぎ、手紙を通信事業者へ送ります。",
+      "家の側で光信号と電気信号を変換する機器です。家庭用ルーターを内蔵した家と、通信事業者側の OLT をつなぎます。",
       "家の側から水色の線をたどって、反対側の機器を見つけよう。",
     ],
     olt: [
@@ -388,7 +388,9 @@ const Inspection = (() => {
       home = n.kind === "home",
       santa = n.kind === "santa";
     const ends = link ? [game.nodes.get(n.a), game.nodes.get(n.b)] : [];
-    const medium = { fiber: "光回線", peer: "IX 接続", transit: "中継AS接続" }[n.medium];
+    const medium = n.mounted
+      ? "取付回線"
+      : { fiber: "光回線", peer: "IX 接続", transit: "中継AS接続" }[n.medium];
     const type = link
       ? medium ||
         (ends.some((t) => t.kind === "home") && ends.some((t) => t.kind === "santa")
@@ -476,8 +478,16 @@ const Inspection = (() => {
     } else if (n.nextJob) content = jobName(n.nextJob) + "に変更予約中　" + jobName(n.job) + "で取消";
     else if (n.kind === "home") {
       const reason = Diagnostics.blocked(game, n, game.route(n));
-      const hint = reason?.code === "unwired" ? hw.accessHint(n) :
-        reason?.summary || (n.named ? (s.security >= 2 ? "HTTPS" : "HTTP") + "・名前で配送" : "");
+      const parent = game.parent(n);
+      const hint =
+        reason?.code === "unwired"
+          ? hw.accessHint(n)
+          : reason?.summary ||
+            (parent?.kind === "isp"
+              ? "家庭用ルーター内蔵 ・ ISP " + parent.id
+              : n.named
+                ? (s.security >= 2 ? "HTTPS" : "HTTP") + "・名前で配送"
+                : "");
       const probe = button("probe", icon("route") + "配送テスト");
       content = (hint ? "<span>" + hint + "</span>" : "") + probe;
     } else if (n.kind === "link" && game.slowdown(n) > 1)
@@ -517,10 +527,30 @@ const Inspection = (() => {
         : names.length
           ? "キャッシュ中　" + names.join("・")
           : "名前の問い合わせ待ち";
+    } else if (n.kind === "ix") {
+      const peers = game.neighbors(n).map((e) => game.nodes.get(Network.other(e, n.id)));
+      const regions = new Set(peers.map((v) => v.region));
+      if (peers.length >= 2)
+        content =
+          '<span class="deviceRole">' +
+          (regions.size === 1
+            ? "同じ " + asName(peers[0].region) + " です。ISP 同士を直接つなぎます"
+            : regions.size + " 地域の ISP " + peers.length + " 台が接続中") +
+          "</span>";
     } else if (hw.access(n) && advanced()) {
       const { homes, price } = game.batchPlan(n);
       if (homes.length > 1)
         content = button("batch", icon("wire") + "近くの " + homes.length + " 軒を接続　" + money(price));
+      else if (n.kind === "isp") {
+        const count = game
+          .neighbors(n)
+          .filter((e) => game.nodes.get(Network.other(e, n.id)).kind === "home").length;
+        if (count) content = '<span class="deviceRole">この ISP に直接加入中の家　' + count + " 軒</span>";
+      } else if (n.kind === "router" && game.mountLink(n)) {
+        const id = Network.other(game.mountLink(n), n.id);
+        content =
+          '<span class="deviceRole">サンタ ' + id + " に取り付け済み。外の回線や別のサンタをここへ</span>";
+      }
     } else if (n.kind === "transit" && s.routing < 2) {
       content = `<span>中継には BGP-4 が必要</span><button data-research="routing-1">研究</button>`;
     } else if (n.kind === "santa" && specialist()) {

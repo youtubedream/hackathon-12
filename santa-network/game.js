@@ -344,7 +344,10 @@ function updateTools() {
     b.classList.toggle("short", !game.canPay(COST[id === "router" ? selectedDevice : id] || 0));
     if (id === "router") {
       b.classList.toggle("hasChoice", game.canPay(COST.relay));
-      b.setAttribute("aria-description", "押すと中継点などの設備を選べます。ドラッグですぐ設置できます。");
+      b.setAttribute(
+        "aria-description",
+        "押すと設備一覧を開きます。ルーターをサンタの横にドラッグすると取り付けられます。",
+      );
     }
     if (id === "security") b.classList.toggle("warning", atRisk());
   }
@@ -550,8 +553,8 @@ function handleEvents() {
           const news = {
             2: "同じ LAN の家が増えました。中継点で回線を共有できます",
             3: "専門サンタ、研究、FW・DNS・DC スイッチを解放",
-            4: "新地域は家 → ルーター → ISP。両地域の ISP をつなごう",
-            5: "光の地域です。ルーター → ONU → OLT → ISP の順に接続",
+            4: "新地域の家にはルーター内蔵。家から ISP へ直接つなごう",
+            5: "光の地域です。家 → ONU → OLT → ISP の順に接続",
           };
           notice(news[stage]);
         }
@@ -884,8 +887,19 @@ function beginPractice(id, fromURL = false) {
   }
   practice = lesson;
   loadGame(practice.game, 1, 1);
-  // The full map spans two regions. Give the two peering ports a large
-  // enough touch target on a phone. The existing fit control shows all hops.
+  // A two-region map can make the connection points too small on phones.
+  // Keep the gateway, both specialists and the drag target clear of the HUD.
+  if (id === "mount" && board.scale < 0.53) {
+    const short = board.h <= 520 && !board.tall;
+    const top = short ? 44 : 90;
+    const bottom = board.h - (short ? 88 : 210);
+    const fit = Math.min((board.w - 32) / 500, (bottom - top) / 500);
+    board.center = board.local({ x: 1475, y: 405 });
+    board.magnify(clamp(fit, 0.35, 0.62) / board.base);
+    board.pan.y = (top + bottom) / 2 - board.mid.y;
+    board.transform();
+    board.draw();
+  }
   if (id === "peering" && board.scale < 0.48) {
     const top = board.h < 520 ? 38 : 96;
     const bottom = $("growth").getBoundingClientRect().top - 30;
@@ -1148,7 +1162,56 @@ function wire(a, b) {
   setTool("select");
   finish("", e.id, true, "cable");
 }
+// Use the visible left and right faces even when the map rotates on phones.
+// The middle of the Santa stays available for drawing an ordinary cable.
+function mountAt(p, router = null) {
+  const q = board.local(p);
+  let best = null,
+    distance = Infinity;
+  for (const santa of s.nodes) {
+    if (santa.kind !== "santa") continue;
+    const center = board.local(santa);
+    const dx = q.x - center.x,
+      dy = q.y - center.y;
+    if (Math.abs(dx) < 35 || Math.abs(dx) > 115 || Math.abs(dy) > 38) continue;
+    const d = Math.hypot(Math.abs(dx) - Network.MOUNT_DISTANCE, dy);
+    if (d >= distance) continue;
+    const face = board.tall ? (dx < 0 ? "bottom" : "top") : dx < 0 ? "left" : "right";
+    best = game.routerMount(santa, face, router);
+    distance = d;
+  }
+  return best;
+}
+function moveToMount(a, p) {
+  if (tool !== "select" || src || a.kind !== "router") return null;
+  const hit = board.nearest(p, 26);
+  if (hit && hit !== a && hit.kind !== "santa") return null;
+  const site = mountAt(board.world(p), a);
+  // Starting a cable on a mounted router must not light up its own socket.
+  if (site?.link?.mounted && site.x === a.x && site.y === a.y) return null;
+  return site;
+}
+function showPlacement(kind, q, job) {
+  const site = kind === "router" && mountAt(q);
+  if (site) board.mountPreview(site);
+  else board.ghost(kind, q, !!game.placeError(kind, q.x, q.y), job);
+}
+function placeMount(site, multiple = false) {
+  const router = game.attachRouter(site.santa, site.face, site.router);
+  board.clearPreview();
+  if (!router) {
+    notice(site.error || "ここには取り付けられません", true);
+    return false;
+  }
+  clearNotice();
+  setTool(multiple && game.canPay(COST.router) ? "router" : "select");
+  const hint = practice?.id === "mount" ? "次はルーターと ISP を接続" : "取り付け完了　外の回線はルーターへ";
+  finish(s.opening ? "" : hint, router.id, true, "cable");
+  return true;
+}
 function build(kind, p, multiple = false) {
+  const site = kind === "router" && mountAt(p);
+  if (site) return placeMount(site, multiple);
   const error = game.placeError(kind, p.x, p.y);
   if (error) {
     notice(error, true);
@@ -1247,7 +1310,7 @@ dock.addEventListener("pointermove", (e) => {
   dock.classList.add("lifting");
   board.svg.dataset.tool = cursor(held.kind);
   const q = snap(p);
-  board.ghost(held.kind, q, !!game.placeError(held.kind, q.x, q.y), held.job);
+  showPlacement(held.kind, q, held.job);
 });
 function releasePalette(e) {
   const held = paletteDrag;
@@ -1318,6 +1381,8 @@ function scrollWire(now, elapsed) {
   linkPreview(drag.start, p);
 }
 function linkPreview(a, p) {
+  const site = moveToMount(a, p);
+  if (site) return board.mountPreview(site);
   const b = board.nearest(p, 42);
   if (!b || b === a) {
     board.preview(a, p, null, null, false);
@@ -1407,7 +1472,7 @@ svg.addEventListener("pointermove", (e) => {
     if (!gesture.moved) return;
     if (!gesture.panOnly && building()) {
       const q = snap(p);
-      board.ghost(tool, q, !!game.placeError(tool, q.x, q.y), chosen);
+      showPlacement(tool, q, chosen);
     } else if (gesture.start) linkPreview(gesture.start, p);
     else if (gesture.mayPan) {
       svg.classList.add("panning");
@@ -1422,7 +1487,7 @@ svg.addEventListener("pointermove", (e) => {
   } else if (src) linkPreview(src, p);
   else if (building()) {
     const q = snap(p);
-    board.ghost(tool, q, !!game.placeError(tool, q.x, q.y), chosen);
+    showPlacement(tool, q, chosen);
   }
 });
 function endPointer(e) {
@@ -1439,6 +1504,8 @@ function endPointer(e) {
   const p = position(e);
   if (!drag.moved || building()) tap(drag.n, p, e.shiftKey);
   else if (drag.start) {
+    const site = moveToMount(drag.start, p);
+    if (site) return placeMount(site);
     const b = board.nearest(p, 42);
     if (b) wire(drag.start, b);
     else {
@@ -1477,6 +1544,7 @@ document.addEventListener("keydown", (e) => {
     e.preventDefault();
     return;
   }
+  if (!modal && TrafficLog.expanded) return;
   if (["SELECT", "INPUT"].includes(e.target.tagName)) return;
   if (modal) {
     if (modal === "stats" && e.key === "p" && !e.repeat) {

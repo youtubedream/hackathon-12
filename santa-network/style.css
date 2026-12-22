@@ -157,8 +157,8 @@ main {
   position: absolute;
   inset: 0;
   background:
-    radial-gradient(ellipse 312px 138px at 2% 2%, #f6f9f8 10%, #f6f9f8d9 48%, transparent),
-    radial-gradient(ellipse 240px 112px at 96% 1%, #f6f9f8 8%, #f6f9f8c9 50%, transparent),
+    radial-gradient(ellipse 312px min(138px, 19vh) at 2% 2%, #f6f9f8 10%, #f6f9f8d9 48%, transparent),
+    radial-gradient(ellipse 240px min(112px, 18vh) at 96% 1%, #f6f9f8 8%, #f6f9f8c9 50%, transparent),
     linear-gradient(0deg, #f6f9f8e3, transparent 15%);
 }
 .region-label {
@@ -225,6 +225,17 @@ main {
   font-size: 13.5px;
   letter-spacing: 0.055em;
   font-weight: 800;
+}
+.station.movingRouter {
+  opacity: 0.3;
+}
+.station.mounted .body.born {
+  animation: latch 0.21s ease-out;
+}
+@keyframes latch {
+  from { transform: scale(0.87); }
+  62% { transform: scale(1.07); }
+  to { transform: scale(1); }
 }
 .station .wish {
   pointer-events: auto;
@@ -1693,13 +1704,13 @@ dialog[data-view="areas"] > .secondary {
 .station .symbol {
   display: none;
 }
-.far #stations .station:not(.free, .selected, .candidate, .bad, .blocked) .body {
+.far #stations .station:not(.free, .selected, .candidate, .bad, .blocked, .mounting) .body {
   display: none;
 }
-.far #stations .station:not(.free, .selected, .candidate, .bad, .blocked) .symbol {
+.far #stations .station:not(.free, .selected, .candidate, .bad, .blocked, .mounting) .symbol {
   display: block;
 }
-.far .station:is(.blocked, .free, .selected, .candidate, .bad) .body {
+.far .station:is(.blocked, .free, .selected, .candidate, .bad):not(.mounting, .mounted, .ghost) .body {
   scale: var(--mark-size);
   transform-origin: 0 0;
 }

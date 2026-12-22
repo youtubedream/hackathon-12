@@ -242,12 +242,18 @@ class Board {
     button.dataset.missing = count;
     button.title = count ? "画面外に未接続の家が " + count + " 軒あります（0）" : "全体表示（0）";
   }
+  stationUnit(n) {
+    // The two faces of a mounted pair must meet even when labels and
+    // unpaired nodes grow to stay legible on a large map.
+    return n.mountPreview || this.g.mountLink(n) ? 1 : this.unit;
+  }
   updateSizes() {
     const unit = this.unit;
     for (const d of this.dials) {
-      if (d.unit === unit) continue;
-      d.unit = unit;
-      d.el.setAttribute("transform", tr(this.local(d.n)) + " scale(" + unit + ")");
+      const size = this.stationUnit(d.n);
+      if (d.unit === size) continue;
+      d.unit = size;
+      d.el.setAttribute("transform", tr(this.local(d.n)) + " scale(" + size + ")");
     }
     for (const [id, path] of this.paths) {
       const e = this.g.links.get(id);
@@ -339,7 +345,7 @@ class Board {
       best = Infinity;
     for (const n of this.g.s.nodes) {
       const pos = this.screen(n),
-        size = this.unit * this.scale;
+        size = this.stationUnit(n) * this.scale;
       let d = Network.dist(p, pos);
       const wish = this.wishes.get(n.id);
       if (wish) {
@@ -627,6 +633,8 @@ class Board {
   station(n) {
     const c = COLORS[n.job],
       free = !this.g.neighbors(n)?.length;
+    const mount = this.g.mountLink(n);
+    const partner = mount && this.local(this.g.nodes.get(Network.other(mount, n.id)));
     const intro = this.g.s.nodes.length === 3 && n.id !== 0;
     let html = "",
       rad = 35,
@@ -649,6 +657,11 @@ class Board {
         }
         <ellipse rx="25" ry="5" cy="22" cx="2" fill="#253a45" opacity=".13"/>
         <g id="${id}">${use("cabin", 0, -1, 53, c)}</g>
+        <g class="homeRouter" aria-hidden="true">
+          <rect x="-13" y="13" width="26" height="10" rx="3" fill="${INK}" stroke="white" stroke-width="1.5"/>
+          <circle cx="-7" cy="18" r="1.7" fill="${led}"/><circle cx="-2" cy="18" r="1.7" fill="${led}"/>
+          <path d="M4 18h4" stroke="white" stroke-width="2.2" stroke-linecap="round"/>
+        </g>
         <g class="wish" transform="translate(${wish.x} ${wish.y})">
           <g transform="rotate(${wish.angle})">
           <path d="M-10 -17H10Q22 -17 22 -6V5Q22 15 11 15H5L0 21L-5 15H-11Q-22 15 -22 5V-6Q-22 -17 -10 -17Z" fill="#fff" stroke="${c}" stroke-width="2.7" stroke-linejoin="round"/></g>
@@ -670,25 +683,37 @@ class Board {
       label = spec.label;
       labelY = 55;
       rad = 39;
-      const short = { switch: "SW", transit: "AS", border: "DC", relay: "中継" }[n.kind] || label;
+      const short =
+        n.id && (kind === "isp" || kind === "ix")
+          ? label + " " + n.id
+          : { switch: "SW", transit: "AS", border: "DC", relay: "中継" }[kind] || label;
       html = `<rect class="halo" x="-40" y="-40" width="80" height="80" rx="24" fill="#c9dce1"/>
         <rect x="-29" y="-25" width="58" height="58" rx="15" fill="${spec.color}" stroke="${INK}" stroke-width="3.5"/>
         <rect x="-29" y="-29" width="58" height="57" rx="15" fill="white" stroke="${INK}" stroke-width="3.5"/>
         ${use(spec.icon, 0, -9, 27, spec.color, 2.5)}
         <rect x="-22" y="6" width="44" height="17" rx="5" fill="${spec.color}"/>
-        <text y="19" font-weight="820" font-size="13" fill="#fff" text-anchor="middle">${short}</text>
+        <text y="19" font-weight="820" font-size="${Math.min(13, 68 / short.length)}" fill="#fff" text-anchor="middle">${short}</text>
         <circle cx="-22" cy="-21" r="4" fill="${led}" stroke="white" stroke-width="1.75"/>`;
     } else {
       label = "サンタ";
       labelY = 66;
       rad = 50;
-      html = `<circle class="halo" r="55" fill="#ccdde1"/>
-        <circle r="42" cy="4" fill="${INK}" opacity=".18"/>
-        <circle r="42" fill="white" stroke="${c}" stroke-width="4.5"/>
-        <circle r="36" fill="#324d5b"/>
-        ${use("santa", 1, 0, 60)}
-        <circle cx="30" cy="29" r="16" stroke="#fff" stroke-width="3" fill="${c}"/>
-        ${use(n.job, 30, 29, 22, "#fff")}`;
+      html = `<rect class="halo" x="-53" y="-53" width="106" height="106" rx="23" fill="#ccdde1"/>
+        <rect x="-40" y="-35" width="80" height="80" rx="15" fill="${INK}" opacity=".24"/>
+        <rect x="-40" y="-40" width="80" height="80" rx="15" fill="white" stroke="${c}" stroke-width="4.5"/>
+        <rect x="-34" y="-34" width="68" height="68" rx="10" fill="#324d5b"/>
+        <path d="M-40 -10v20M40 -10v20" fill="none" stroke="${INK}" stroke-width="6" stroke-linecap="round"/>
+        ${use("santa", 0, -1, 61)}
+        <circle cx="28" cy="28" r="15" stroke="#fff" stroke-width="3" fill="${c}"/>
+        ${use(n.job, 28, 28, 22, "#fff")}`;
+      if (mount) {
+        const a = this.local(n);
+        const angle = (Math.atan2(partner.y - a.y, partner.x - a.x) * 180) / Math.PI;
+        html += `<g pointer-events="none" transform="rotate(${angle})">
+          <rect x="37" y="-12" width="15" height="24" rx="4" fill="${INK}"/>
+          <path d="M44 -6v12" stroke="#62ebbf" stroke-width="4" stroke-linecap="round"/>
+        </g>`;
+      }
     }
     if (!intro && n.lan !== undefined) {
       const y = kind === "santa" ? 61 : 42;
@@ -697,20 +722,24 @@ class Board {
         <text y="3" font-size="10.5" font-weight="800" text-anchor="middle" fill="${n.lan % 2 ? "#244c82" : "#185745"}">LAN ${n.lan + 1}</text>
       </g>`;
     }
-    const labelX = this.tall ? (kind === "santa" ? -79 : kind === "router" ? -75 : 0) : 0;
-    if (this.tall) labelY = kind === "home" ? 47 : 5;
+    const sideLabel = partner ? partner.x === this.local(n).x : this.tall;
+    const labelX = sideLabel ? (kind === "santa" ? -79 : kind === "router" ? -75 : 0) : 0;
+    if (sideLabel) labelY = kind === "home" ? 47 : 5;
+    else if (partner) labelY = this.tall ? 65 : -54;
     if (n.level)
       html += `<g transform="translate(24 -27)"><circle r="11" fill="${INK}" stroke="white" stroke-width="2"/><text text-anchor="middle" fill="white" y="4" font-size="12" font-weight="900">${n.level + 1}</text></g>`;
     const meter = Network.hw.device(n)
       ? `<path d="M0 -35 H15Q35 -35 35 -15V16Q35 37 15 37H-15Q-35 37 -35 16V-15Q-35 -35 -15 -35Z"`
-      : `<circle r="${rad}" transform="rotate(-90)"`;
+      : kind === "santa"
+        ? `<path d="M0 -47H25Q47 -47 47 -25V25Q47 47 25 47H-25Q-47 47 -47 25V-25Q-47 -47 -25 -47Z"`
+        : `<circle r="${rad}" transform="rotate(-90)"`;
     const mark = Network.hw.device(n)
       ? `<rect width="49" height="49" x="-24.5" y="-24.5" rx="7" fill="white" stroke="${Network.devices[kind].color}" stroke-width="12"/>
             ${kind === "router" ? "" : use(Network.devices[kind].icon, 0, 0, 32, Network.devices[kind].color)}`
       : kind === "home"
         ? `<circle r="20" fill="${c}" stroke="white" stroke-width="5"/>`
-        : `<circle r="34" stroke="${c}" fill="white" stroke-width="9"/>${use("santa", 0, 0, 50)}`;
-    return `<g class="station ${kind} ${free ? "free" : ""}" id="node${n.id}" data-id="${n.id}" role="button" tabindex="0" aria-label="${nodeName(n)}${kind === "home" ? "・" + Network.name(n.job) : ""}" transform="${tr(this.local(n))} scale(${this.unit})">
+        : `<rect x="-34" y="-34" width="68" height="68" rx="12" stroke="${c}" fill="white" stroke-width="9"/>${use("santa", 0, 0, 50)}`;
+    return `<g class="station ${kind} ${free ? "free" : ""} ${mount ? "mounted" : ""}" id="node${n.id}" data-id="${n.id}" role="button" tabindex="0" aria-label="${nodeName(n)}${kind === "home" ? "・家庭用ルーター内蔵・" + Network.name(n.job) : ""}" transform="${tr(this.local(n))} scale(${this.stationUnit(n)})">
         <g class="symbol">${mark}</g>
         <g class="body"><circle r="${rad}" fill="transparent"/>${html}
         ${meter} class="meter" pathLength="1" stroke-width="4" stroke-linecap="round" fill="none" visibility="hidden"/>
@@ -880,9 +909,15 @@ class Board {
     const changed = [];
     let stations = "";
     for (const n of this.g.s.nodes) {
+      const link = this.g.mountLink(n);
+      const peer = link && this.g.nodes.get(Network.other(link, n.id));
       const signature = [
         n.job,
         n.level,
+        n.x,
+        n.y,
+        peer?.x,
+        peer?.y,
         !this.g.neighbors(n).length,
         this.g.s.nodes.length === 3,
         this.wishes.get(n.id)?.angle,
@@ -900,7 +935,7 @@ class Board {
         n,
         el,
         signature,
-        unit: this.unit,
+        unit: this.stationUnit(n),
         meter: el.querySelector(".meter"),
         queue: el.querySelector(".queue"),
       });
@@ -959,6 +994,14 @@ class Board {
       this.replacing.classList.remove("replacing");
       this.replacing = null;
     }
+    if (this.mountTarget) {
+      const { el, transform, source } = this.mountTarget;
+      el.setAttribute("transform", transform);
+      el.classList.remove("mounting");
+      source?.classList.remove("movingRouter");
+      this.mountTarget = null;
+      $("mountGuide").replaceChildren();
+    }
     $("preview").replaceChildren();
     for (const el of this.svg.querySelectorAll(".candidate,.bad")) el.classList.remove("bad", "candidate");
   }
@@ -979,8 +1022,40 @@ class Board {
     $("preview").innerHTML =
       `<path d="${d}" stroke="${color}" stroke-width="${6 * this.unit}" fill="none" stroke-dasharray="9 8" stroke-linecap="round"/>`;
   }
-  ghost(kind, p, bad, job) {
-    const sample = { ...p, id: 0, kind, job: kind === "santa" ? job : null, level: 0 };
+  mountPreview(site) {
+    const { santa, router, x, y, error, price } = site;
+    this.ghost("router", { x, y }, !!error, null, true);
+    const el = $("node" + santa.id);
+    const source = router && $("node" + router.id);
+    this.mountTarget = { el, transform: el.getAttribute("transform"), source };
+    source?.classList.add("movingRouter");
+    el.classList.add("mounting");
+    const center = this.local(santa),
+      near = this.local(site);
+    el.setAttribute("transform", tr(center));
+    const side = Math.sign(near.x - center.x);
+    const color = error ? "#ea4336" : "#00c68c";
+    const caption = error
+      ? "取り付け不可"
+      : "離して取り付け" + (price && !this.g.s.sandbox ? "　" + price + " pt" : "");
+    const width = error ? 100 : caption.length > 7 ? 164 : 116;
+    const screen = this.screen(santa);
+    const labelX = clamp(screen.x + side * 40 * this.scale, width / 2 + 5, this.w - width / 2 - 5) - screen.x;
+    const labelY = (screen.y < 62 * this.scale + 36 ? 1 : -1) * (54 * this.scale + 21);
+    $("mountGuide").innerHTML = `<g transform="${tr(center)}">
+      <g transform="scale(${side} 1)" fill="none" stroke-linecap="round">
+        <path d="M40 -22v44" stroke="${color}" stroke-width="17" opacity=".32"/>
+        <path d="M40 -22v44" stroke="${color}" stroke-width="8"/>
+        <path d="M40 -15v30" stroke="white" stroke-width="2.6"/>
+      </g>
+      <g transform="scale(${1 / this.scale}) translate(${labelX} ${labelY})">
+        <rect x="${-width / 2}" y="-14" width="${width}" height="28" rx="7" fill="${error ? "#96372d" : "#006454"}"/>
+        <text y="4.5" font-size="13" font-weight="750" text-anchor="middle" fill="white">${caption}</text>
+      </g></g>`;
+  }
+  ghost(kind, p, bad, job, mountPreview = false) {
+    this.clearPreview();
+    const sample = { ...p, id: 0, kind, job: kind === "santa" ? job : null, level: 0, mountPreview };
     const html = this.station(sample);
     const preview = $("preview");
     preview.innerHTML = html;
@@ -1103,7 +1178,7 @@ class Board {
           data.el.setAttribute(
             "aria-label",
             nodeName(n) +
-              "・" +
+              "・家庭用ルーター内蔵・" +
               Network.name(n.job) +
               (lock ? "・HTTPS が必要" : "") +
               (attacker ? "・悪い子" : ""),

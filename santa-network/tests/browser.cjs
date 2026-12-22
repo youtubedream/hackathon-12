@@ -775,10 +775,10 @@ async function exercise(width, height) {
     check(logRows.length === 5 && !$("trafficSearch").value, "Escape clears the query first");
     s.traffic = [fixture(1, 200), fixture(2, 400)];
     TrafficLog.reset();
-    const checkStatuses = () => {
+    const checkStatuses = (full) => {
       for (const [index, expected, color] of [
-        [0, "200 OK", "rgb(111, 226, 170)"],
-        [1, "400 Bad Request", "rgb(255, 147, 147)"],
+        [0, "200 OK", full ? "rgb(111, 226, 170)" : "rgb(0, 100, 79)"],
+        [1, "400 Bad Request", full ? "rgb(255, 147, 147)" : "rgb(174, 37, 50)"],
       ]) {
         const row = logRows[index];
         const result = row.querySelector("button");
@@ -792,121 +792,50 @@ async function exercise(width, height) {
         );
       }
     };
-    checkStatuses();
+    checkStatuses(false);
     const compactLog = rect("#trafficLog");
+    check(
+      compactLog.height <= 46 &&
+        !rect("#trafficTitle").height &&
+        getComputedStyle($("trafficLog")).backgroundColor === "rgba(0, 0, 0, 0)" &&
+        getComputedStyle(find(".trafficBar")).backgroundColor === "rgba(0, 0, 0, 0)",
+      "compact rows sit directly on the map with no title strip or panel background",
+    );
     click("#resizeLog");
-    checkStatuses();
-    if (width <= 834)
-      check(rect("#trafficLog").bottom === height, "on phones the expanded log is a bottom sheet");
-    const moveWindow = (selector, dx, dy) => {
-      const handle = find(selector);
-      const start = center(selector);
-      const end = { x: start.x + dx, y: start.y + dy };
-      pointer("down", start, handle);
-      pointer("move", end, handle);
-      pointer("up", end, handle);
+    checkStatuses(true);
+    const fillsGame = () => {
+      const box = rect("#trafficLog");
+      return box.x === 0 && box.y === 0 && box.width === width && box.height === height;
     };
-    const initialWindow = rect("#trafficLog");
     const mapView = JSON.stringify([board.pan, board.zoom, board.center, pick]);
-    moveWindow(".trafficBar", -initialWindow.left, -initialWindow.top);
+    check(fillsGame() && reachable("#resizeLog"), "the journal fills the game and can be closed");
+    const background = getComputedStyle($("trafficLog")).backgroundColor;
     check(
-      rect("#trafficLog").left === 0 && rect("#trafficLog").top === 0,
-      "dragging the title stops at the top left of the game",
+      background.startsWith("rgba(") && getComputedStyle($("trafficLog")).opacity === "1",
+      "only the journal background is translucent",
     );
-    moveWindow("#trafficGrip", -60, -60);
+    const heading = $("trafficTitle");
+    pointer("down", center("#trafficTitle"), heading);
+    pointer("move", { x: 1, y: height - 1 }, heading);
+    pointer("up", { x: 1, y: height - 1 }, heading);
+    heading.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+    keydown("+", $("resizeLog"));
     check(
-      rect("#trafficLog").height < initialWindow.height && rect("#trafficLog").width <= initialWindow.width,
-      "the corner resizes the window",
+      fillsGame() && JSON.stringify([board.pan, board.zoom, board.center, pick]) === mapView,
+      "the journal stays fixed and covers the map controls",
     );
-    const sizedWindow = rect("#trafficLog");
-    moveWindow(".trafficBar", width - sizedWindow.right, height - sizedWindow.bottom);
-    const floating = rect("#trafficLog");
-    check(
-      floating.right === width &&
-        floating.bottom === height &&
-        JSON.stringify([board.pan, board.zoom, board.center, pick]) === mapView,
-      "dragging is bounded by the game and never pans or selects the map",
-    );
-    click("#maximizeLog");
-    check(
-      rect("#trafficLog").width === width && rect("#trafficLog").height === height,
-      "maximize fills only the game area",
-    );
-    click("#maximizeLog");
     click("#resizeLog");
-    click("#resizeLog");
-    check(
-      JSON.stringify(rect("#trafficLog")) === JSON.stringify(floating),
-      "restore and reopening preserve the last floating position and size",
-    );
-    const snapAt = (x, y, expected, cancel = false) => {
-      const bar = find(".trafficBar");
-      const prior = rect("#trafficLog");
-      pointer("down", center(".trafficBar"), bar);
-      pointer("move", { x, y }, bar);
-      const outline = rect("#trafficSnap");
-      check(
-        !$("trafficSnap").hidden && $("trafficSnap").dataset.zone === expected,
-        "preview the " + expected + " layout before releasing",
-      );
-      if (cancel) keydown("Escape");
-      pointer("up", { x, y }, bar);
-      check(
-        $("trafficSnap").hidden &&
-          JSON.stringify(rect("#trafficLog")) === JSON.stringify(cancel ? prior : outline),
-        cancel ? "Escape cancels a pending snap" : "the released window matches its outline",
-      );
-    };
-    snapAt(width / 2, 1, "top", true);
-    snapAt(width / 2, 1, "top");
-    check(
-      rect("#trafficLog").width <= 390 && rect("#trafficLog").height <= 448,
-      "the top edge parks the log in a small window",
-    );
-    if (width >= 640) {
-      const bar = find(".trafficBar");
-      const grab = center(".trafficBar");
-      pointer("down", grab, bar);
-      pointer("move", { x: 100, y: grab.y }, bar);
-      check(
-        $("trafficSnap").hidden && rect("#trafficLog").left === 0,
-        "pushing the frame against a wall does not trigger snapping",
-      );
-      pointer("move", { x: 1, y: grab.y }, bar);
-      pointer("move", { x: 37, y: grab.y }, bar);
-      check(
-        $("trafficSnap").hidden && rect("#trafficLog").left === 36,
-        "reversing at a wall frees the window immediately",
-      );
-      pointer("up", { x: 37, y: grab.y }, bar);
-      snapAt(1, height / 2, "left");
-      const docked = rect("#trafficLog");
-      moveWindow(".trafficBar", 28, 0);
-      check(
-        rect("#trafficLog").left === docked.left + 28 &&
-          rect("#trafficLog").top === docked.top &&
-          rect("#trafficLog").width === docked.width &&
-          rect("#trafficLog").height === docked.height,
-        "dragging a parked window preserves its size and grab point",
-      );
-      snapAt(width - 1, height / 2, "right");
-      if (height >= 528) {
-        snapAt(width - 1, 1, "top-right");
-        snapAt(1, height - 1, "bottom-left");
-      }
-    }
-    if (height >= 528) snapAt(width / 2, height - 1, "bottom");
-    snapAt(width - 1, height - 1, "bottom-right");
     check(
       JSON.stringify(rect("#trafficLog")) === JSON.stringify(compactLog) &&
-        $("resizeLog").getAttribute("aria-expanded") === "false",
-      "dropping in the lower right restores the compact log",
+        $("resizeLog").getAttribute("aria-expanded") === "false" &&
+        !$("menu").inert,
+      "closing the journal restores the small log and controls",
     );
+    click("#trafficRows tr button");
+    check(fillsGame() && !$("trafficDetail").hidden, "a compact row opens full-screen details");
     click("#resizeLog");
-    check(
-      JSON.stringify([board.pan, board.zoom, board.center, pick]) === mapView,
-      "snapping and restoring leave the map untouched",
-    );
+    click("#resizeLog");
+    check(fillsGame() && $("trafficDetail").hidden, "reopening always starts with the full journal");
     const historyView = $("trafficHistory");
     const following = () => historyView.scrollHeight - historyView.clientHeight - historyView.scrollTop <= 1;
     const append = (no) => {
@@ -1016,12 +945,16 @@ async function exercise(width, height) {
       JSON.stringify([".game", ".sandbox", ".mode", ".best", ".speed"].map((k) => memory.get(k)));
     const savedBanks = banks();
     click(".help");
-    check(document.querySelectorAll("[data-practice]").length === 6, "the guide links all six practice maps");
+    check(
+      document.querySelectorAll("[data-practice]").length === 7,
+      "the guide links all seven practice maps",
+    );
     click("[data-practice=relay]");
     for (const [lesson, next] of [
       ["relay", "capacity"],
       ["capacity", "dc"],
-      ["dc", "peering"],
+      ["dc", "mount"],
+      ["mount", "peering"],
       ["peering", "firewall"],
       ["firewall", "tls"],
       ["tls", null],
@@ -1076,6 +1009,41 @@ async function exercise(width, height) {
         );
         click("[data-expand=game]");
         check(game.parent(s.nodes.at(-1)) === goal, "DC expansion includes the new LAN cable");
+      }
+      if (lesson === "mount") {
+        const router = s.nodes.find((n) => n.kind === "router");
+        const isp = s.nodes.find((n) => n.kind === "isp" && n.region === goal.region);
+        const side = game.routerMount(goal, board.tall ? "bottom" : "left", router);
+        const p = board.screen(side);
+        check([router, isp, goal, side].every(accessible), "router, ISP and mounting face are exposed");
+        const before = JSON.stringify(s);
+        pointer("down", board.screen(router), $("node" + router.id));
+        pointer("move", p);
+        check(
+          $("mountGuide").textContent.includes("離して取り付け"),
+          "a free side lights up before the drop",
+        );
+        pointer("cancel", p);
+        check(
+          !$("mountGuide").childNodes.length && JSON.stringify(s) === before,
+          "cancelling the drag is free",
+        );
+        drag(router, side);
+        check(game.mountLink(goal) && game.parent(goal) === router, "the block and cable attach together");
+        check($("node" + router.id).classList.contains("mounted"), "an existing router can be docked");
+        const start = board.screen(router);
+        const away = { x: start.x - 9, y: start.y };
+        pointer("down", start, $("node" + router.id));
+        pointer("move", away);
+        check(!$("mountGuide").childNodes.length, "drawing a cable does not target the router's own socket");
+        pointer("up", board.screen(isp));
+        check(
+          game.route(practice.home)?.dst === goal.id,
+          "the built-in home gateway reaches the attached server",
+        );
+        const other = s.nodes.find((n) => n.kind === "santa" && n !== goal);
+        drag(router, other);
+        check(game.route(game.homes()[1])?.dst === other.id, "the second specialist shares the same router");
       }
       if (lesson === "peering") {
         const peer = s.nodes.find((n) => n.kind === "isp" && n.region === 1);
