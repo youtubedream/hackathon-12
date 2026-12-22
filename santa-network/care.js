@@ -17,7 +17,7 @@ const Care = (() => {
   const partOf = (g, id) => g.nodes.get(id) || g.links.get(id) || null;
   function nameOf(g, id, from = 0) {
     const n = partOf(g, id);
-    if (!n) return id ? "撤去ずみ " + id : "";
+    if (!n) return id ? "撤去済み " + id : "";
     return n.kind === "link" ? ends(g, n, from).map(label).join(from ? " → " : " – ") : label(n);
   }
   const two = (v) => v.toFixed(2);
@@ -28,14 +28,14 @@ const Care = (() => {
     const next = { ...n, level: n.level + 1 };
     const effect =
       n.kind === "link"
-        ? "同時に " + capacity(n) + " → " + capacity(next)
+        ? "同時に通れる数 " + capacity(n) + " → " + capacity(next)
         : n.kind === "santa"
-          ? "製作 " + two(service(n)) + " → " + two(service(next)) + " 秒"
+          ? "製作時間 " + two(service(n)) + " → " + two(service(next)) + "秒"
           : n.kind === "radio"
-            ? "家 " + hw.radioSlots(n) + " → " + hw.radioSlots(next) + "・電波が2倍速く"
+            ? "接続数 " + hw.radioSlots(n) + " → " + hw.radioSlots(next) + "軒・通信速度2倍"
             : devices[n.kind].increment
-              ? "口 " + portLimit(n) + " → " + portLimit(next) + "・転送 " + two(service(n)) + " → " + two(service(next)) + " 秒"
-              : "待てる数 " + queueLimit(n) + " → " + queueLimit(next);
+              ? "接続口 " + portLimit(n) + " → " + portLimit(next) + "・転送時間 " + two(service(n)) + " → " + two(service(next)) + " 秒"
+              : "待ち列の上限 " + queueLimit(n) + " → " + queueLimit(next);
     return offer(g, "upgrade", n, n.kind === "link" ? "回線を増強" : label(n) + " を強化", upgradeCost(n), effect);
   }
   function offer(g, id, part, text, cost, effect, more = {}) {
@@ -56,20 +56,20 @@ const Care = (() => {
     );
   }
   function standbyOffer(g, e) {
-    if (e.standby) return offer(g, "resume", e, "この線にもどす", 0, "ふだんの道として、また使う");
+    if (e.standby) return offer(g, "resume", e, "この線にもどす", 0, "通常の経路に戻す");
     if (!g.detour(e)) return null;
-    return offer(g, "standby", e, "予備の道へ切り替え", 0, g.usersOf(e).length + " 軒が別の道を通る。この線は予備になる");
+    return offer(g, "standby", e, "予備経路に切り替える", 0, g.usersOf(e).length + " 軒の通信を迂回させ、この回線を予備にします");
   }
   function hookOffer(g, h) {
     if (g.s.business < 2) return null;
     const plan = g.hookPlan(h);
-    return plan && offer(g, "hook", h, label(plan.to) + " へつなぐ", plan.price, "いちばん近い設備へ線を引く");
+    return plan && offer(g, "hook", h, label(plan.to) + " へつなぐ", plan.price, "一番近い設備へ線を引く");
   }
   // Research keys are those of the research screen, "tree-number".
   function research(g, key) {
     const [tree, i] = key.split("-"),
       list = { security: TECH, routing: ROUTING, business: BUSINESS }[tree];
-    return offer(g, "research", null, "研究「" + list[i][0] + "」へ", list[i][2], "研究の画面を開く", { key, can: true });
+    return offer(g, "research", null, "研究「" + list[i][0] + "」へ", list[i][2], "研究画面を開く", { key, can: true });
   }
   // A filter works where it stands. Take the place the adviser would point at.
   function wallOffer(g) {
@@ -78,11 +78,11 @@ const Care = (() => {
       path = home && g.pathOf(home);
     if (!path) return null;
     const lax = g.stops(home, path.route).find((n) => n.kind === "firewall" && n.filterMode !== "block");
-    if (lax) return offer(g, "block", lax, label(lax) + " で止める", 0, "にせの手紙を、通さずに捨てる");
+    if (lax) return offer(g, "block", lax, label(lax) + " で止める", 0, "にせの手紙を通さずに捨てる");
     if (!hw.allowed(g.s, "firewall")) return null;
     const place = guide.gate(g, home);
     if (!place) return null;
-    return offer(g, "wall", place.line, "FW を置く", g.price("firewall") + net.COST.link, "通り道の途中で、にせの手紙を捨てる", { spot: place.spot });
+    return offer(g, "wall", place.line, "FW を置く", g.price("firewall") + net.COST.link, "サンタに届く前に、にせの手紙を遮断します", { spot: place.spot });
   }
 
   // ---- what is wrong
@@ -160,11 +160,11 @@ const Care = (() => {
         region: homes[0].region,
         tone: TODO.includes(code) ? "todo" : "bad",
         title: TITLES[code] || issue.summary,
-        text: code === "ports" ? "強化すると口が増えます。スイッチを足す方法もあります" : issue.action,
+        text: code === "ports" ? "設備を強化すると接続口が増えます。スイッチを追加する方法もあります" : issue.action,
         offers: [
           code === "ports" && upgradeOffer(g, target),
           code === "unwired" && hookOffer(g, homes[0]),
-          code === "pin" && offer(g, "automatic", homes[0], "自動にもどす", 0, "届くサンタを選び直す"),
+          code === "pin" && offer(g, "automatic", homes[0], "自動にもどす", 0, "配達できるサンタを選び直します"),
           issue.tech && research(g, issue.tech),
         ],
       });
@@ -190,10 +190,10 @@ const Care = (() => {
           ...more,
           title: label(a) + " → " + label(b) + "　" + more.count + "件待ち",
           text: jam.flood
-            ? "にせの手紙が場所を取り、本物が待っています"
+            ? "にせの手紙で回線が混み、本物の手紙が順番待ちです"
             : grow || spare
-              ? "この向きだけ、通れる数より多く来ています"
-              : "これ以上は強化できません。別の線をもう1本引くと分かれます",
+              ? "この方向の通信量が回線の容量を超えています"
+              : "これ以上強化できません。別の経路を作って通信を分散しましょう",
           offers: [jam.flood && wallOffer(g), grow, !part.standby && spare],
         });
       } else {
@@ -204,10 +204,10 @@ const Care = (() => {
           title: label(part) + "　" + more.count + "件待ち",
           text:
             part.kind === "santa"
-              ? "プレゼントを作る順番を待っています" + (last ? "。同じ担当のサンタを増やします" : "")
+              ? "プレゼントを作る順番を待っています" + (last ? "。同じ担当のサンタを増やしましょう" : "")
               : code === "air"
                 ? "1つの電波を順番に使っています"
-                : "手紙を通す処理が追いついていません",
+                : "手紙の処理が追いついていません",
           offers: [
             jam.flood && wallOffer(g),
             upgradeOffer(g, part),
@@ -226,8 +226,8 @@ const Care = (() => {
         tone: alarm.phase === "now" ? "bad" : "warn",
         title: (alarm.phase === "now" ? "攻撃中　" : "予告　") + HAZARDS[alarm.risk],
         text: flood
-          ? label(home) + " から来ます。サンタまでの間で止めます"
-          : "この区間を、守りのない手紙が通ると被害になります",
+          ? label(home) + "から来ます。サンタに届く前に止めましょう"
+          : "この区間に保護されていない手紙が流れると、被害が出ます",
         alarm,
         offers: [
           flood && wallOffer(g),
@@ -333,7 +333,7 @@ const Care = (() => {
     ports: "差しこみ口の不足",
     tls: "TLS 待ち",
     unwired: "未接続",
-    backhaul: "基地局の先の線がない",
+    backhaul: "基地局が上流の回線につながっていません",
     radioFull: "基地局が満員",
     shade: "山のかげ",
     range: "電波が届かない",

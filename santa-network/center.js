@@ -95,7 +95,7 @@ const Center = (() => {
     put(
       "towns",
       box.querySelector(".towns"),
-      `<option value="-1">全部の町</option>` + towns.map((a) => `<option value="${a.index}" ${a.index === town ? "selected" : ""}>${townName(a.index)}</option>`).join(""),
+      `<option value="-1">すべての町</option>` + towns.map((a) => `<option value="${a.index}" ${a.index === town ? "selected" : ""}>${townName(a.index)}</option>`).join(""),
     );
     const mine = troubles();
     put(
@@ -116,8 +116,8 @@ const Center = (() => {
       "rows",
       box.querySelector("ul"),
       rows.length
-        ? rows.slice(0, LIMIT).map(view === "trouble" ? faultRow : partRow).join("") + (rows.length > LIMIT ? `<li class="rest">ほか ${rows.length - LIMIT} 件。町で絞りこめます</li>` : "")
-        : `<li class="rest">${view === "trouble" ? "いま対応が必要な所はありません" : "あてはまる設備はありません"}</li>`,
+        ? rows.slice(0, LIMIT).map(view === "trouble" ? faultRow : partRow).join("") + (rows.length > LIMIT ? `<li class="rest">ほか ${rows.length - LIMIT}件。町で絞り込めます</li>` : "")
+        : `<li class="rest">${view === "trouble" ? "いま対応が必要なところはありません" : "あてはまる設備はありません"}</li>`,
     );
   }
   function show() {
@@ -131,7 +131,7 @@ const Center = (() => {
     box.hidden = false;
     document.body.classList.add("onCenter");
     box.innerHTML = `<div class="centerHead"><h2>${icon("chart-no-axes-column")}管理センター</h2>
-        <label><span>町</span><select class="towns" data-center-town aria-label="町でしぼる"></select></label>
+        <label><span>町</span><select class="towns" data-center-town aria-label="町で絞り込む"></select></label>
         <label class="hurt"><input type="checkbox" data-center-hurt ${hurt ? "checked" : ""}/>影響のある所だけ</label>
         <button data-center="close" class="close" aria-label="管理センターを閉じる">${icon("x")}</button></div>
       <p class="sum"></p><div class="tools"><nav class="tabs" role="tablist"></nav><div class="all"></div></div><ul class="scrolls"></ul>`;

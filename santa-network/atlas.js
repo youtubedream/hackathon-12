@@ -105,8 +105,8 @@ const Atlas = (() => {
     finish(
       `基地局を ${built.length} か所に設置` +
         (served ? `　${served} 軒が電波でつながりました` : "") +
-        (loose ? `　${loose} か所は未接続です` : "") +
-        (failed ? `　${failed} か所は置けませんでした` : ""),
+        (loose ? `　あと ${loose} か所がつながっていません。` : "") +
+        (failed ? `　${failed} か所には設置できませんでした。` : ""),
       0,
       true,
       "build",
@@ -134,7 +134,7 @@ const Atlas = (() => {
       note = fleet.querySelector("p"),
       [all, radio, build, clear] = ["all", "radio", "build", "clear"].map((id) => fleet.querySelector(`[data-fleet="${id}"]`)),
       each = game.price("radio");
-    let text = "町をドラッグで囲むと、基地局をまとめて置けます";
+    let text = "町をドラッグで囲むと基地局をまとめて置けます。";
     if (bulk) {
       const reasons = bulk.sites.filter((v) => v.error).map((v) => townName(v.region) + "は「" + v.error + "」");
       const joins = bulk.ready.reduce((sum, v) => sum + (v.peers.length || v.kept ? v.homes.length : 0), 0),
@@ -152,8 +152,8 @@ const Atlas = (() => {
         ]
           .filter(Boolean)
           .join("　") + (reasons.length ? `<small>${reasons.join("　")}</small>` : "");
-    } else if (armed || drag?.kind === "radio") text = picked.size > 1 ? `${picked.size} つの町の、同じ場所に建ちます` : "置く場所を選びましょう";
-    else if (picked.size) text = `${picked.size} つの町を選択中。基地局を地図へドラッグ`;
+    } else if (armed || drag?.kind === "radio") text = picked.size > 1 ? `選んだ ${picked.size} つの町の同じ位置に建てます。` : "置く場所を選びましょう";
+    else if (picked.size) text = `${picked.size} つの町を選択中。基地局を地図にドラッグしよう。`;
     if (note.dataset.html !== text) note.innerHTML = note.dataset.html = text;
     all.hidden = picked.size === s.regions || armed;
     radio.setAttribute("aria-pressed", armed);

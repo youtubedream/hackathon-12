@@ -61,7 +61,7 @@ const Reports = (() => {
     };
     const peak = [roof, roof / 2, 0];
     const middle = Math.floor(seconds / 2);
-    const description = `直近${seconds}秒で手紙${sent}通、配達${delivered}件。左右のキーで時点を選択`;
+    const description = `直近${seconds}秒で手紙${sent}通、配達${delivered}件。左右のキーで時点を選べます`;
     return `<div class="volume" role="group" aria-label="毎秒の処理件数">
       <div class="volumeLegend">
         <span>${icon("mail")}手紙 <b>${format(sent)}</b><small>通</small></span>
@@ -91,16 +91,16 @@ const Reports = (() => {
     if (e.type === "delivered")
       return `${who} → サンタ ${e.dst} → 到着　復路 ${e.hops} 区間・${e.seconds.toFixed(1)} 秒`;
     if (e.type === "loss") {
-      const cause = { full: "機器 " + e.at + " が満杯", removed: "回線の撤去", timeout: "時間切れ" }[
+      const cause = { full: "機器 " + e.at + " の待ち列が満杯", removed: "回線の撤去", timeout: "時間切れ" }[
         e.reason
       ];
-      return who + "　" + cause + "でロス。自動再送を予約";
+      return who + "　" + cause + "のためロスが発生。自動で再送します";
     }
-    if (e.type === "recovered") return who + "　別経路でサンタ " + e.dst + " と通信を継続";
+    if (e.type === "recovered") return who + " 別の道を使ってサンタ " + e.dst + " と通信を続けます";
     if (e.type === "late")
       return (
         who +
-        "　35 秒を超過・" +
+        "　35秒を超えました・" +
         (e.edge
           ? "回線 " + e.edge + " を通過中"
           : e.home === e.at
@@ -114,7 +114,7 @@ const Reports = (() => {
         : e.type === "mitigated"
           ? source + " で緩和"
           : (e.type === "limited" ? source + " で制限・" : "") +
-            (e.amount ? "評判 −" + e.amount : "にせの手紙で回線と待ち列が混雑");
+            (e.amount ? "評判 −" + e.amount : "にせの手紙で回線や待ち列が混んでいます");
     return `${who}　悪い子の${Network.HAZARDS[e.risk]}・${result}`;
   }
   function journal(g) {
@@ -140,7 +140,7 @@ const Reports = (() => {
       .join("");
     return `<div class="outstanding">${tabs(list.length, "件")}
       <div class="waitList">${log || '<p class="sub">この期間の配送記録はありません</p>'}</div>
-      <p class="sub">配達・遅延・ロス・防御の記録を合わせて最大60件保存します。</p></div>`;
+      <p class="sub">配達・遅延・ロス・防御の記録を合わせて最大60件まで保存します</p></div>`;
   }
   function probe(g, h) {
     const test = Diagnostics.inspect(g, h);
@@ -160,7 +160,7 @@ const Reports = (() => {
           const glyph =
             n.kind === "santa" ? "santa" : n.kind === "home" ? "cabin" : Network.devices[n.kind].icon;
           return `<li>
-        <button class="testLine" data-focus="${e.id}">${e.medium === "radio" ? icon("tower") + "無線" : icon("wire") + "回線"} ${e.id}<span>${e.medium === "radio" ? Network.bandwidth(e) / 1000 + " kbps を共有" : busy + "/" + Network.capacity(e) + " 通行中"}</span><b>${transit.toFixed(2)} 秒</b></button>
+        <button class="testLine" data-focus="${e.id}">${e.medium === "radio" ? icon("tower") + "無線" : icon("wire") + "回線"} ${e.id}<span>${e.medium === "radio" ? Network.bandwidth(e) / 1000 + " kbps を共有しています" : busy + "/" + Network.capacity(e) + " 通行中"}</span><b>${transit.toFixed(2)} 秒</b></button>
         <button class="testNode" data-focus="${n.id}">${icon(glyph)}${Diagnostics.label(n)} ${n.id}<span>処理・待機 ${queued}</span><b>${work.toFixed(2)} 秒</b></button>
       </li>`;
         })
@@ -192,7 +192,7 @@ const Reports = (() => {
         <span>${Network.hw.accessHint(h, g.parent(h))}</span>
       </div>
       ${rows.length ? leg(rows, false) + leg(test.back, true) : ""}
-      <p class="sub">現在の配線で待ち時間を除いた往復を試算します。実際の復路は製作完了時に決まり、通信ログの配達行で確認できます。</p>`
+      <p class="sub">今の配線で、待ち時間を除いた往復時間を見積もります。実際の復路はプレゼントの完成時に決まり、通信ログの配達行で確認できます。</p>`
     );
   }
   function waitList(g) {

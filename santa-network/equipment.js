@@ -27,7 +27,7 @@ const Equipment = (() => {
       6,
       3,
       0.22,
-      "ちがうネットワークどうしをつなぎ、宛先を見て送り先を決めます。",
+      "違うネットワークをつなぎ、宛先を見て送り先を決めます。",
     ),
     switch: node(
       "スイッチ",
@@ -37,7 +37,7 @@ const Equipment = (() => {
       8,
       4,
       0.08,
-      "たくさんの線を1本にまとめます。ルーターの口が足りないときに。",
+      "複数の回線を1本にまとめます。ルーターの空きが足りないときに便利です。",
     ),
     radio: node(
       "基地局",
@@ -47,7 +47,7 @@ const Equipment = (() => {
       7,
       2,
       0.12,
-      "電波の届く家を自動でつなぎます。線は、基地局から先の1本だけ。",
+      "電波の届く家を自動でつなぎます。基地局から先は1本の回線で済みます。",
     ),
     firewall: node(
       "FW",
@@ -57,7 +57,7 @@ const Equipment = (() => {
       2,
       0,
       0.15,
-      "通り道に置くと、悪い子の大量の手紙を見分けて捨てます。",
+      "通り道に置くと、悪い子からの大量の手紙を見分けて捨ててくれます。",
     ),
     dns: node(
       "DNS",
@@ -67,7 +67,7 @@ const Equipment = (() => {
       1,
       0,
       0.16,
-      "サンタの名前から住所（IP）を調べ、30秒おぼえておきます。",
+      "サンタの名前から住所（IP）を調べ、30秒間覚えておきます。",
     ),
     isp: node(
       "PoP",
@@ -77,7 +77,7 @@ const Equipment = (() => {
       9,
       4,
       0.13,
-      "通信会社の接続拠点。町の家をまとめ、町の外へは PoP どうしをつなぎます。",
+      "通信会社の拠点です。町の家をまとめ、町の外にある PoP とつなぎます。",
     ),
     olt: node(
       "OLT",
@@ -87,7 +87,7 @@ const Equipment = (() => {
       10,
       4,
       0.09,
-      "家を光回線でまとめて PoP へ。遠い家ほど速くなります。",
+      "複数の家を光回線でまとめて PoP につなぎます。遠い家への配達に便利です。",
     ),
     // Glass and nothing else: no address, no table, no waiting. What limits
     // the houses behind it is the one port of the OLT that they share.
@@ -99,7 +99,7 @@ const Equipment = (() => {
       9,
       0,
       0,
-      "1本の光を8軒に分ける、電気のいらない部品。OLT の口を1つだけ使います。",
+      "1本の光回線を8軒に分けます。電源は不要で、OLT の接続口は1つだけ使います。",
     ),
     ix: node(
       "IX",
@@ -109,7 +109,7 @@ const Equipment = (() => {
       6,
       3,
       0.06,
-      "ちがう通信会社の PoP どうしが直接つながる場所。BGP-4 が必要です。",
+      "違う通信会社の PoP どうしが直接つながる場所です。BGP-4 が必要です。",
     ),
     transit: node(
       "トランジット",
@@ -119,7 +119,7 @@ const Equipment = (() => {
       6,
       3,
       0.24,
-      "ほかの会社までの配達を代わりに運ぶ、大きな通信会社。BGP-4 が必要です。",
+      "ほかの通信会社への配送を中継する大手の通信会社です。BGP-4 が必要です。",
     ),
     relay: node("中継点", "split", "#936016", 20, 5, 2, 0.32, "家の線をまとめるスイッチです。", true),
     border: node("DC境界R", "ethernet-port", "#37628c", 75, 8, 4, 0.1, "拠点の入口のルーターです。", true),
@@ -180,52 +180,52 @@ const Equipment = (() => {
   };
   function pairError(a, b) {
     if (exchange(a) || exchange(b)) {
-      if ((exchange(a) ? b : a).kind !== "isp") return "IX とトランジットには、PoP をつなぎます";
+      if ((exchange(a) ? b : a).kind !== "isp") return "IX やトランジットには PoP をつなごう。";
       return "";
     }
     if (a.region !== b.region && (a.kind !== "isp" || b.kind !== "isp"))
-      return "町をまたぐ線は PoP どうしだけが引けます";
+      return "町をまたぐ線は PoP どうしでしか引けません。";
     const has = (kind) => a.kind === kind || b.kind === kind;
     const mate = (kind) => (a.kind === kind ? b : a);
     if (has("radio")) {
       const site = a.kind === "radio" ? a : b,
         peer = mate("radio");
       if (peer.kind === "home")
-        return Math.hypot(peer.x - site.x, peer.y - site.y) <= radioRange(site) ? "" : "電波が届きません。近くに基地局を置くか、線でつなぎましょう";
-      return UPLINKS.includes(peer.kind) ? "" : radioGuide(site) + " の順につなぎます";
+        return Math.hypot(peer.x - site.x, peer.y - site.y) <= radioRange(site) ? "" : "電波が届きません。近くに基地局を置くか、線でつなごう。";
+      return UPLINKS.includes(peer.kind) ? "" : radioGuide(site) + " の順につなごう。";
     }
     if (has("onu"))
-      return ["home", "router", "olt"].includes(mate("onu").kind) ? "" : "ONU は家と OLT の間に置きます";
+      return ["home", "router", "olt"].includes(mate("onu").kind) ? "" : "ONU は家と OLT の間に置こう。";
     if (has("splitter"))
-      return ["olt", "home"].includes(mate("splitter").kind) ? "" : "スプリッタは OLT と家の間に置きます";
-    if (has("olt")) return ["isp", "home"].includes(mate("olt").kind) ? "" : "OLT は家と PoP の間に置きます";
+      return ["olt", "home"].includes(mate("splitter").kind) ? "" : "スプリッタは OLT と家の間に置こう。";
+    if (has("olt")) return ["isp", "home"].includes(mate("olt").kind) ? "" : "OLT は家と PoP の間に置こう。";
     if (has("dns"))
       return local(mate("dns")) && mate("dns").kind !== "firewall"
         ? ""
-        : "DNS はルーターかスイッチ、PoP につなぎます";
+        : "DNS はルーターかスイッチ、PoP につなごう。";
     if (has("home")) {
       const peer = mate("home");
-      if (peer.kind === "home") return "家どうしはつなげません。ルーターへ線を引きましょう";
+      if (peer.kind === "home") return "家どうしはつなげません。ルーターへ線を引こう。";
       if (peer.kind === "santa")
-        return "家とサンタは別々のネットワーク。あいだにルーターが必要です";
-      return access(peer) || peer.kind === "firewall" ? "" : "この設備には家をつなげません";
+        return "家とサンタは別々のネットワークにあるため、間にルーターが必要です。";
+      return access(peer) || peer.kind === "firewall" ? "" : "この設備に家はつなげません。";
     }
     if (has("isp") && !["router", "border", "isp", "switch", "relay"].includes(mate("isp").kind))
-      return "PoP とサンタの間には、入口になるルーターが必要です";
-    if (has("santa") && !local(mate("santa"))) return "サンタどうしはスイッチを使ってつなぎます";
+      return "PoP とサンタの間には、入り口のルーターを置こう。";
+    if (has("santa") && !local(mate("santa"))) return "サンタどうしはスイッチでつなごう。";
     return "";
   }
   function socketError(n, peer, neighbors) {
     if (n.kind === "radio") {
       const homes = neighbors.filter((v) => v.kind === "home").length;
       if (peer.kind !== "home") return neighbors.length > homes ? "基地局から先の線は1本だけです" : "";
-      return homes >= radioSlots(n) ? "基地局が満員です。強化するか、もう1つ置きましょう" : "";
+      return homes >= radioSlots(n) ? "基地局が満員です。強化するか、もう1台置こう。" : "";
     }
     if (n.kind === "splitter") {
       const lit = neighbors.some((v) => v.kind === "olt");
       if (peer.kind === "olt") return lit ? "スプリッタの局側は1口だけです" : "";
       return neighbors.length - Number(lit) >= devices.splitter.ports - 1
-        ? "スプリッタの加入者側は8口まで。空きがありません"
+        ? "スプリッタの家側は8口までです。空きがありません。"
         : "";
     }
     if (neighbors.length >= portLimit(n)) {
@@ -234,12 +234,12 @@ const Equipment = (() => {
       if (!label) return "接続ずみです";
       return (
         label +
-        "の口が満杯です" +
-        (devices[n.kind].increment && n.level < 3 ? "。強化するかスイッチを足しましょう" : "")
+        "に空きがありません" +
+        (devices[n.kind].increment && n.level < 3 ? "。強化するか、スイッチを追加しよう。" : "")
       );
     }
     if (n.kind === "onu" && neighbors.some((v) => (v.kind === "olt") === (peer.kind === "olt")))
-      return "ONU の宅内側と OLT 側は1本ずつです";
+      return "ONU の家側と OLT 側はそれぞれ1本ずつつなごう。";
     return "";
   }
   function medium(a, b) {

@@ -34,20 +34,20 @@ const World = (() => {
     SEA_PRICE = [22, 60, 210, 750, 2600],
     PORT = [100, 400, 1600, 6400, 25600],
     ORBIT = {
-      leo: { name: "低軌道", tiers: [10, 40], pool: 160, setup: 9000, fee: 40, delay: 22, note: "約 45 ms。衛星が次々に切り替わる" },
-      geo: { name: "静止軌道", tiers: [5, 20], pool: 60, setup: 4000, fee: 15, delay: 270, note: "約 540 ms。空の低いところは山に隠れる" },
+      leo: { name: "低軌道", tiers: [10, 40], pool: 160, setup: 9000, fee: 40, delay: 22, note: "約 45 ms。衛星が次々に切り替わります。" },
+      geo: { name: "静止軌道", tiers: [5, 20], pool: 60, setup: 4000, fee: 15, delay: 270, note: "約 540 ms。衛星の位置が低いと山に遮られることがあります。" },
     };
   const SPLIT = [8, 32];
   const DC_SLOTS = 8;
   const DEALS = {
-    transit: { name: "トランジット", setup: 24000, fee: [900, 3200, 11000, 40000, 140000], note: "上流の事業者が、つながっている国へまとめて運ぶ" },
-    ix: { name: "IX ピアリング", setup: 30000, fee: [120, 400, 1300, 4500, 15000], note: "IX の口を共有し、合意した相手とだけ直接交換する" },
-    direct: { name: "直接ピアリング", setup: 45000, fee: [60, 200, 700, 2400, 8000], note: "専用の口と回線で、1社とだけつなぐ" },
+    transit: { name: "トランジット", setup: 24000, fee: [900, 3200, 11000, 40000, 140000], note: "上流の通信会社が、接続先の国までまとめて運びます。" },
+    ix: { name: "IX ピアリング", setup: 30000, fee: [120, 400, 1300, 4500, 15000], note: "IX の接続口を共有し、合意した相手とだけ直接通信します。" },
+    direct: { name: "直接ピアリング", setup: 45000, fee: [60, 200, 700, 2400, 8000], note: "専用の接続口と回線を使い、1社だけとつなぎます。" },
   };
   const TECH = {
     bulk: { name: "まとめて進出", price: 4000, text: "近くの町へ、拠点と線をまとめて引きます。" },
     auto: { name: "おまかせ増設", price: 30000, text: "足りなくなった口・枠・線を、残高の範囲で自動で増やします。" },
-    bgp: { name: "BGP の自動設定", price: 40000, text: "契約すると、接続と経路の広告まで自動で済ませます。" },
+    bgp: { name: "BGP の自動設定", price: 40000, text: "契約すると、接続と経路の広告まで自動で行います。" },
     xgs: { name: "10G-PON", price: 60000, text: "PON 1口の帯域が 1 → 10 Gbit/s になります。" },
     ship: { name: "2隻目の船", price: 120000, text: "敷設と修理を同時に進められます。" },
   };
@@ -305,9 +305,9 @@ const World = (() => {
     }
     // A new place starts small, unless building in series has been learned.
     popError(t) {
-      if (this.pop(t)) return "もう PoP があります";
+      if (this.pop(t)) return "すでにPoPがあります。";
       // Until the company exists, towns are reached through somebody else's.
-      if (!this.s.isp) return "研究の「ISPになる」で、自社の PoP を置けるようになります";
+      if (!this.s.isp) return "「ISPになる」を研究すると、自社の PoP を置けます";
       return "";
     }
     openPop(t, free = false) {
@@ -498,15 +498,15 @@ const World = (() => {
       if (a === b) return "";
       const [x, y] = [a[0], b[0]].sort().join("");
       const twin = this.s.lines.find((l) => l.kind === "land" && ((l.a === a && l.b === b) || (l.a === b && l.b === a)));
-      if (twin) return "もう線があります。押すと強化できます";
-      for (const n of [a, b]) if (n[0] === "p" && !this.pop(Number(n.slice(1)))) return "先に拠点を建てます";
+      if (twin) return "すでに線があります。押すと強化できます。";
+      for (const n of [a, b]) if (n[0] === "p" && !this.pop(Number(n.slice(1)))) return "先に拠点を建てよう。";
       if (x === "c" && y === "p") {
         const c = this.stations.get(Number((a[0] === "c" ? a : b).slice(1)));
-        if (this.towns[Number((a[0] === "p" ? a : b).slice(1))].mass !== this.earth.mass(this.earth.beach(c, 1.5) || c) && !this.earth.landRoute(this.place(a), this.place(b))) return "陸揚局から陸でつながる拠点を選びます";
+        if (this.towns[Number((a[0] === "p" ? a : b).slice(1))].mass !== this.earth.mass(this.earth.beach(c, 1.5) || c) && !this.earth.landRoute(this.place(a), this.place(b))) return "陸揚局から陸路でつながる拠点を選ぼう。";
       }
       for (const n of [a, b]) if (n[0] === "p") {
         const t = Number(n.slice(1));
-        if (this.portsUsed(t) >= this.pop(t).ports) return this.towns[t].name + "の口が満杯です。拠点で口を増やします";
+        if (this.portsUsed(t) >= this.pop(t).ports) return this.towns[t].name + "の接続口に空きがありません。拠点で増設しましょう";
       }
       return "";
     }
@@ -525,7 +525,7 @@ const World = (() => {
         const end = [plan.a, plan.b].find((n) => n[0] === "c"),
           c = end && this.stations.get(Number(end.slice(1)));
         if (c && plan.parts.feed) c.feed += plan.parts.feed / 6000;
-        this.say("海底", this.nameOf(plan.a) + " — " + this.nameOf(plan.b) + "　" + Math.round(plan.km) + " km の敷設を発注", plan.a);
+        this.say("海底", this.nameOf(plan.a) + " — " + this.nameOf(plan.b) + "　全長 " + Math.round(plan.km) + " km の回線工事を発注", plan.a);
       } else this.say("回線", this.nameOf(plan.a) + " — " + this.nameOf(plan.b) + "　" + Math.round(plan.km) + " km 開通", plan.a);
       this.s.lines.push(line);
       this.reindex();
@@ -579,13 +579,13 @@ const World = (() => {
     // ---- where cables come ashore
     planStation(p) {
       const beach = this.earth.beach(p, 0.9);
-      if (!beach) return { ...p, error: this.earth.at(p) > 0 ? "海岸に建てます。ここは内陸です" : "海の上には建てられません。海岸を選びます" };
+      if (!beach) return { ...p, error: this.earth.at(p) > 0 ? "海岸に建ててください。ここは内陸です。" : "海の上には建てられません。海岸を選ぼう。" };
       const near = this.towns.map((t) => ({ t, d: E.km(t, beach) })).sort((a, b) => a.d - b.d)[0];
       const twin = this.s.stations.filter((c) => E.km(c, beach) < 60).length;
       const slope = this.earth.slope(beach), quake = [0, 1, 2, 3, 4, 5, 6, 7].some((k) => this.earth.quake({ lon: beach.lon + Math.cos(k * 0.785) * 1.5, lat: beach.lat + Math.sin(k * 0.785) * 1.5 }));
       const lane = this.earth.lane(beach);
       const same = this.s.stations.filter((c) => E.km(c, beach) < 330).map((c) => c.id);
-      return { ...beach, town: near.t.id, km: near.d, slope, quake, lane, same, price: round(9000 + slope * 60000 + (lane ? 1500 : 0)), error: twin ? "近すぎます。別の海岸のほうが、同じ災害を受けません" : near.d > 700 ? "近くに町がありません" : "" };
+      return { ...beach, town: near.t.id, km: near.d, slope, quake, lane, same, price: round(9000 + slope * 60000 + (lane ? 1500 : 0)), error: twin ? "既存の局に近すぎます。離れた海岸を選ぶと、同じ災害で両方が止まるリスクを減らせます。" : near.d > 700 ? "近くに町がありません" : "" };
     }
     buildStation(plan, free = false) {
       if (plan.error || (!free && !this.pay(plan.price))) return null;
@@ -634,9 +634,9 @@ const World = (() => {
       const gates = Object.keys(this.s.pops).map(Number).filter((id) => this.pop(id).gate && id !== t);
       gates.sort((a, b) => E.km(this.towns[a], place) - E.km(this.towns[b], place));
       const lift = this.elevation(t);
-      const error = !this.pop(t) ? "先に拠点を建てます" : this.s.lines.some((l) => l.kind === "sat" && l.a === "p" + t && l.orbit === orbit) ? "もう契約しています"
+      const error = !this.pop(t) ? "先に拠点を建てよう。" : this.s.lines.some((l) => l.kind === "sat" && l.a === "p" + t && l.orbit === orbit) ? "もう契約しています"
         : orbit === "geo" && lift.sky < lift.hill ? "山にかくれて静止衛星が見えません（仰角 " + Math.round(lift.sky) + "°）"
-          : !gates.length ? "地上局が必要です。拠点の画面で建てます" : this.portsUsed(t) >= this.pop(t).ports ? "口が満杯です" : "";
+          : !gates.length ? "地上局が必要です。拠点の画面で建てよう。" : this.portsUsed(t) >= this.pop(t).ports ? "接続口に空きがありません" : "";
       return { kind: "sat", orbit, a: "p" + t, b: gates.length ? "p" + gates[0] : null, gate: gates[0] ?? null, price: spec.setup, fee: spec.fee, ms: spec.delay, tier: 0, error, ...lift };
     }
     elevation(t) {
@@ -1040,11 +1040,11 @@ const World = (() => {
         ship: [["海底ケーブルを 1 本開通", laid, 1]],
       };
       const why = {
-        bulk: rest ? `国内に未開拓の町が ${rest}。1か所ずつ口を増やしている` : "",
-        auto: crowded.length ? `${this.towns[crowded[0]].name}など ${crowded.length} つの町で、口や枠が足りない` : "",
-        bgp: both ? "相手が増えるたびに、接続・広告・受信を手で設定している" : "",
-        xgs: hot[1] > 0.3 ? `${this.towns[hot[0]].name}の PON が ${Math.round(hot[1] * 100)}% 埋まっている` : "",
-        ship: wait ? `船が足りず、工事が ${wait} 件待っている` : "",
+        bulk: rest ? `国内に未接続の町が ${rest}。接続口を1か所ずつ増やしています` : "",
+        auto: crowded.length ? `${this.towns[crowded[0]].name}など ${crowded.length} つの町で、接続口や加入者枠が不足しています` : "",
+        bgp: both ? "接続先が増えるたびに、接続・経路広告・受信を手動で設定しています" : "",
+        xgs: hot[1] > 0.3 ? `${this.towns[hot[0]].name}の PON 使用率は ${Math.round(hot[1] * 100)}% です` : "",
+        ship: wait ? `船が足りず、${wait} 件の工事が順番待ちです` : "",
       };
       return Object.keys(TECH).map((id) => {
         const list = need[id].map(([text, now, goal]) => ({ text, now: Math.min(now, goal), goal, ok: now >= goal }));
@@ -1121,7 +1121,7 @@ const World = (() => {
         if (!c) return false;
         c.up = false;
         c.back = this.s.clock + 10;
-        this.say("障害", this.nameOf("c" + c.id) + "が停止。陸の作業班が復旧中", "c" + c.id);
+        this.say("障害", this.nameOf("c" + c.id) + "が止まりました。陸の作業班が直しています。", "c" + c.id);
         return true;
       }
       if (kind === "blackout") {
@@ -1130,7 +1130,7 @@ const World = (() => {
         dc.out = this.s.t + 60;
         dc.start = 0;
         dc.battery = dc.ups;
-        this.say("停電", this.towns[d].name + "の DC。UPS に切り替え（" + dc.ups + " 秒）", "p" + d);
+        this.say("停電", this.towns[d].name + "の DC が UPS に切り替わりました（" + dc.ups + " 秒）", "p" + d);
         return true;
       }
       if (kind === "server") {
@@ -1219,7 +1219,7 @@ const World = (() => {
             else {
               l.cut = null;
               ship.job = null;
-              this.say("修理", this.nameOf(l.a) + " — " + this.nameOf(l.b) + "　試験に合格、再開", l.a);
+              this.say("修理", this.nameOf(l.a) + " — " + this.nameOf(l.b) + "　試験に合格し、通信を再開しました", l.a);
             }
           }
         }
@@ -1227,7 +1227,7 @@ const World = (() => {
       for (const c of this.s.stations)
         if (!c.up && this.s.clock >= c.back) {
           c.up = true;
-          this.say("復旧", this.nameOf("c" + c.id) + "が再開", "c" + c.id);
+          this.say("復旧", this.nameOf("c" + c.id) + "が再開しました。", "c" + c.id);
         }
     }
     // Routers notice a dead line after a moment, then work out a new way.
@@ -1242,7 +1242,7 @@ const World = (() => {
         if (l.wait < (up ? 1 : 2)) continue;
         l.wait = 0;
         l.seen = up;
-        this.say("OSPF", this.nameOf(l.a) + " — " + this.nameOf(l.b) + (up ? "　復帰。経路を計算し直し" : "　応答なし。残りの道で経路を計算し直し"), l.a);
+        this.say("OSPF", this.nameOf(l.a) + " — " + this.nameOf(l.b) + (up ? "　復旧しました。経路を計算し直します。" : "　応答がありません。利用可能な回線で経路を計算し直します"), l.a);
         this.touch();
       }
     }
@@ -1279,7 +1279,7 @@ const World = (() => {
           r.q = 0;
           r.acc = 0;
           this.settle(d, r.job, n);
-          this.say("LB", this.towns[d].name + "　" + good[r.job].name + "ラックを振り分けから外す", "p" + d);
+          this.say("LB", this.towns[d].name + "の" + good[r.job].name + "ラックを振り分けから外しました。", "p" + d);
         }
         this.touch();
       }
@@ -1327,7 +1327,7 @@ const World = (() => {
         s.edition = s.clock + 90 + this.roll() * 60;
         const job = this.roll() < 0.5 ? "toy" : "game";
         s.versions[job]++;
-        if (Object.keys(s.caches).length) this.say("更新", good[job].name + "の設計図が v" + s.versions[job] + " に。古い写しは使えません");
+        if (Object.keys(s.caches).length) this.say("更新", good[job].name + "の設計図が v" + s.versions[job] + " に更新されました。古いコピーは使えません");
       }
       for (const [t, c] of Object.entries(s.caches))
         for (const [job, item] of Object.entries(c.items)) {
@@ -1476,7 +1476,7 @@ const World = (() => {
             o.item.left = 0;
             o.item.until = s.clock + o.c.ttl;
             o.item.ver = s.versions[o.job];
-            this.say("CDN", this.towns[o.t].name + " に " + good[o.job].name + "の設計図 v" + o.item.ver + " を配布ずみ", "p" + o.t);
+            this.say("CDN", this.towns[o.t].name + " に " + good[o.job].name + "の設計図 v" + o.item.ver + " を配布しました", "p" + o.t);
           }
         } else {
           const w = o.w, v = n + w.acc;
@@ -1722,7 +1722,7 @@ const World = (() => {
       s.event = { start: s.t, open, plan, sent: {}, total, ok: 0, missed: 0, why: {}, town: {}, lost: {}, end: Math.max(...Object.values(open)) + 6, done: false, trouble, before: { sea: s.bytes.sea || 0, warm: s.bytes.warm || 0 }, peak: 0, top: null };
       s.recent = [];
       s.nextFault = null;
-      this.say("本番", "12月24日。最初の町が 18:00 をむかえる");
+      this.say("本番", "12月24日、最初の町で 18:00 を迎えます");
       this.touch();
       return s.event;
     }
@@ -1756,7 +1756,7 @@ const World = (() => {
       // paid for in presents, not twice.
       e.clear = passed(e.ok, e.total);
       if (e.clear && !s.practice) s.cleared ??= { t: s.t, rate: e.ok / e.total, peak: s.best };
-      this.say("本番", "25日の朝。期限内 " + ((e.ok / e.total) * 100).toFixed(2) + "%");
+      this.say("本番", "25日の朝。期限内に届いたのは" + ((e.ok / e.total) * 100).toFixed(2) + "%です。");
       this.touch();
     }
     // The same land, the same letters, the same hour, and nothing to lose.
@@ -1800,30 +1800,30 @@ const World = (() => {
         if (!deals.length) return say("deal", this.asName(own) + "と、まだ契約がありません", { country: place.country });
         const d = deals.find((v) => !v.off) || deals[0], node = { node: "p" + d.at, deal: d.id };
         if (d.off || !this.dealUp(d)) return say("port", "相手との回線が止まっています", node);
-        if (!d.session) return say("session", "回線は開通。BGP の接続がまだです", node);
+        if (!d.session) return say("session", "回線は開通していますが、BGP は未接続です", node);
         if (route.why === "line" || (route.fwd && !route.back && d.in)) {
           const gap = this.gap("p" + d.at);
           return gap ? say(...gap) : say("line", this.towns[d.at].name + "からサンタの拠点まで、線がつながっていません", node);
         }
-        if (!d.out && !d.in) return say("none", "BGP は接続ずみ。どちらもまだ宛先を広告していません", node);
-        if (!d.out) return say("out", "手紙が届きません。相手は、こちらの宛先を知りません（こちらの広告が必要）", node);
-        if (!d.in) return say("in", "手紙は届きますが、プレゼントの帰り道がありません（相手の広告が必要）", node);
-        return say("bgp", "経路の候補がありません", node);
+        if (!d.out && !d.in) return say("none", "BGP は接続済みですが、双方ともまだ経路を広告していません", node);
+        if (!d.out) return say("out", "手紙が届きません。相手にサンタへの経路を広告しましょう", node);
+        if (!d.in) return say("in", "手紙は届きますが、プレゼントを返す経路がありません。相手からの経路広告が必要です", node);
+        return say("bgp", "利用できる経路がありません", node);
       }
       const stuck = [...route.fwd.lines, ...route.back.lines].map(([id]) => this.lines.get(id)).find((l) => !this.alive(l));
-      if (stuck) return say("switching", "線が切れました。別の道をさがしています", { line: stuck.id });
+      if (stuck) return say("switching", "回線が切れたため、別の経路を探しています", { line: stuck.id });
       if (seats) {
         const part = ["pon", "bng", "pool"].sort((a, b) => seats[a] - seats[b])[0];
         if (seats[part] < n) {
-          const text = { pon: `光スプリッタの空き口がありません（${seats.pon} 世帯まで）`, bng: `BNG の加入者枠が満員です（${seats.bng} 契約まで）`, pool: `配るアドレスが足りません（${seats.pool} 個まで）` }[part];
+          const text = { pon: `光スプリッタに空き口がありません（${seats.pon} 世帯まで）`, bng: `BNG の加入者枠が満員です（${seats.bng} 契約まで）`, pool: `配布用のアドレスが足りません（最大${seats.pool}個）` }[part];
           return say(part, text, { node: "p" + t, part });
         }
       }
-      if (t === 0 && this.s.near.linked < this.s.near.total) return say("house", `町の中に、つながっていない家が ${this.s.near.total - this.s.near.linked} 軒あります`, { town: true });
+      if (t === 0 && this.s.near.linked < this.s.near.total) return say("house", `つながっていない家が${this.s.near.total - this.s.near.linked}軒あります`, { town: true });
       const need = GOODS.find((g) => !this.centres(t, g.id).length);
       if (need) {
         const at = Object.keys(this.s.dcs).map(Number).find((d) => this.power(d).limit) ?? dc;
-        return say("santa", this.power(at).limit ? `${this.towns[at].name}のデータセンターで、電気か冷却が足りません` : need.name + "を作れるサンタまで届いていません", { node: "p" + at, dc: at });
+        return say("santa", this.power(at).limit ? `${this.towns[at].name}のデータセンターで電力か冷却能力が不足しています` : need.name + "を作れるサンタまでつながっていません", { node: "p" + at, dc: at });
       }
       out.ok = true;
       const tight = this.narrow(t);
@@ -1836,7 +1836,7 @@ const World = (() => {
       if (wait.make > act * 3) {
         const job = GOODS.map((g) => ({ g, n: Object.entries(this.s.work).filter(([k]) => k.startsWith(t + ":" + g.id + ":")).reduce((a, [, w]) => a + count(w.make), 0) })).sort((a, b) => b.n - a.n)[0].g;
         const d = this.s.route?.[t + job.id] ?? 0;
-        return { code: "make", text: `${this.towns[d].name}で、${job.name}を作る手が足りません`, fix: { node: "p" + d, dc: d, job: job.id } };
+        return { code: "make", text: `${this.towns[d].name}で${job.name}を作るサンタが足りません`, fix: { node: "p" + d, dc: d, job: job.id } };
       }
       if (wait.line <= act * 3) return null;
       const ids = new Set();
@@ -1847,8 +1847,8 @@ const World = (() => {
       const id = [...ids].sort((a, b) => (this.s.load[b] || 0) - (this.s.load[a] || 0))[0];
       if (!id) return null;
       const n = parseInt(id.slice(1));
-      if (id[0] === "l") return { code: "full", text: "線がこんでいます：" + this.nameOf(this.lines.get(n).a) + " — " + this.nameOf(this.lines.get(n).b), fix: { line: n } };
-      if (id[0] === "d") return { code: "full", text: "契約した帯域がいっぱいです：" + this.asName(this.deal(n).as), fix: { node: "p" + this.deal(n).at, deal: n } };
+      if (id[0] === "l") return { code: "full", text: "回線が混雑しています：" + this.nameOf(this.lines.get(n).a) + " — " + this.nameOf(this.lines.get(n).b), fix: { line: n } };
+      if (id[0] === "d") return { code: "full", text: "契約した帯域の上限に達しました：" + this.asName(this.deal(n).as), fix: { node: "p" + this.deal(n).at, deal: n } };
       if (id[0] === "a") return { code: "full", text: "PON の共有帯域がいっぱいです", fix: { node: "p" + n, part: "pon" } };
       return { code: "full", text: "衛星の共有帯域がいっぱいです", fix: { node: "p" + t } };
     }
@@ -1874,11 +1874,11 @@ const World = (() => {
       for (let n = node; near.get(n); n = near.get(n).from) {
         const l = near.get(n).l;
         if (this.alive(l)) continue;
-        if (l.off) return ["off", this.spotName("l" + l.id) + "を止めています", { line: l.id }];
+        if (l.off) return ["off", this.spotName("l" + l.id) + "を停止しています", { line: l.id }];
         if (l.kind === "sat") return ["gate", "衛星の地上局が必要です", { line: l.id }];
-        if (l.cut) return ["cut", "海底ケーブルが切れています。残った道もありません", { line: l.id }];
+        if (l.cut) return ["cut", "海底ケーブルが切れ、代わりの経路もありません", { line: l.id }];
         if (l.kind === "sea" && l.phase !== "up") return ["work", "海底ケーブルは工事中です", { line: l.id }];
-        return ["power", l.kind !== "sea" || this.fed(l) ? "陸揚局が止まっています" : "海底の中継器に電気が足りません（給電装置）", { line: l.id }];
+        return ["power", l.kind !== "sea" || this.fed(l) ? "陸揚局が止まっています" : "海底の中継器に十分な電力が届いていません（給電装置）", { line: l.id }];
       }
       return near.has(node) ? ["calc", "新しい道を計算しています", { node }] : null;
     }
@@ -1886,12 +1886,12 @@ const World = (() => {
       const { code, fix, t } = d, does = (text, price, go) => ({ text, price, go: () => this.can(price) && go() });
       const feed = (at) => {
         const need = this.feedFor(at);
-        return does(need.parts.length > 1 ? "受電と冷却を増やす" : need.parts[0]?.part === "cool" ? "冷却を増やす" : "受電を増やす", need.price, () => (need.parts.forEach((v) => this.upgradeDC(at, v.part)), true));
+        return does(need.parts.length > 1 ? "受電設備と冷却設備を増強" : need.parts[0]?.part === "cool" ? "冷却設備を増強" : "受電設備を増強", need.price, () => (need.parts.forEach((v) => this.upgradeDC(at, v.part)), true));
       };
       const best = (list) => list.find((v) => this.can(v.price)) || list.at(-1) || null;
       if (["pon", "bng", "pool"].includes(code)) {
         const n = Math.min(8 * this.seats(t)[code], this.towns[t].households), one = { pon: "光スプリッタを", bng: "加入者枠を", pool: "アドレスを" }[code];
-        const all = does(`町の ${this.towns[t].households.toLocaleString("ja-JP")} 世帯ぶん増設`, this.fillPrice(t), () => this.fillPop(t));
+        const all = does(`町の${this.towns[t].households.toLocaleString("ja-JP")}世帯分を増設`, this.fillPrice(t), () => this.fillPop(t));
         return best(n < this.towns[t].households ? [all, does(one + "8倍に", this.modulePrice(t, code), () => this.upgradePop(t, code))] : [all]);
       }
       if (code === "make") {
@@ -1910,11 +1910,11 @@ const World = (() => {
         const l = this.lines.get(fix.line);
         if (l?.cut) return l.cut.call ? null : does("修理船を出す", this.repairPrice(l), () => this.repair(l.id));
         const price = l && code === "full" ? this.tierPrice(l) : 0;
-        return price ? does("線を太くする", price, () => this.upgradeLine(l.id)) : null;
+        return price ? does("回線を増強する", price, () => this.upgradeLine(l.id)) : null;
       }
       if (fix?.deal) {
         const deal = this.deal(fix.deal), set = (text, v) => does(text, 0, () => (this.setDeal(deal.id, v), true));
-        if (code === "full") return deal.tier < PORT.length - 1 ? does("契約の容量を上げる", this.dealPrice(deal.kind, deal.tier + 1), () => this.upgradeDeal(deal.id)) : null;
+        if (code === "full") return deal.tier < PORT.length - 1 ? does("契約帯域を増やす", this.dealPrice(deal.kind, deal.tier + 1), () => this.upgradeDeal(deal.id)) : null;
         if (code === "port") return deal.off ? set("回線を再開する", { off: false }) : null;
         if (code === "session") return set("BGP で接続する", { session: true });
         if (code === "none" || code === "out") return set("こちらの宛先を広告する", { out: 1 });
@@ -1925,7 +1925,7 @@ const World = (() => {
         const c = this.stations.get(Number(fix.node.slice(1))), p = this.pop(c.town);
         if (!p) return null;
         const plan = this.planLand("p" + c.town, fix.node, null, 1), more = this.portsUsed(c.town) >= p.ports ? 800 * (p.ports - 4) : 0;
-        return plan.error ? null : does(this.towns[c.town].name + "と陸の線で結ぶ", plan.price + more, () => (!more || this.upgradePop(c.town, "ports")) && !!this.buildLine(this.planLand("p" + c.town, fix.node, null, 1)));
+        return plan.error ? null : does(this.towns[c.town].name + "と陸上回線で結ぶ", plan.price + more, () => (!more || this.upgradePop(c.town, "ports")) && !!this.buildLine(this.planLand("p" + c.town, fix.node, null, 1)));
       }
       if (fix?.part === "pon") return this.pop(t) ? does("PON の口を8倍に", this.modulePrice(t, "pon"), () => this.upgradePop(t, "pon")) : null;
       return null;
@@ -2261,13 +2261,13 @@ const World = (() => {
       } else if (!this.reachable(c.a.t)) steps.push(this.joinStep(c.a.t, mine));
       const shore = (id, side, there) => {
         const plan = there ? null : this.planStation(side);
-        steps.push({ id, text: this.towns[side.t].name + "の海岸に陸揚局", price: plan?.price || 0, done: !!there, error: plan?.error || "", look: side, go: () => (keep(), !!this.buildStation(plan)) });
+        steps.push({ id, text: this.towns[side.t].name + "の海岸に陸揚局を建てる", price: plan?.price || 0, done: !!there, error: plan?.error || "", look: side, go: () => (keep(), !!this.buildStation(plan)) });
       };
       const haul = (id, side, there) => {
         const l = there && this.s.lines.find((v) => v.kind === "land" && [v.a, v.b].includes("c" + there.id));
         const p = this.pop(side.t), full = p && this.portsUsed(side.t) >= p.ports ? 800 * (p.ports - 4) : 0;
         const plan = l ? null : this.planLand("p" + side.t, there ? "c" + there.id : "c0", null, 1, there ? null : side);
-        steps.push({ id, text: `陸揚局と${this.towns[side.t].name}の PoP を陸の線で結ぶ`, price: (plan?.price || 0) + full, done: !!l, error: there && p ? "" : "wait", look: side, go: () => (!full || this.upgradePop(side.t, "ports")) && !!this.buildLine(this.plan("p" + side.t, "c" + there.id)) });
+        steps.push({ id, text: `陸揚局と${this.towns[side.t].name}の PoP を陸上回線で結ぶ`, price: (plan?.price || 0) + full, done: !!l, error: there && p ? "" : "wait", look: side, go: () => (!full || this.upgradePop(side.t, "ports")) && !!this.buildLine(this.plan("p" + side.t, "c" + there.id)) });
       };
       shore("stationA", c.a, A);
       haul("haulA", c.a, A);
@@ -2286,7 +2286,7 @@ const World = (() => {
       if (this.sketched?.key === key) return this.sketched.plan;
       const line = this.earth.seaRoute(c.a, c.b);
       const km = line ? E.length(line) : E.km(c.a, c.b), repeaters = km > 300 ? Math.floor(km / 80) : 0;
-      const plan = { km, pts: line || [c.a, c.b], price: round(round(km * SEA_PRICE[0] * 1.35) + repeaters * 150 + (repeaters ? Math.ceil(km / 5000) * 6000 : 0)), error: line ? "" : "海の道が見つかりません" };
+      const plan = { km, pts: line || [c.a, c.b], price: round(round(km * SEA_PRICE[0] * 1.35) + repeaters * 150 + (repeaters ? Math.ceil(km / 5000) * 6000 : 0)), error: line ? "" : "海底ケーブルを敷ける経路が見つかりません" };
       this.sketched = { key, plan };
       return plan;
     }
@@ -2355,7 +2355,7 @@ const World = (() => {
       const wait = p ? "" : "wait", link = d ? "" : "wait";
       const steps = [
         ...way.steps,
-        { id: "edge", text: this.towns[at].name + "に AS 境界ルーター", price: p?.edge ? 0 : 3000, done: !!p?.edge, error: wait, go: () => this.upgradePop(at, "edge") },
+        { id: "edge", text: this.towns[at].name + "に AS 境界ルーターを置く", price: p?.edge ? 0 : 3000, done: !!p?.edge, error: wait, go: () => this.upgradePop(at, "edge") },
         { id: "sign", text: this.asName(as) + "と契約（" + DEALS[kind].name + "）", price: d ? 0 : this.dealPrice(kind) + full, done: !!d, error: p?.edge ? "" : "wait", go: () => (!full || this.upgradePop(at, "ports")) && !!this.sign(kind, as, at) },
         { id: "session", text: "BGP で接続する", price: 0, done: !!d?.session, error: link, go: () => (this.setDeal(d.id, { session: true }), true) },
         { id: "out", text: "こちらの宛先を広告する（手紙の行き先）", price: 0, done: !!d?.out, error: d?.session ? "" : "wait", go: () => (this.setDeal(d.id, { out: 1 }), true) },
@@ -2370,11 +2370,11 @@ const World = (() => {
       const have = this.s.lines.some((l) => l.kind === "sat" && l.orbit === orbit && l.a === "p" + t);
       const plan = this.planSat(t, orbit), hidden = orbit === "geo" && plan.sky < plan.hill;
       const g = this.pop(base), full = gate !== undefined && !have && this.portsUsed(plan.gate) >= this.pop(plan.gate).ports ? 800 * (this.pop(plan.gate).ports - 4) : 0;
-      const blind = "山にかくれて、静止衛星が見えません";
+      const blind = "山に隠れて静止衛星が見えません";
       return {
         kind: "sat", orbit, at: t, name: spec.name + "衛星", note: spec.note, fee: spec.fee, hidden,
         steps: [
-          { id: "gate", text: this.towns[base].name + "に衛星の地上局", price: g.gate ? 0 : 5000, done: !!g.gate, error: hidden ? blind : "", go: () => this.upgradePop(base, "gate") },
+          { id: "gate", text: this.towns[base].name + "に衛星の地上局を建てる", price: g.gate ? 0 : 5000, done: !!g.gate, error: hidden ? blind : "", go: () => this.upgradePop(base, "gate") },
           { id: "popB", text: this.towns[t].name + "に PoP を建てる", price: p ? 0 : this.popPrice(t) + (this.s.tech.bulk ? this.growPrice(t) : 0), done: !!p, error: hidden ? blind : "", go: () => this.openPop(t) },
           { id: "sat", text: spec.name + "衛星を契約", price: have ? 0 : spec.setup + full, done: have, error: hidden ? blind : p && gate !== undefined ? "" : "wait", go: () => (!full || this.upgradePop(plan.gate, "ports")) && !!this.buildSat(this.planSat(t, orbit)) },
         ],

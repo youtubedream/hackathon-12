@@ -33,8 +33,8 @@ const Diagnostics = (() => {
     if (!router && !h.region && !reached.has("isp") && !reached.has("olt"))
       return issue(
         "router",
-        "サンタの前にルーターが必要です",
-        "家とサンタは別々のネットワークです。家からサンタ側のルーターへつなぎます。",
+        "サンタの手前にルーターを置こう。",
+        "家とサンタは違うネットワークです。家からサンタ側のルーターへつなごう。",
         g.parent(h),
       );
     if (reached.has("splitter") && !reached.has("olt"))
@@ -48,7 +48,7 @@ const Diagnostics = (() => {
       return issue(
         "isp",
         "この町の PoP につながっていません",
-        reached.has("olt") ? "OLT を同じ町の PoP につなぎます。" : "家から同じ町の PoP へ線を引きます。",
+        reached.has("olt") ? "OLT を同じ町の PoP につなごう。" : "家から同じ町の PoP へ線を引こう。",
         reached.get("olt") || h,
       );
     return null;
@@ -86,7 +86,7 @@ const Diagnostics = (() => {
         return issue(
           "ix",
           "IX " + ix.id + " の接続が片側だけです",
-          "IX " + ix.id + " と " + id(missing) + "（" + net.asName(missing.asIndex) + "）をつなぎます。",
+          "IX " + ix.id + " と " + id(missing) + "（" + net.asName(missing.asIndex) + "）をつなごう。",
           ix,
         );
       }
@@ -94,8 +94,8 @@ const Diagnostics = (() => {
         "peering",
         id(sender[0]) + " と " + id(provider) + " がつながっていません",
         sender[0].asIndex === provider.asIndex
-          ? "同じ会社の PoP どうしを線でつなぎます。"
-          : "PoP どうしを線でつなぐか、両方を同じ IX につなぎます。",
+          ? "同じ会社の PoP どうしを線でつなごう。"
+          : "PoP どうしを線でつなぐか、両方を同じ IX につなごう。",
         sender[0],
       );
     }
@@ -104,7 +104,7 @@ const Diagnostics = (() => {
       return issue(
         "site",
         "サンタ側のルーターが PoP につながっていません",
-        label(edge) + " " + edge.id + " から同じ町の PoP に線を引きます。",
+        label(edge) + " " + edge.id + " から同じ町の PoP へ線を引こう。",
         edge,
       );
     const ix = accessible.find((n) => n.kind === "ix" && g.neighbors(n).length === 1);
@@ -112,7 +112,7 @@ const Diagnostics = (() => {
       return issue(
         "ix",
         "IX " + ix.id + " の接続が片側だけです",
-        "もう一方にサンタ側の PoP を接続します。",
+        "もう一方にサンタ側の PoP をつなごう。",
         ix,
       );
     return null;
@@ -131,7 +131,7 @@ const Diagnostics = (() => {
       if (ix.kind !== "ix" || a.asIndex !== b.asIndex) continue;
       return issue(
         "sameAsIx",
-        "PoP " + a.id + " → IX " + ix.id + " → PoP " + b.id + " は通れません",
+        "PoP " + a.id + " → IX " + ix.id + " → PoP " + b.id + " のルートは通れません。",
         "両方の PoP が同じ会社（" +
           net.asName(a.asIndex) +
           "）です。IX はちがう会社どうしの交換点です。" +
@@ -155,25 +155,25 @@ const Diagnostics = (() => {
         return issue(
           "backhaul",
           "基地局から先の線がありません",
-          hw.radioGuide(idle) + " に1本つなぐと、電波の届く家が全部つながります。",
+          hw.radioGuide(idle) + " に1本つなぐと、圏内の家が空き枠の分だけ自動でつながります。",
           idle,
         );
       if (near.length)
         return issue(
           "radioFull",
-          "基地局が満員です",
-          "基地局を強化するか増やします。この家だけ線でつなぐこともできます。",
+          "基地局がいっぱいです。",
+          "基地局の性能を上げるか、数を増やそう。この家だけ線でつなぐこともできます。",
           near[0],
         );
       if (near.length < sites.length && sites.some((n) => !hw.pairError(h, n)))
         return issue(
           "shade",
           "山のかげで電波が届きません",
-          "近いのに山が電波をさえぎっています。高い所に基地局を置くか、" + hw.accessHint(h) + " の順に線でつなぎます。",
+          "山が電波をさえぎっています。高い所に基地局を置くか、" + hw.accessHint(h) + " の順に線でつなごう。",
           h,
         );
       if (sites.length)
-        return issue("range", "電波が届きません", "近くに基地局を置くか、" + hw.accessHint(h) + " の順に線でつなぎます。", h);
+        return issue("range", "電波が届きません", "近くに基地局を置くか、" + hw.accessHint(h) + " の順に線でつなごう。", h);
     }
     if (!parent && g.unserved(h))
       return issue(
@@ -184,7 +184,7 @@ const Diagnostics = (() => {
         "business-0",
       );
     if (!parent)
-      return issue("unwired", "まだつながっていません", hw.accessHint(h) + " の順につなぎます。");
+      return issue("unwired", "まだつながっていません", hw.accessHint(h) + " の順につなごう。");
     if (g.needsTLS(h))
       return issue(
         "tls",
@@ -197,15 +197,15 @@ const Diagnostics = (() => {
       return issue(
         "address",
         "IP の空きがありません",
-        "PoP の「IP を増強」で配布枠を増やすと、待っている家がつながります。",
+        "PoP で「IP を増強」を選ぶと、配布枠が増えて待っていた家がつながります。",
         g.gatewayOf(h),
       );
     if (path) return null;
     if (parent.kind === "firewall" && g.neighbors(parent).length === 1)
       return issue(
         "firewallExit",
-        "FW の出口が未接続です",
-        "FW のもう片方の口をルーターにつなぎます。",
+        "FW の出口がつながっていません。",
+        "FW のもう片方の口をルーターにつなごう。",
         parent,
       );
     const missing = missingAccess(g, h);
@@ -216,27 +216,27 @@ const Diagnostics = (() => {
       return issue(
         "specialty",
         specialty + "がいません",
-        "下の「サンタ」から担当を選んで置くか、別のサンタの担当を変えます。",
+        "下の「サンタ」から担当を選んで置くか、別のサンタの担当を変えよう。",
       );
     if (h.policy[h.job] && g.route(h, 0, { automatic: true }))
       return issue(
         "pin",
         "指定したサーバーに届きません",
-        "家の接続先を「自動」に戻すと、利用できるサンタを選び直します。",
+        "家の接続先を「自動」に戻すと、利用できるサンタが選ばれます。",
         h,
       );
     if (!servers.some((n) => g.parent(n)))
       return issue(
         "lan",
-        specialty + "が未接続です",
-        "サンタからルーターかスイッチへ線を引きます。",
+        specialty + "がつながっていません。",
+        "サンタからルーターかスイッチへ線を引こう。",
         servers[0],
       );
     if (g.s.routing < 2 && g.route(h, 0, { transit: true }))
       return issue(
         "bgp",
         "ほかの会社を通り抜けるには BGP-4 が必要です",
-        "「研究」で BGP-4 を導入するか、2つの町の PoP を直接つなぎます。",
+        "「研究」で BGP-4 を導入するか、2つの町の PoP を直接つなごう。",
         null,
         "routing-1",
       );
@@ -252,13 +252,13 @@ const Diagnostics = (() => {
       return issue(
         "uplink",
         "PoP からサンタへ届きません",
-        "町と町は PoP どうしでつなぎます。サンタ側は PoP → ルーター → サンタの順です。",
+        "町と町は PoP どうしでつなごう。サンタ側は PoP → ルーター → サンタ の順です。",
         parent,
       );
     return issue(
       "gap",
-      specialty + "への経路がありません",
-      "線が交差しているだけでは乗りかえられません。ルーターとサンタがつながっているか確かめましょう。",
+      specialty + "への経路がありません。",
+      "線が交差していても、そこでは通信できません。ルーターとサンタがつながっているか確認しよう。",
       parent,
     );
   }
@@ -289,8 +289,8 @@ const Diagnostics = (() => {
             "attack",
             "にせの手紙が回線 " + e.id + " をふさいでいます",
             g.nodes.has(g.s.attack?.home) && g.parent(g.nodes.get(g.s.attack.home))?.kind === "radio"
-              ? "電波の家から来ています。基地局とサンタの間に FW を置きます。"
-              : "悪い子の家とサンタの間に FW を置くか、その家の線を外します。",
+              ? "無線でつながった家から届いています。基地局とサンタの間に FW を置こう。"
+              : "悪い子の家とサンタの間に FW を置くか、その家の線を外そう。",
             e,
             g.s.attack?.risk === 4 && g.s.security < net.TECH.length ? "security-4" : null,
           );
@@ -318,28 +318,28 @@ const Diagnostics = (() => {
       return issue(
         "ready",
         "往復できる経路があります",
-        "サンタが製作を終えた時点で、家へ戻る経路を選び直します。",
+        "プレゼントが完成した時点で、サンタが家までの経路を選び直します。",
       );
     const name = label(target) + " " + target.id;
     if (target.kind === "radio" && !g.queue(target).some((p) => p !== order && p.phase !== "ready"))
       return issue(
         "airtime",
         "基地局 " + target.id + " の電波が混んでいます",
-        "同じ電波を、家どうしが順番に使います。基地局を強化するか増やすか、一部の家を線に戻します。",
+        "基地局の電波は各家庭が順番に使います。基地局を強化・増設するか、一部の家を有線に切り替えよう。",
         target,
       );
     if (target.kind === "link")
       return issue(
         "link",
-        name + " が満員です",
-        "回線を強化すると、同時に通れる数が増えます。",
+        name + " がいっぱいです。",
+        "回線を増強すると、一度に運べる量が増えます。",
         target,
       );
     if (target.kind === "santa")
       return issue(
         "server",
-        name + " で製作待ち",
-        "サンタを強化するか、同じ担当のサンタを増やします。",
+        name + " で製作待ちです。",
+        "サンタの性能を上げるか、同じ担当のサンタを増やそう。",
         target,
       );
     const exit =
@@ -350,10 +350,10 @@ const Diagnostics = (() => {
       });
     return issue(
       exit ? "exit" : "queue",
-      name + (exit ? " に町どうしの通信が集中" : " で転送待ち"),
+      name + (exit ? " に町どうしの通信が集中しています。" : " で転送待ちです。"),
       exit
-        ? "混んでいる PoP を強化するか、別の道を作ります。"
-        : "機器を強化すると、1通にかかる時間が短くなります。",
+        ? "混んでいる PoP の性能を上げるか、別の道を作ろう。"
+        : "機器の性能を上げると、1通にかかる時間が短くなります。",
       target,
     );
   }
@@ -367,8 +367,8 @@ const Diagnostics = (() => {
     if (!reply) {
       result.problem = issue(
         "return",
-        "家への復路がありません",
-        "サンタから家までの経路を確認します。",
+        "家までの帰りの経路がありません。",
+        "サンタから家までの道を確認しよう。",
         server,
       );
       return result;
@@ -381,8 +381,8 @@ const Diagnostics = (() => {
       const dns = g.nodes.get(result.lookup.full);
       result.problem = issue(
         "resolver",
-        "DNS " + dns.id + " が満杯です",
-        "今回は遠くの DNS を使います。強化すると、同時に調べられる数が増えます。",
+        "DNS " + dns.id + " がいっぱいです。",
+        "今は遠くの DNS を使っています。性能を上げると、同時に調べられる数が増えます。",
         dns,
       );
     }

@@ -77,7 +77,7 @@ const Remedy = (() => {
       const use = game.addressUse(n);
       out +=
         load("IP　配布中", use.used, use.pool) +
-        load("加入者枠（口）", game.neighbors(n).length, portLimit(n)) +
+        load("加入者枠（接続口）", game.neighbors(n).length, portLimit(n)) +
         fact("IP　空き・予備", (use.waiting.length ? use.waiting.length + " 軒が待ち　" : "") + "空き " + use.free + "・予備 " + s.reserve, use.waiting.length ? "off wide" : "wide");
     } else if (n.kind === "radio")
       out += load("つながる家", game.radioLoad(n), hw.radioSlots(n));
@@ -87,7 +87,7 @@ const Remedy = (() => {
       out += fact("おぼえている住所", names.join("・") || "なし");
     } else {
       out += load("差しこみ口", game.neighbors(n).length, portLimit(n));
-      if (hw.exchange(n)) out += fact("集まった会社", new Set(game.neighbors(n).map((e) => game.nodes.get(Network.other(e, n.id)).asIndex)).size);
+      if (hw.exchange(n)) out += fact("接続している会社", new Set(game.neighbors(n).map((e) => game.nodes.get(Network.other(e, n.id)).asIndex)).size);
     }
     if (!["isp", "radio"].includes(n.kind) || queue > 1) out += load("処理と順番待ち", n.kind === "dns" ? game.dnsLoad(n) : queue, queueLimit(n));
     return out;
@@ -116,7 +116,7 @@ const Remedy = (() => {
   function state(n, list) {
     const worst = list[0];
     if (worst) return [worst.tone, worst.title];
-    if (n.kind === "link" && game.flooded(n)) return ["fake", "攻撃の手紙が通過中・配送は待っていません"];
+    if (n.kind === "link" && game.flooded(n)) return ["fake", "にせの手紙が通過中・配送の遅れはありません"];
     if (n.kind === "link" && n.standby) return ["ok", "予備の回線です"];
     if (n.kind === "home") return game.served(n) ? ["ok", "届いています"] : ["todo", "まだ届きません"];
     if (n.kind !== "link" && !game.neighbors(n).length) return ["todo", "どこにもつながっていません"];
@@ -160,7 +160,7 @@ const Remedy = (() => {
       rows.push(`<form class="ip" data-part="${n.id}"><label for="ip${n.id}">IP を変える</label>
         <span><i>${hw.subnet(n)}</i><input id="ip${n.id}" inputmode="numeric" autocomplete="off" maxlength="3" value="${n.host}" aria-describedby="ipwhy${n.id}"/></span>
         <button disabled>適用</button>${n.fixed ? `<button type="button" data-auto-ip="${n.id}">自動にもどす</button>` : ""}
-        <output id="ipwhy${n.id}">${n.fixed ? "手で決めた番号です" : "自動で割り当て中。2〜254 の数字にできます"}</output></form>`);
+        <output id="ipwhy${n.id}">${n.fixed ? "手動で決めた番号です" : "自動で割り当てた番号です。2〜254 の数字に変更できます"}</output></form>`);
     }
     if (n.kind === "home" && specialist())
       rows.push(`<label class="choose">${icon(n.job, n.job)}<span>届けるサンタ</span><select data-policy="${n.job}" data-part="${n.id}"><option value="0">自動</option>${s.nodes
@@ -174,7 +174,7 @@ const Remedy = (() => {
           ? `<div class="ask"><p>${jobName(n.job)} ${homes} 軒の受付が止まります</p><button data-act="job-confirm">${icon("check")}${jobName(changeTo)}に変更</button><button data-act="job-cancel">やめる</button></div>`
           : `<div class="jobSlots" role="group" aria-label="専門の変更">${["toy", "game"]
               .map((k) => `<button data-job="${k}" class="${k}" aria-pressed="${k === (n.nextJob || n.job)}" aria-label="${jobName(k)}サンタ">${icon(k)}<span>${jobName(k)}</span>${n.nextJob === k ? icon("timer", "pendingMark") : ""}</button>`)
-              .join("")}</div>${n.nextJob ? "<p>いまの仕事が終わると変わります</p>" : ""}`,
+              .join("")}</div>${n.nextJob ? "<p>今の作業が終わると切り替わります</p>" : ""}`,
       );
     }
     if (n.kind === "firewall")

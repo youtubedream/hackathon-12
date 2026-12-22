@@ -16,26 +16,26 @@ const Network = (() => {
   // Names and years identify the documents behind each game mechanic.
   // The model forwards service requests, never real IP packets.
   const ROUTING = [
-    ["OSPF", 1989, 35, "道が2本以上あるとき、混んだ回線やルーターを避けて経路を選びます。", "route"],
+    ["OSPF", 1989, 35, "道が2本以上あるときは、混んでいる回線やルーターを避けて通り道を選びます。", "route"],
     [
       "BGP-4",
       1994,
       60,
-      "通信会社どうしが「うちを通れば届く」と教え合います。IX やトランジット、ほかの会社の PoP を通り抜ける配達ができるようになります。",
+      "通信会社どうしで「ここを通れば届く」と情報を教え合います。IXやトランジット、ほかの会社の PoP を使った配達ができるようになります。",
       "network",
     ],
-    ["DiffServ", 1998, 110, "出してから20秒以上たった手紙を、ルーターの待ち列で先に通します。", "list-ordered"],
-    ["高速迂回", 2008, 180, "線を外したとき、同じサンタへ別の道があれば荷物を失わずに回り道します。", "split"],
+    ["DiffServ", 1998, 110, "出してから20秒以上たった手紙を、ルーターの待ち列で優先的に通します。", "list-ordered"],
+    ["高速迂回", 2008, 180, "線を外したとき、同じサンタへ別の道があれば、荷物をなくさずに回り道して届けます。", "split"],
   ];
   // How the work itself is done. Neither is a protocol, so neither has a year.
   // The columns are those of TECH and ROUTING.
   const WORKS = [
-    ["AUTO配線", 0, 50, "設備を置くと、近くのつなげる相手まで線を自動で引きます。", "auto"],
+    ["AUTO配線", 0, 50, "設備を置くと、近くの接続先まで自動で線を引きます。", "auto"],
     [
       "上書き建設",
       0,
       90,
-      "家の上にも設備を建てられます。家は取り壊され、家族は同じ町の別の場所に引っ越してきます。",
+      "家の上にも設備を建てられます。家は取り壊され、家族は同じ町の別の場所に引っ越します。",
       "rebuild",
     ],
   ];
@@ -53,7 +53,7 @@ const Network = (() => {
       "管理センター",
       0,
       160,
-      "全部の町の設備・IP の空き・警告を1つの画面で見て、その場で直せます。家も近くの設備へワンタッチでつなげます。",
+      "全地域の設備や IP の空き、警告を1つの画面で確認し、その場で対処できます。家を近くの設備につなぐ操作もワンタップです。",
       "chart-no-axes-column",
     ],
   ];
@@ -1073,7 +1073,7 @@ const Network = (() => {
     addressError(n, host) {
       if (n?.host === undefined || this.nodes.get(n.id) !== n) return "ここの IP は変えられません";
       if (!Number.isInteger(host)) return "数字を入れてください";
-      if (host < 2 || host > 254) return "2 〜 254 の数字にします";
+      if (host < 2 || host > 254) return "2 〜 254 の数字を入力してください";
       const owner = this.s.nodes.find((v) => v !== n && v.lan === n.lan && v.host === host);
       return owner ? (owner.kind === "home" ? "家 " : "サンタ ") + owner.id + " が使っています" : "";
     }
@@ -1126,7 +1126,7 @@ const Network = (() => {
       return "";
     }
     lockError(kind) {
-      return kind === "isp" ? "研究の「ISPになる」で、自社の PoP を置けるようになります" : "この設備はまだ使えません";
+      return kind === "isp" ? "「ISPになる」を研究すると、自社の PoP を置けます" : "この設備はまだ使えません";
     }
     add(kind, x, y, job, initial = false) {
       if (!hw.device({ kind }) && (!["home", "santa"].includes(kind) || !["toy", "game"].includes(job)))
@@ -1207,7 +1207,7 @@ const Network = (() => {
     }
     evictError(n) {
       const t = this.s.outside;
-      if (this.s.works < 2) return "家の上には建てられません。研究「上書き建設」で建てられます";
+      if (this.s.works < 2) return "家の上には建てられません。研究の「上書き建設」で建てられるようになります";
       if (this.s.guide || this.s.opening || this.s.ended) return "いまは家を動かせません";
       if (this.teachingISP()) return "町の外へ届くまで、家は動かせません";
       if (t?.trial?.id === n.id && t.trial.delivered === undefined) return "この家に初めて届くまで、待ってあげましょう";
@@ -1595,7 +1595,7 @@ const Network = (() => {
       if (a?.kind !== "home" || this.nodes.get(a.id) !== a || !this.parent(a)) return this.connectError(a, b);
       if (!b || this.nodes.get(b.id) !== b || a === b) return "別の接続先を選んでください";
       if (this.parent(a) === b) return "すでに接続されています";
-      if (b.kind === "radio") return "線のある家は、線のまま使います。外すと基地局につながります";
+      if (b.kind === "radio") return "有線でつながっている家は、線を外すと基地局に接続します";
       const error = hw.pairError(a, b) || this.portError(b, a);
       if (error) return error;
       return this.parent(a).kind === "radio" && !this.canPay(this.linkPrice(a, b)) ? "お金が足りません" : "";
@@ -1681,8 +1681,8 @@ const Network = (() => {
       if (hw.medium(a, b) === "radio") {
         const [site, home] = a.kind === "radio" ? [a, b] : [b, a];
         if (this.s.opening || this.radioReserved(home)) return "この家は、まず線でつなぎましょう";
-        if (!this.uplink(site)) return "先に " + hw.radioGuide(site) + " をつなぎます";
-        if (this.shaded(site, home)) return "山のかげで電波が届きません。高い所に基地局を置くか、線でつなぎましょう";
+        if (!this.uplink(site)) return "先に " + hw.radioGuide(site) + " をつなげてください";
+        if (this.shaded(site, home)) return "山の影で電波が届きません。高いところに基地局を置くか、線でつなぎましょう";
       }
       if (!free && !this.s.sandbox && this.budgetFor(a, b) < (price ?? this.linkPrice(a, b))) return "お金が足りません";
       return "";

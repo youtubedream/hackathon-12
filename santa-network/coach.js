@@ -149,8 +149,8 @@ const Night = (() => {
   const { NIGHT, GIFT_TIMES, RUSH } = Network;
   const at = (t) => (100 * t) / NIGHT + "%";
   const gifts = {
-    budget: ["coin", "配達の予算", `すぐに ${Units.yen(100, "+")}`],
-    lines: ["wire", "太い回線", "回線をすべて1段階強化"],
+    budget: ["coin", "配達の予算", `今すぐ ${Units.yen(100, "+")}`],
+    lines: ["wire", "太い回線", "すべての回線を1段階強化"],
     santas: ["santa", "お手伝いの妖精", "サンタを全員1段階強化"],
     rep: ["heartfull", "お礼のカード", "評判を +25"],
     double: ["star", "ボーナスタイム", "45秒間、もらえるお金が2倍"],
@@ -181,7 +181,7 @@ const Night = (() => {
       presents.forEach((el, i) => el.classList.toggle("taken", i < s.gifts));
       foe.hidden = s.nextRisk - s.dusk >= NIGHT || game.teachingISP();
       foe.style.left = at(s.nextRisk - s.dusk);
-      const label = `${game.hour()}　夜明けの 6:00 まで配達`;
+      const label = `${game.hour()}　朝6:00までに届けよう`;
       if (bar.title !== label) bar.title = label;
     },
     reset() {
@@ -207,21 +207,21 @@ const Night = (() => {
       const rank = game.rank(),
         missed = game.homes().filter((h) => !game.route(h)).length;
       const words = {
-        S: "だれも待たせない、みごとなネットワーク！",
-        A: "混んだ所をもう少し早く強くすれば S。",
-        B: "遠い家と、混んだ線を強くしよう。",
-        C: "守りと強化を、早めに。",
+        S: "お見事！　サンタも大喜びだよ！",
+        A: "混み始めた回線を早めに増強して、S ランクを目指そう。",
+        B: "遠くの家は光回線でつなぎ、混んでいる回線を増強しよう。",
+        C: "攻撃に備えてファイアウォールを置き、回線も早めに増強しよう。",
       };
       return `<div class="dawnSky">${icon("sun")}</div><small class="kicker">6:00　夜が明けた</small>
-        <h2 id="modal-title">${missed ? `${missed}軒には、道がつながらなかった` : "全部の町に届けきった！"}</h2>
+        <h2 id="modal-title">${missed ? `サンタとつながっていない家が${missed}軒あります` : "すべての家がサンタとつながりました！"}</h2>
         <div class="rank" data-rank="${rank}"><b>${rank}</b><p>${words[rank]}</p></div>
         <div class="tally">
           <span>${icon("giftfull")}<b>${format(s.delivered)}</b><small>配達</small></span>
           <span>${icon("timer")}<b>${game.averageResponse().toFixed(1)}秒</b><small>往復の平均</small></span>
           <span>${icon("heartfull")}<b>${s.rep}</b><small>評判</small></span>
-          <span>${icon("shield-check")}<b>${format(s.filtered)}</b><small>捨てたにせ手紙</small></span>
+          <span>${icon("shield-check")}<b>${format(s.filtered)}</b><small>にせの手紙を遮断</small></span>
         </div>
-        <div class="choices">${button("orbit", icon("earth") + "世界へ道をのばす", "primary continue")}
+        <div class="choices">${button("orbit", icon("earth") + "世界に配送網を広げる", "primary continue")}
         ${button("close", "この町を見る")}${button("confirm", "別の世界で最初から")}</div>`;
     },
   };

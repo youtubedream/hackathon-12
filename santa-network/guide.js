@@ -75,7 +75,7 @@ const Guide = (() => {
   function offline(g, home = null) {
     const n = g.radios.find((v) => !g.uplink(v) && (!home || (v.region === home.region && !hw.pairError(v, home)))),
       hub = n && upstream(g, n);
-    return hub ? { say: "基地局から、" + (n.region ? "PoP" : "ルーター") + " へ線を1本。", wire: [n, hub] } : null;
+    return hub ? { say: "基地局から " + (n.region ? "PoP" : "ルーター") + " へ線を1本引こう。", wire: [n, hub] } : null;
   }
   const device = (kind) => ({ tool: '[data-tool="router"]', also: `[data-device="${kind}"]`, kind });
 
@@ -90,13 +90,13 @@ const Guide = (() => {
     if (!helper)
       return {
         key: "helper",
-        say: "青い家はゲーム機がほしい。<br>ゲーム機のサンタを置こう。",
+        say: "青い家の子はゲーム機がほしいんだ。<br>ゲーム機のサンタを置こう。",
         tool: '[data-tool="santa"]',
         also: '[data-build="game"]',
         kind: "santa",
         spot: site(g, "santa", { x: core.x - 60, y: core.y + 135 }),
       };
-    if (!g.parent(helper)) return { key: "helper-line", say: "サンタもルーターへ。", wire: [helper, core] };
+    if (!g.parent(helper)) return { key: "helper-line", say: "サンタもルーターにつなごう。", wire: [helper, core] };
     return home && { key: "third", say: "青い家をつなげば、完成！", wire: [home, core] };
   }
 
@@ -109,7 +109,7 @@ const Guide = (() => {
       return { say: "この町にはまだ PoP がない。<br>「研究」で ISP になろう。", tool: '[data-tool="security"]', look: home };
     const pops = g.s.nodes.filter((n) => n.kind === "isp"),
       own = pops.find(here);
-    if (!own) return { say: "この町に、自社の PoP を置こう。", ...device("isp"), spot: site(g, "isp", { x: area.x + (home ? (home.x - area.x) * 0.35 : 0), y: area.y - 170 }, area.index) };
+    if (!own) return { say: "この町に自社の PoP を置こう。", ...device("isp"), spot: site(g, "isp", { x: area.x + (home ? (home.x - area.x) * 0.35 : 0), y: area.y - 170 }, area.index) };
     if (home && g.route(home)) return null;
     // The third town goes to the site next to Santa, later ones to the nearest.
     const hub = pops
@@ -117,8 +117,8 @@ const Guide = (() => {
       .sort((a, b) => (area.index === 2 ? a.region - b.region : 0) || dist(a, own) - dist(b, own))
       .find((n) => !g.wireError(own, n));
     if (!pops.some((n) => n !== own && linked(g, n, own)))
-      return hub ? { say: area.index === 2 ? "サンタの町の PoP へ、線を1本。" : "近くの町の PoP へ、線を1本。", wire: [own, hub] } : { wait: true };
-    return home && !g.parent(home) && !g.wireError(home, own) ? { say: "家を PoP へ。", wire: [home, own] } : null;
+      return hub ? { say: area.index === 2 ? "サンタの町の PoP へ線を1本引こう。" : "近くの町の PoP へ線を1本引こう。", wire: [own, hub] } : { wait: true };
+    return home && !g.parent(home) && !g.wireError(home, own) ? { say: "家を PoP につなごう。", wire: [home, own] } : null;
   }
 
   // Advice in the campaign, when a subject first matters. Null means done.
@@ -127,33 +127,33 @@ const Guide = (() => {
       const { s } = g,
         helper = s.nodes.find((n) => n.kind === "santa" && (n.nextJob || n.job) === "game");
       if (!helper) return { say: "ゲーム機のサンタを置こう。", tool: '[data-tool="santa"]', also: '[data-build="game"]', kind: "santa" };
-      return g.parent(helper) ? null : { say: "サンタをルーターへ。", wire: [helper, router(g)] };
+      return g.parent(helper) ? null : { say: "サンタをルーターにつなごう。", wire: [helper, router(g)] };
     },
     switch(g) {
       const { s } = g,
         core = router(g),
         idle = loose(g, "switch");
-      if (idle) return { say: "スイッチをルーターへ。", wire: [idle, core] };
+      if (idle) return { say: "スイッチをルーターにつなごう。", wire: [idle, core] };
       if (s.nodes.some((n) => n.kind === "switch")) return null;
-      return { say: "ルーターの口があと1つ。スイッチで増やそう。", ...device("switch"), spot: site(g, "switch", { x: core.x + 130, y: core.y }) };
+      return { say: "ルーターの空きはあと1口。スイッチで増やそう。", ...device("switch"), spot: site(g, "switch", { x: core.x + 130, y: core.y }) };
     },
     capacity(g) {
       if (g.s.links.some((e) => e.level > 0)) return null;
       const waiting = (e) => g.s.orders.filter((o) => o.phase === "ready" && o.route[o.step] === e.id).length;
       const line = g.s.links.map((e) => [waiting(e), e]).sort((a, b) => b[0] - a[0])[0];
       if (!line?.[0]) return { wait: true };
-      return { say: "この線が混んでいる。押して「強化」。", look: line[1], press: '[data-act="upgrade"]' };
+      return { say: "この回線が混んでいるよ。選んで「強化」しよう。", look: line[1], press: '[data-act="upgrade"]' };
     },
     dns(g) {
       const idle = loose(g, "dns"),
         core = router(g);
-      if (idle) return { say: "DNS をルーターへ。", wire: [idle, core] };
+      if (idle) return { say: "DNS をルーターにつなごう。", wire: [idle, core] };
       if (g.s.nodes.some((n) => n.kind === "dns")) return null;
-      return { say: "名前で頼む家が来た。DNS を置くと、住所をすぐ調べられる。", ...device("dns"), spot: site(g, "dns", { x: core.x - 60, y: core.y + 150 }) };
+      return { say: "サンタの名前で手紙を出す家が増えたよ。DNS で宛先を素早く調べよう。", ...device("dns"), spot: site(g, "dns", { x: core.x - 60, y: core.y + 150 }) };
     },
     tls(g) {
       const h = g.homes().find((n) => g.needsTLS(n));
-      return h ? { say: "鍵の家は、暗号でないと手紙を出さない。「研究」で TLS を。", tool: '[data-tool="security"]', look: h } : null;
+      return h ? { say: "鍵のマークの家は暗号化が必要だよ。「研究」で TLS を導入しよう。", tool: '[data-tool="security"]', look: h } : null;
     },
     olt(g) {
       const idle = loose(g, "olt"),
@@ -163,8 +163,8 @@ const Guide = (() => {
         .sort((a, b) => dist(b, g.parent(b)) - dist(a, g.parent(a)))[0];
       if (!far) return { wait: true };
       const isp = idle ? g.s.nodes.find((n) => n.kind === "isp" && n.region === idle.region) : g.parent(far);
-      if (idle) return isp ? { say: "OLT を PoP へ。そのあと、家を OLT へ引き直そう。", wire: [idle, isp] } : null;
-      return { say: "遠い家は光回線で速くなる。PoP の近くに OLT を。", ...device("olt"), look: far, spot: site(g, "olt", { x: isp.x, y: isp.y + 140 }, isp.region) };
+      if (idle) return isp ? { say: "OLT を PoP につないでから、家の回線を OLT につなぎ直そう。", wire: [idle, isp] } : null;
+      return { say: "遠い家には光回線が便利だよ。PoP の近くに OLT を置こう。", ...device("olt"), look: far, spot: site(g, "olt", { x: isp.x, y: isp.y + 140 }, isp.region) };
     },
     radio(g) {
       if (g.radios.length) return offline(g);
@@ -203,9 +203,9 @@ const Guide = (() => {
       if (hub) {
         const met = new Set(g.neighbors(hub).map((e) => g.nodes.get(other(e, hub.id)).asIndex)),
           next = firms.find((n) => !met.has(n.asIndex));
-        return next ? { say: "ちがう会社の PoP を IX へ。", wire: [next, hub] } : null;
+        return next ? { say: "別の会社の PoP も IX につなごう。", wire: [next, hub] } : null;
       }
-      return pops.length > 2 ? { say: "IX なら、会社どうしが1か所で直接つながる。", ...device("ix") } : { wait: true };
+      return pops.length > 2 ? { say: "IX を使えば、会社どうしが1か所で直接つながります。", ...device("ix") } : { wait: true };
     },
     outside(g) {
       const t = g.s.outside;
@@ -231,7 +231,7 @@ const Guide = (() => {
       for (const pop of g.s.nodes) {
         if (pop.kind !== "isp" || !g.reaches(parent, (v) => v === pop) || g.reaches(pop, right)) continue;
         const router = g.s.nodes.find((n) => n.kind === "router" && n.region === pop.region && g.reaches(n, right) && !g.wireError(pop, n));
-        if (router) return { key: "pop" + pop.id, say: "この PoP からサンタのほうへ、線をもう1本。", wire: [pop, router] };
+        if (router) return { key: "pop" + pop.id, say: "この PoP からサンタのいる町へ、もう1本線を引こう。", wire: [pop, router] };
       }
     }
     return null;

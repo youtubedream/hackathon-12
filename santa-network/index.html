@@ -38,7 +38,7 @@
         <g id="fx"></g>
       </svg>
       <div id="sky" aria-hidden="true"></div>
-      <section id="planet" aria-label="冬の地球。ドラッグで回し、ホイールやピンチで拡大します。" hidden>
+      <section id="planet" aria-label="冬の地球。ドラッグで回転、ホイールやピンチで拡大できます。" hidden>
         <canvas id="globe" aria-hidden="true"></canvas>
         <canvas id="orbits" aria-hidden="true"></canvas>
         <div id="marks"></div>
@@ -53,7 +53,7 @@
             <button data-fleet="radio" aria-pressed="false"><span data-icon="tower"></span>基地局<b></b></button>
             <button data-act="auto" role="switch" hidden><span data-icon="auto"></span>AUTO<b>配線</b><i></i></button>
             <button data-fleet="build" hidden><span data-icon="check"></span>設置する</button>
-            <button data-fleet="clear" aria-label="選択をやめる"><span data-icon="x"></span></button>
+            <button data-fleet="clear" aria-label="選択を解除"><span data-icon="x"></span></button>
           </div>
         </div>
         <nav>
@@ -115,7 +115,7 @@
       <section id="townOffer" aria-label="町外配送の契約" hidden>
         <button class="dismiss" data-act="town-close" aria-label="契約せず地図に戻る">×</button>
         <h2>町の外へ届けるには</h2>
-        <p>町の外へは通信会社（ISP）が運びます。それぞれの町に会社の拠点（PoP）ができ、間の線も会社が引いてくれます。つなぐのは次の2本だけです。</p>
+        <p>町の外への配送は通信会社（ISP）が担当します。各町の拠点（PoP）を結ぶ回線は会社が引くので、自分でつなぐのは次の2本だけです。</p>
         <ol><li>子供の家 → その町の PoP</li><li>こちらの町の PoP → ルーター</li></ol>
         <div class="townPrices"></div>
         <button class="townSign" data-act="town-sign"></button>

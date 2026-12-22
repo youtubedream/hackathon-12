@@ -70,13 +70,13 @@ const Alarm = (() => {
       (now.count > 1 ? " ほか " + (now.count - 1) + " 軒" : "");
     const line =
       phase === "after"
-        ? "配送はまだ追いついていません"
+        ? "配送がまだ追いついていません"
         : phase === "ready"
-          ? "このまま来ても、被害は出ません"
+          ? "このままでも攻撃を防げます"
           : phase === "calm"
             ? now.harm
-              ? "遅れていた手紙がなくなりました"
-              : "被害なし。手紙は止まりませんでした"
+              ? "手紙の遅れが解消しました"
+              : "被害なし。配送は止まりませんでした"
             : "対象　" + target;
     const key = [phase, now.risk, line, fix?.label, fix?.cost, fix?.can].join("|");
     if (shown !== key) {

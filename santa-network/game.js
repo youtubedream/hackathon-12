@@ -19,10 +19,10 @@ const {
 } = Network;
 const tools = [
   ["select", "mouse-pointer-2", "選択", "設備や回線を選択して設定"],
-  ["link", "wire", "回線", "2点を選択して接続　5 yen"],
+  ["link", "wire", "回線", "2点を選んで接続　5 yen"],
   ["router", "hammer", "設備", "ルーターなどの設備を選んで置く"],
   ["santa", "santa", "サンタ", "専門を選択"],
-  ["erase", "eraser", "撤去", "設備や回線を長押しで撤去"],
+  ["erase", "eraser", "撤去", "設備や回線を長押しして撤去"],
   ["security", "flask-conical", "研究", "通信の技術を導入"],
 ];
 const query = new URLSearchParams(location.search);
@@ -219,7 +219,7 @@ function updatePoints() {
   setText("pps", pace);
   setText("ppsUnit", step + "PPS");
   const wallet = document.querySelector(".wallet");
-  wallet.title = "1秒あたりに届けたプレゼント（直近30秒）";
+  wallet.title = "1秒あたりの平均配達数（直近30秒）";
   wallet.setAttribute("aria-label", "配送速度 " + Units.pps(speedNow) + "　配送状況を表示");
   const next = Realm.practice ? Math.floor(Realm.net.s.money) : s.points;
   if (shownPoints === next) return;
@@ -245,7 +245,7 @@ let hardwareOpen = false,
   deviceKey = "";
 function deviceHint(kind) {
   const spec = devices[kind];
-  setText("deviceHint", spec ? spec.hint : "選んでから地図を押します。そのままドラッグでも置けます");
+  setText("deviceHint", spec ? spec.hint : "選んでから地図を押してください。ドラッグして置くこともできます。");
 }
 function updateHardware() {
   $("hardware").hidden = !hardwareOpen;
@@ -274,7 +274,7 @@ function updateHardware() {
     if (locked)
       list.insertAdjacentHTML(
         "beforeend",
-        `<div class="ware locked"><button data-research="business-0" aria-label="${devices[locked].label}　研究「ISPになる」が必要">
+        `<div class="ware locked"><button data-research="business-0" aria-label="${devices[locked].label} 研究「ISPになる」が必要です">
         ${icon(devices[locked].icon)}<span>${devices[locked].label}<small>${icon("lock")}ISPになる</small></span></button>${aboutButton(locked, devices[locked].label)}</div>`,
       );
     list.style.setProperty("--cols", list.children.length > 8 ? 5 : Math.min(4, list.children.length));
@@ -465,7 +465,7 @@ function updateGoal() {
     const sign = $("townOffer").querySelector(".townSign");
     sign.disabled = !game.canPay(townPrice);
     sign.innerHTML = sign.disabled
-      ? `あと ${Units.yen(townPrice - s.points)} ・ ほかの家の配達で貯めよう`
+      ? `あと ${Units.yen(townPrice - s.points)}。ほかの家に届けて貯めよう。`
       : `ISP と契約する　${Units.yen(Network.ISP_FEE)}`;
   }
   if (game.teachingISP() || (t?.trial && t.trial.delivered === undefined)) {
@@ -477,7 +477,7 @@ function updateGoal() {
           : "町の外の家へ届けよう"
         : t.phase === "wiring"
           ? pending
-            ? `点線に沿って接続　残り${pending}本`
+            ? `点線に沿ってつなごう　残り${pending}本`
             : "新しい町へ配達中"
           : "町外の2軒目　ヒント";
     setText("goaltext", label);
@@ -510,9 +510,9 @@ function updateGoal() {
     goalKey = held;
     bar.classList.remove("scheduled", "achieved");
     const [label, tip] = {
-      late: ["混んだ所を強化すると、次の家へ", "混んでいる所を見る"],
-      address: ["IP を増やすと、次の家へ", "IP が足りない PoP を見る"],
-      line: [n < Network.PACE ? "家を全部つなぐと、次の町へ" : "この家をつなぐと、次の家へ", "つながっていない家を見る"],
+      late: ["混雑を解消すると次の家が建ちます", "混んでいる所を見る"],
+      address: ["IP を増やすと次の家が建ちます", "IP が足りない PoP を見る"],
+      line: [n < Network.PACE ? "すべての家をつなぐと次の町に進めます" : "この家をつなぐと次の家が建ちます", "つながっていない家を見る"],
     }[held];
     setText("goaltext", label);
     bar.title = tip;
@@ -598,13 +598,13 @@ function hud() {
     tool === "move"
       ? "移動先を押す（Esc で中止）"
       : isDevice(tool)
-        ? devices[tool].label + "を置く場所を押す" + (tool === "firewall" ? "。線の上にも置けます" : "")
+        ? devices[tool].label + "を置く場所を選ぼう" + (tool === "firewall" ? "。線の上にも置けます" : "")
         : tool === "santa"
-          ? jobName(chosen) + "サンタを置く場所を押す"
+          ? jobName(chosen) + "サンタを置く場所を選ぼう"
           : tool === "link" && !src
-            ? "つなぐ設備を2つ、順に押す"
+            ? "つなぎたい設備を2つ、順番に押そう"
             : src && !gesture
-              ? "つなぐ相手を押す"
+              ? "接続先を選ぼう"
               : "";
   setText("hint", instruction);
   Alarm.hud();
@@ -707,8 +707,8 @@ function handleEvents() {
     } else if (e.type === "floodOver") {
       notice(
         e.bonus
-          ? `悪い子をしのいだ！　${e.filtered} 通を捨てた　${Units.yen(e.bonus, "+")}`
-          : `悪い子が去った。にせの手紙 ${e.rejected} 通がサンタに届いた`,
+          ? `攻撃を防いだ！　にせの手紙を ${e.filtered} 通遮断　${Units.yen(e.bonus, "+")}`
+          : `攻撃が終了。にせの手紙が ${e.rejected} 通サンタに届きました`,
       );
       if (e.bonus) playSound("improve");
     } else if (e.type === "gift") {
@@ -845,7 +845,7 @@ function stats(over = false) {
   const next = game.teachingISP()
     ? "町外の初配達後"
     : held
-      ? { late: "混雑がほどけたら", address: "IP を増やしたら", line: "家をつないだら" }[held]
+      ? { late: "混雑が解消したら", address: "IP を増やしたら", line: "家をつないだら" }[held]
     : gap && !(s.outside?.phase === "done" && !s.outside.trial)
       ? "あと " + format(gap) + " 件"
       : Math.max(0, Math.ceil(s.nextHome - s.time)) + " 秒後";
@@ -870,7 +870,7 @@ function stats(over = false) {
       ${s.sandbox ? "" : row("配達収入（直近30秒）", `<span class="yen">+${game.rate().toFixed(1)} <abbr>yen</abbr></span> / 秒`)}
       ${row("遅延 / パケットロス", format(s.late) + " 件 / " + format(s.lost) + " 件")}
       ${s.sandbox ? "" : row("悪い子の被害 / 防いだ数", format(s.incidents) + " 件 / " + format(s.blocked) + " 件")}
-      ${s.queries ? row("おぼえていた住所（DNS）", format(s.cacheHits) + " / " + format(s.queries) + " 件") : ""}
+      ${s.queries ? row("保存中の住所（DNS）", format(s.cacheHits) + " / " + format(s.queries) + " 件") : ""}
     </div>
     ${townRecord()}`;
 }
@@ -884,7 +884,7 @@ function settings() {
       ${button("stats", "配送状況")}
       ${button("help", "遊び方")}
       ${button("new", "最初から")}
-      ${read(".old" + bank(s.sandbox), null) ? button("swap-town", s.perTown === undefined ? "いまの町にもどる" : "前の町をひらく") : ""}
+      ${read(".old" + bank(s.sandbox), null) ? button("swap-town", s.perTown === undefined ? "今の町に戻る" : "前の町をひらく") : ""}
       <div class="soundLine">
         <button id="sound" data-act="sound" aria-label="${sound && volume ? "消音" : "消音を解除"}">${icon(sound && volume ? "volume-2" : "volume-x")}</button>
         <label for="volume">効果音</label><input id="volume" type="range" min="0" max="100" step="1" value="${Math.round((sound ? volume : 0) * 100)}"><output id="loudness" for="volume">${Math.round((sound ? volume : 0) * 100)}%</output>
@@ -892,12 +892,12 @@ function settings() {
       <div class="panLine" role="group" aria-label="地図の移動に使うボタン">
         ${icon("mouse")}<span>地図移動</span>
         <span class="panOptions">
-          <button data-pan="middle" aria-pressed="${panButton === "middle"}" title="ホイールを押し込んでドラッグ">ホイール押下</button>
+          <button data-pan="middle" aria-pressed="${panButton === "middle"}" title="ホイールを押し込んでドラッグ">ホイール押し込み</button>
           <button data-pan="left" aria-pressed="${panButton === "left"}" title="地図の余白を左ドラッグ">左クリック</button>
         </span>
       </div>
       ${button("credits", "参考作品・素材", "creditLink")}
-      ${storageReady ? "" : '<p class="problem">保存領域が使えません。閉じると進行状況が失われます。</p>'}
+      ${storageReady ? "" : '<p class="problem">保存できません。画面を閉じると進行状況が失われます。</p>'}
     </div>`;
 }
 let menuChild = false;
@@ -922,10 +922,10 @@ function show(type) {
       `<p>${
         second
           ? local
-            ? `新しい家から、同じ町の PoP ${local.id} に1本つなぎます。追加料金は ${Units.yen(COST.link)} です。` +
-              (game.reaches(local) ? "" : "この PoP からサンタへ続く線も要ります。")
-            : "この町に PoP を置き直して、サンタ側の PoP につなぎます。"
-          : `家とこの町の PoP ${t.local}、サンタ側の PoP ${t.base} とルーターをそれぞれつなぎます。どちらからでも始められます。同じ町に担当のサンタとルーターを置いて、家をそこへつないでもかまいません。`
+            ? `新しい家を同じ町の PoP ${local.id} に1本の線でつなぎます。追加料金は ${Units.yen(COST.link)} です。` +
+              (game.reaches(local) ? "" : "この PoP からサンタまでの経路も必要です。")
+            : "この町に PoP を置き直して、サンタ側の PoP へつなぎましょう。"
+          : `家をこの町の PoP ${t.local} に、サンタ側の PoP ${t.base} をルーターにつなぎましょう。順番はどちらが先でも構いません。家と同じ町に担当のサンタとルーターを置き、家をそのルーターにつなぐ方法もあります。`
       }</p>
       ${townRecord()}${button("close", "地図に戻る", "primary")}`;
   } else if (type === "gift") {
@@ -1063,7 +1063,7 @@ function action(act) {
       $("growth").focus({ preventScroll: true });
       break;
     case "town-sign":
-      if (!game.signISP()) return notice("境界付近に PoP を置く空き地が必要です", true);
+      if (!game.signISP()) return notice("境界の近くに、PoP を置くための空き地が必要です。", true);
       $("townOffer").hidden = true;
       setTool("select");
       finish("", 0, true, "build");
@@ -1216,7 +1216,7 @@ document.addEventListener("click", (e) => {
   } else if (d.expand) {
     const sw = obj();
     const pc = game.expandDC(sw, d.expand);
-    if (!pc) return notice("差しこみ口・残高・空き地のどれかが足りません", true);
+    if (!pc) return notice("接続口、残高、空き地のいずれかが足りません", true);
     finish(jobName(pc.job) + "サンタを増設しました", pc.id, true, "build");
     Inspection.open(sw);
   } else if (d.filter) {
@@ -1305,7 +1305,7 @@ function jump(id) {
 }
 function chooseSource(n) {
   if (n.kind !== "home" && game.neighbors(n).length >= portLimit(n)) {
-    notice(hw.device(n) ? devices[n.kind].label + "の差しこみ口が満杯です" : "このサンタはもう接続ずみです", true);
+    notice(hw.device(n) ? devices[n.kind].label + "に空いている接続口がありません" : "このサンタはすでに接続されています", true);
     return;
   }
   src = n;
@@ -1330,7 +1330,7 @@ function wire(a, b) {
   if (error) {
     game.recordTrial(a, b, "rejected");
     // The next tap would be another cable, so say how to stop.
-    notice(error + (src ? "<small>空いた所を押すと、線を引くのをやめます</small>" : ""), true);
+    notice(error + (src ? "<small>空いた所を押すと配線を中止できます</small>" : ""), true);
     board.clearPreview();
     return error;
   }
@@ -1369,9 +1369,9 @@ function brings(kind, q, under = null) {
 // After building: plug it in, and say so when there was nothing to plug into.
 function plugIn(n) {
   if (s.works < 1 || !s.autoWire || !Network.PLUGS[n.kind] || game.neighbors(n).length) return "";
-  if (!game.autoPeers(n).length) return partName(n) + "を置きました。近くにつなげる相手がなく、まだ未接続です";
+  if (!game.autoPeers(n).length) return partName(n) + "を置きました。近くに接続できる設備がありません";
   const lines = game.autoConnect(n);
-  if (!lines.length) return partName(n) + "を置きました。回線のお金が足りず、まだ未接続です";
+  if (!lines.length) return partName(n) + "を置きました。回線の費用が足りないため未接続です";
   const joined = n.kind === "radio" ? game.radioLoad(n) : 0;
   return (
     partName(n) + "を " + lines.map((e) => partName(game.nodes.get(Network.other(e, n.id)))).join("・") + " に自動でつなぎました" +
@@ -1391,7 +1391,7 @@ function showPlacement(p, kind = tool, job = chosen) {
   const line = !error && auto
     ? auto.peers.length
       ? "自動で " + auto.peers.map(partName).join("・") + " へつなぎます　" + (s.sandbox ? "" : Units.yen(auto.price, "+"))
-      : "つなげる相手が近くにありません（未接続で置きます）"
+      : "近くに接続先がないため、未接続で置きます"
     : "";
   board.tip(p, error || [swap, line].filter(Boolean).join("　") || (edge ? "この線の途中に入れます" : ""), !!error);
 }
@@ -1412,7 +1412,7 @@ function build(kind, p, multiple = false) {
     const plugged = moving ? "" : plugIn(n);
     setTool(multiple && !moving && game.canPay(game.price(kind)) ? kind : "select");
     finish(
-      (plan.evict ? "家を取り壊しました。家族は同じ町に引っ越してきます" : plan.cut.length ? `入れ替えました。合わない線 ${plan.cut.length} 本を外しました` : "") || plugged,
+      (plan.evict ? "家を取り壊しました。家族は同じ町に引っ越してきます" : plan.cut.length ? `入れ替えました。引き継げない線を ${plan.cut.length} 本外しました` : "") || plugged,
       n.id,
       true,
       "build",
@@ -1449,7 +1449,7 @@ function tap(n, p, multiple = false) {
   if (src) {
     if (!n || n.kind === "link") {
       setTool("select");
-      notice("接続をやめました。線は設備の上までのばします");
+      notice("接続を中止しました。線の先を設備に重ねてから離してください");
       return;
     }
     wire(src, n);
@@ -1762,7 +1762,7 @@ function endPointer(e) {
     else {
       game.recordTrial(drag.start, null, "released");
       resetSelection();
-      if (!b) notice("まだつながっていません。線の先を設備に重ねて離してください", true);
+      if (!b) notice("まだつながっていません。線の先を設備に合わせて離してください", true);
       hud();
     }
   }
@@ -1871,5 +1871,5 @@ document.addEventListener("keydown", (e) => {
 Reports.bind($("modal"));
 run();
 if (game.migratedLinks)
-  notice("古い配線 " + game.migratedLinks + " 本を外して返金しました。配送テストで接続先を確認できます");
-else if (game.rewiredHomes) notice("サンタへ直結していた家をルーターにつなぎ替えました");
+  notice("古い配線を " + game.migratedLinks + " 本外し、費用を返しました。接続先は配送テストで確認できます");
+else if (game.rewiredHomes) notice("サンタに直接つながっていた家をルーターにつなぎ替えました");

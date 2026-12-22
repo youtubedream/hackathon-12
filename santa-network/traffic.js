@@ -15,21 +15,21 @@ const TrafficLog = (() => {
     prev = $("trafficPrev"),
     next = $("trafficNext");
   const losses = {
-    full: "順番待ちの列がいっぱいで、これ以上受け取れませんでした。",
-    removed: "途中の設備や回線が取り外され、通信が途切れました。",
-    timeout: Network.TIMEOUT + "秒以内に配達が完了しませんでした。",
+    full: "順番待ちの列がいっぱいで、受け取れませんでした。",
+    removed: "途中の設備や回線が外れたため、通信が途切れました。",
+    timeout: Network.TIMEOUT + "秒以内に配達できませんでした。",
   };
   function outcome(e) {
     if (e.type === "rejected")
-      return ["error", "400 Bad Request", "形のくずれた手紙です。サンタは断りましたが、調べる時間を使わされました。"];
+      return ["error", "400 Bad Request", "書式が正しくない手紙です。サンタは受け取りを断りましたが、確認に時間がかかりました。"];
     if (e.type === "filtered")
-      return ["dropped", "FW 破棄", nodeLabel(e.by) + "が、サンタに届く前に捨てました。"];
-    if (e.type === "loss") return ["error", "損失", losses[e.reason] || "通信が失われました。"];
+      return ["dropped", "FW 破棄", nodeLabel(e.by) + "がにせの手紙を遮断し、サンタへの到達を防ぎました。"];
+    if (e.type === "loss") return ["error", "損失", losses[e.reason] || "通信が途切れました。"];
     if (e.type === "late")
-      return ["delay", "遅延", "依頼から" + Network.LATE + "秒が経過し、配達が遅れています。"];
+      return ["delay", "遅延", "依頼から" + Network.LATE + "秒が経過しました。配達が遅れています。"];
     if (e.type === "delivered")
       return ["success", "200 OK", "リクエスト成功。プレゼントが依頼元の家に届きました。"];
-    if (e.type === "resent") return ["retry", "再送", e.gift ? "完成したプレゼントをサンタから再送しました。" : "同じ依頼番号で、手紙をもう一度送りました。"];
+    if (e.type === "resent") return ["retry", "再送", e.gift ? "サンタが完成したプレゼントを送り直しました。" : "同じ依頼番号で手紙をもう一度送りました。"];
     return ["request", "送信", "家からサンタに手紙を送りました。"];
   }
   const nodeLabel = (id) => {
@@ -224,7 +224,7 @@ const TrafficLog = (() => {
     $("trafficExpired").hidden = !expired && (entries[0]?.no === 1 || !!start);
     setText(
       "trafficExpired",
-      expired ? "選択した行は直近500件の履歴から外れました。" : "保存されている経過のみ表示しています。",
+      expired ? "選択した行は直近500件の履歴から外れました。" : "保存された履歴のみ表示しています。",
     );
 
     // Do not replace a focused timeline button when unrelated arrivals stream in.
@@ -292,7 +292,7 @@ const TrafficLog = (() => {
     if (e.frames) {
       append("h4", "送信データ");
       append("p", e.frames + " パケット ・ " + e.bytes.toLocaleString("ja-JP") + " B");
-      append("small", "この時点では送信を開始したところです。配達行で往復の経路を確認できます。");
+      append("small", "送信を開始しました。配達後に「200 OK」の行を選ぶと、往復の経路を確認できます。");
       return;
     }
     append("h4", "通過した経路");
@@ -306,9 +306,9 @@ const TrafficLog = (() => {
       const row = append("div", "");
       append("b", label(hop.src, hop.from) + " → " + label(hop.dest, hop.to), row);
       append("time", (hop.ms / 1000).toFixed(2) + " 秒", row);
-      const extra = hop.wait ? " ・ 送出待ち " + (hop.wait / 1000).toFixed(2) + " 秒" : "";
-      append("small", (hop.radio ? "無線・みんなで共有 " : "回線 ") + hop.edge + " ・ " + hop.kbps + " kbps" + extra, row);
-      if (hop.homeMs) append("small", "内訳　家庭用ルーター " + hop.homeMs + " ms", row);
+      const extra = hop.wait ? " ・送り出し待ち " + (hop.wait / 1000).toFixed(2) + " 秒" : "";
+      append("small", (hop.radio ? "無線（みんなで共有） " : "回線 ") + hop.edge + " ・ " + hop.kbps + " kbps" + extra, row);
+      if (hop.homeMs) append("small", "内訳：家庭用ルーター " + hop.homeMs + " ms", row);
       const providers = [hop.fromAS, hop.toAS].filter((id) => id !== undefined);
       if (providers.length) append("small", providers.map(Network.asName).join(" → "), row);
       if (hop.processing || hop.queued) {
@@ -319,7 +319,7 @@ const TrafficLog = (() => {
     }
     if (e.active) {
       const a = e.active;
-      append("p", "通過中 ・ 回線 " + a.edge);
+      append("p", "通過中：回線 " + a.edge);
       append("small", label(a.src, a.from) + " → " + label(a.dest, a.to) +
         "　" + a.received + " / " + a.frames + " パケット受信");
     }

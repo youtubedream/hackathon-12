@@ -273,10 +273,10 @@ const Realm = (() => {
       if (net.popError(id)) p = { error: net.popError(id), pts: [locate(a), locate(b)] };
       else {
         const series = net.planSeries([id], Number(a.slice(1))), v = series.list[0];
-        p = v ? { ...v.line, price: series.price, series } : { error: "海の向こうです。押すと、行き方が見られます", pts: [locate(a), locate(b)] };
+        p = v ? { ...v.line, price: series.price, series } : { error: "海の向こうの町です。押すと接続方法を確認できます", pts: [locate(a), locate(b)] };
         if (v && net.portsUsed(Number(a.slice(1))) >= net.pop(Number(a.slice(1))).ports) p.price += 0;
       }
-    } else if (b[0] === "p") p = { error: "先に、その町へ拠点（PoP）を建てます", pts: [locate(a), locate(b)] };
+    } else if (b[0] === "p") p = { error: "先にその町に拠点（PoP）を建てましょう", pts: [locate(a), locate(b)] };
     else p = null;
     plans = { key, plan: p };
     return p;
@@ -373,7 +373,7 @@ const Realm = (() => {
     }
     if (tool === "link" && from) return aim(from, p, key, at);
   }
-  const siteWords = (v) => `${earth().towns[v.town].name}まで ${Math.round(v.km)} km　${[v.slope > World.STEEP ? "急な斜面" : "", v.lane ? "航路の近く" : "", v.quake ? "地震域" : "", v.same.length ? "ほかの局と同じ災害域" : ""].filter(Boolean).join("・") || "安全な海岸"}　${Units.yen(v.price)}`;
+  const siteWords = (v) => `${earth().towns[v.town].name}まで ${Math.round(v.km)} km　${[v.slope > World.STEEP ? "急な斜面" : "", v.lane ? "航路の近く" : "", v.quake ? "地震域" : "", v.same.length ? "ほかの局と同じ災害エリアです" : ""].filter(Boolean).join("・") || "安全な海岸"}　${Units.yen(v.price)}`;
   function press({ key, line, house, at }) {
     if (!net) return key === "p0" ? Globe.land() : undefined;
     if (tool === "station") {
@@ -391,7 +391,7 @@ const Realm = (() => {
         from = key;
         return render(true);
       }
-      if (key) notice("つなぐ元は、自社の拠点か陸揚局です");
+      if (key) notice("接続元には自社の拠点か陸揚局を選んでください");
       from = null;
       return render(true);
     }
@@ -436,7 +436,7 @@ const Realm = (() => {
       ["town", "house", "町へ", true, false],
       ["select", "mouse-pointer-2", "選択", true, tool === "select" && !["study", "eve"].includes(sel?.kind)],
       ["link", "wire", "回線", true, tool === "link"],
-      ["station", "anchor", "陸揚局", seaOpen(), tool === "station", "国内の町ぜんぶに PoP"],
+      ["station", "anchor", "陸揚局", seaOpen(), tool === "station", "国内のすべての町に PoP をつくる"],
       ["study", "flask-conical", "研究", true, sel?.kind === "study", "", net.gates().some((g) => g.open && !g.done && net.can(g.price)) && !net.free],
       ["eve", "moon", "イブ", true, sel?.kind === "eve", "", c.full && !net.s.cleared],
     ];
@@ -543,7 +543,7 @@ const Realm = (() => {
     },
     haul(id) {
       const c = net.stations.get(+id);
-      if (net.portsUsed(c.town) >= net.pop(c.town).ports && !net.upgradePop(c.town, "ports")) return notice("口が満杯です", true);
+      if (net.portsUsed(c.town) >= net.pop(c.town).ports && !net.upgradePop(c.town, "ports")) return notice("接続口がいっぱいです", true);
       const p = net.plan("p" + c.town, "c" + id);
       if (p.error) return notice(p.error, true);
       if (net.buildLine(p)) built("c" + id, "cable");
@@ -574,7 +574,7 @@ const Realm = (() => {
       if (!l) return notice("お金が足りません", true);
       choose({ kind: "line", line: l.id }, false);
       built(l.a, "cable");
-      notice("発注しました。船が敷設に向かいます");
+      notice("発注しました。船がケーブルを敷きに向かいます");
     },
     learn(id) {
       if (!net.buyTech(id)) return;
@@ -705,12 +705,12 @@ const Realm = (() => {
 
   // ---- what to say next, one short sentence
   function advice() {
-    if (!net) return { key: "sky", say: "この星には、ほかの町にも子どもたちがいる。夜明けまで届けきると、道をのばせる。" };
+    if (!net) return { key: "sky", say: "ほかの町でも子供たちが待っています。夜明けを迎えたら、世界へ配送網を広げましょう。" };
     target = null;
     if (main || (net.s.event && !net.s.event.done) || draft?.edit) return null;
     const say = (key, text, go, mark = null) => ((target = mark), { key, say: text, go });
     const cut = net.s.lines.find((l) => l.cut && !l.cut.call);
-    if (cut) return say("cut" + cut.id, `${net.nameOf(cut.a)}のケーブルが切れた。修理船を出そう。`, "line:" + cut.id);
+    if (cut) return say("cut" + cut.id, `${net.nameOf(cut.a)} のケーブルが切れました。修理船を出しましょう`, "line:" + cut.id);
     const mine = Object.keys(net.s.pops).map(Number);
     // A ship is already on its way: time to look after something else.
     const busy = (d) => {
@@ -725,24 +725,24 @@ const Realm = (() => {
       return say("sick" + t + d.code, (d.text.includes(name) ? "" : name + "：") + d.text + "。" + short, cure || !d.fix ? "town:" + t : "goto:" + t, "p" + t);
     }
     const learn = net.gates().find((g) => g.open && !g.done && net.can(g.price * 1.2) && !net.free);
-    if (learn) return say("learn" + learn.id, `研究「${learn.name}」ができる。${learn.text}`, "study");
+    if (learn) return say("learn" + learn.id, `「${learn.name}」を研究できるようになりました。${learn.text}`, "study");
     if (net.coverage().full) {
       if (net.s.cleared) return null;
       const list = net.prepare().filter((v) => !v.stuck), head = list[0];
-      if (list.length) return say("gear", head.late > 5 ? `世界じゅうに届いた！　次はイブの備え。まず${head.text}を増やそう。` : `世界じゅうに届いた！　でもイブのピークには、${list.length} か所が力不足。`, "eve");
+      if (list.length) return say("gear", head.late > 5 ? `世界中に配送網が広がりました！　イブに備えて、まず${head.text}を増やしましょう。` : `世界中に配送網が広がりました！　イブのピーク時には、${list.length}か所で容量が足りません。`, "eve");
       const w = net.detour();
-      if (w?.weak && w.weak.homes > World.SMALL) return say("spare" + w.key, `${net.towns[w.weak.lost[0]].name}への道は${w.weak.node.line ? "ケーブル1本" : "1か所の設備"}だけ。もう1本あれば、切れても届く。`, "eve");
+      if (w?.weak && w.weak.homes > World.SMALL) return say("spare" + w.key, `${net.towns[w.weak.lost[0]].name}への通信は${w.weak.node.line ? "ケーブル1本" : "1か所の設備"}に頼っています。予備の経路を用意しましょう。`, "eve");
       const step = w && !w.weak && w.steps.find((v) => !v.done);
-      if (step) return say("spare" + w.key + step.id, `2本目の道づくり。${step.text}。`, "eve");
-      return say(w && !w.weak ? "laying" : "eve", w && !w.weak ? "2本目のケーブルを工事中。終わったら、イブの本番へ。" : "備えは万全。イブの本番へ。", "eve");
+      if (step) return say("spare" + w.key + step.id, `2本目の経路を作りましょう。${step.text}。`, "eve");
+      return say(w && !w.weak ? "laying" : "eve", w && !w.weak ? "2本目のケーブルを工事中です。終わったら、イブの本番へ進みましょう" : "準備はばっちりです。イブの本番へ進みましょう", "eve");
     }
     const next = net.goal();
     if (!next) return null;
     const { town, way } = next, cost = way?.next?.price ?? 0, name = town.village || !town.country ? town.name : earth().countries[town.country].name;
-    if (!way?.next) return way ? say("wait" + town.id, `${name}への海底ケーブルを工事中。船が着くまで、ほかを強くしよう。`, "town:" + town.id, "p" + town.id) : null;
+    if (!way?.next) return way ? say("wait" + town.id, `${name}への海底ケーブルを敷設中です。船が着くまでに、ほかの回線を増強しましょう。`, "town:" + town.id, "p" + town.id) : null;
     if (!net.can(cost)) return say("save" + town.id, `次は${name}（${n0(net.people(town))} 世帯）。あと ${Units.yen(cost - net.s.money)}。`, "town:" + town.id, "p" + town.id);
-    const first = mine.length === 1 ? "となりの町でも、子どもたちが待っている。" : town.village ? "" : town.country && !net.s.deals.length ? "となりの国は、別の会社の担当。契約すると届く。" : "";
-    return say("go" + town.id + way.next.id, `${first || `次は${name}（${n0(net.people(town))} 世帯）。`}${mine.length === 1 ? "光っている町を押そう。" : way.next.text + "。"}`, "town:" + town.id, "p" + town.id);
+    const first = mine.length === 1 ? "となりの町でも子どもたちが待っています。" : town.village ? "" : town.country && !net.s.deals.length ? "となりの国は別の会社が担当しています。契約すれば届きます。" : "";
+    return say("go" + town.id + way.next.id, `${first || `次は${name}（${n0(net.people(town))} 世帯）。`}${mine.length === 1 ? "光っている町を押しましょう。" : way.next.text + "。"}`, "town:" + town.id, "p" + town.id);
   }
 
   // ---- words on the page. Only what changed is touched, so a button stays
@@ -781,7 +781,7 @@ const Realm = (() => {
     switch (sel.kind) {
       case "town": return Panels.town(net, sel, status(sel.t));
       case "draft": return Panels.draft(net, draft);
-      case "study": return Panels.study(net, "自社の PoP を、好きな町へ置けます");
+      case "study": return Panels.study(net, "自社の PoP を好きな町に置けます。");
       case "eve": return Panels.eve(net, sel, compare);
       default: return Panels[sel.kind](net, sel);
     }
@@ -819,9 +819,9 @@ const Realm = (() => {
       const zones = net.earth.countries.map((v) => ({ v, peak: e.open[v.capital] + 3 }));
       fill(eveBar, `<div class="score"><b>${Panels.rate(e.ok, Math.max(1, e.ok + e.missed))}</b><small>期限内</small><span>${n0(e.ok)} / ${n0(e.total)}</span>${e.missed ? `<em>遅れ ${n0(e.missed)}</em>` : ""}</div>
         <div class="track"><i class="gone" style="width:${clamp(at(net.s.clock), 0, 100).toFixed(1)}%"></i>${zones.map(({ v, peak }) => `<i class="peak ${Math.abs(net.s.clock - peak) < 3 ? "now" : ""}" style="left:${at(peak).toFixed(1)}%" title="${v.name}　21:00"></i>`).join("")}</div>
-        <small>${(() => { const next = zones.filter((z) => z.peak > net.s.clock).sort((a, b) => a.peak - b.peak)[0]; return next ? `次の21時　${next.v.name}（あと ${Math.max(1, Math.round((next.peak - net.s.clock) / World.EVE_PACE))} 秒）` : "最後の町の、朝を待つ"; })()}</small>`);
+        <small>${(() => { const next = zones.filter((z) => z.peak > net.s.clock).sort((a, b) => a.peak - b.peak)[0]; return next ? `次の21時　${next.v.name}（あと ${Math.max(1, Math.round((next.peak - net.s.clock) / World.EVE_PACE))} 秒）` : "最後の町で夜が明けるのを待ちましょう。"; })()}</small>`);
     }
-    const line = tool === "link" ? (from ? net.nameOf(from) + "から、つなぐ相手を押す" : "つなぐ元を押す。拠点からドラッグでも引けます") : tool === "station" ? "海岸を押す" : "";
+    const line = tool === "link" ? (from ? net.nameOf(from) + "からつなぎたい相手を選ぼう。" : "接続元を選ぼう。拠点からドラッグしても線を引けます。") : tool === "station" ? "海岸を選ぼう。" : "";
     setText("worldHint", line);
   }
   document.addEventListener("click", (e) => {
