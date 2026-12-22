@@ -1,13 +1,16 @@
 // The simulation is independent of rendering and runs in fixed 50 ms steps.
 const Network = (() => {
   "use strict";
+  const hw = typeof module !== "undefined" ? require("./equipment.js") : Equipment;
+  const { devices, portLimit } = hw;
   const TECH = [
-    ["ファイアウォール", 1994, 45, "不正アクセス", "brick-wall"],
+    ["ファイアウォール", 1994, 45, "大量の手紙（DoS）", "brick-wall"],
     ["TLS", 1999, 100, "手紙の盗み見", "lock-keyhole"],
     ["SHA-256", 2002, 165, "荷物の破損の見落とし", "fingerprint"],
     ["DNSSEC", 2005, 250, "偽の宛先情報", "globe"],
     ["DDoS対策", 2006, 375, "大量通信による混雑", "shield-check"],
   ];
+  const HAZARDS = ["大量の手紙（DoS）", "HTTP の盗み見", "荷物の破損", "偽の DNS 応答", "大量通信（DDoS）"];
   // Names and years identify the documents behind each game mechanic.
   // The model forwards service requests, never real IP packets.
   const ROUTING = [
@@ -19,13 +22,7 @@ const Network = (() => {
       "別の地域を経由できるようになります。通過する地域が少ない経路を優先します。",
       "network",
     ],
-    [
-      "DiffServ",
-      1998,
-      155,
-      "手紙を出して20秒以上経った注文をルーターの待ち列で優先します。",
-      "list-ordered",
-    ],
+    ["DiffServ", 1998, 155, "手紙を出して20秒以上経った注文をルーターの待ち列で優先します。", "list-ordered"],
     ["高速迂回", 2008, 265, "回線の撤去時に、同じサンタへ別の経路があればロスを防ぎます。", "split"],
   ];
   const HOMES_PER_AREA = 8,
@@ -49,15 +46,21 @@ const Network = (() => {
   }
   // Reserve the two documentation ranges, then use private ASN space.
   const asName = (index) =>
-    "AS" +
-    (index < 16
-      ? 64496 + index
-      : index < 32
-        ? 65536 + index - 16
-        : index < 1055
-          ? 64512 + index - 32
-          : 4200000000 + index - 1055);
-  const COST = { router: 40, santa: 60, link: 5 };
+    index < 0
+      ? "AS" + (4294967295 + index)
+      : "AS" +
+        (index < 16
+          ? 64496 + index
+          : index < 32
+            ? 65536 + index - 16
+            : index < 1055
+              ? 64512 + index - 32
+              : 4200000000 + index - 1055);
+  const COST = {
+    ...Object.fromEntries(Object.entries(devices).map(([kind, spec]) => [kind, spec.cost])),
+    santa: 60,
+    link: 5,
+  };
   const REWARD = 10;
   const LATE = 35,
     TIMEOUT = 62,
@@ -71,11 +74,16 @@ const Network = (() => {
   const sampleSecond = (t) => Math.max(0, Math.ceil(t - 1e-7) - 1);
   const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
   const other = (e, id) => (e.a === id ? e.b : e.a);
-  const portLimit = (n) => (n.kind === "router" ? 6 + 3 * n.level : 1);
-  const capacity = (e) => [1, 2, 4, 8][e.level];
-  const service = (n) => (n.kind === "santa" ? 1.5 : 0.22) / 1.65 ** n.level;
+  const capacity = (e) =>
+    [1, 2, 4, 8][e.level] * ({ fiber: 4, trunk: 2, transit: 4, peer: 2 }[e.medium] || 1);
+  const service = (n) => {
+    const base = n.kind === "santa" ? 1.5 : (devices[n.kind]?.seconds ?? 0);
+    const inspection = n.kind === "firewall" ? { monitor: 0.5, limit: 1, block: 1.6 }[n.filterMode] : 1;
+    return (base * inspection) / 1.65 ** n.level;
+  };
   const queueLimit = (n) => (n.kind === "santa" ? 4 : 5) + n.level * 2;
-  const upgradeCost = (n) => ({ santa: 35, router: 25, link: 15 })[n.kind] * (n.level + 1);
+  const upgradeCost = (n) =>
+    (({ santa: 35, router: 25, link: 15 })[n.kind] ?? Math.ceil(COST[n.kind] / 10) * 5) * (n.level + 1);
   const name = (x) => (x === "toy" ? "おもちゃ" : "ゲーム機");
   // Octilinear tracks. Move the diagonal along the straight run to separate ports.
   function bends(a, b, fraction) {
@@ -86,9 +94,7 @@ const Network = (() => {
       my = d * Math.sign(dy);
     const p = { x: a.x + (dx - mx) * fraction, y: a.y + (dy - my) * fraction };
     const q = { x: p.x + mx, y: p.y + my };
-    return [a, p, q, b]
-      .filter((v, i, arr) => !i || dist(arr[i - 1], v) > 0.01)
-      .map(({ x, y }) => ({ x, y }));
+    return [a, p, q, b].filter((v, i, arr) => !i || dist(arr[i - 1], v) > 0.01).map(({ x, y }) => ({ x, y }));
   }
   function segmentDistance(p, a, b) {
     const dx = b.x - a.x,
@@ -185,7 +191,7 @@ const Network = (() => {
       if (cost >= minimum) return;
       const base = cost;
       for (const n of obstacles) {
-        const margin = n.kind === "santa" ? 65 : n.kind === "router" ? 52 : 43;
+        const margin = n.kind === "santa" ? 65 : n.kind === "home" ? 43 : 52;
         cost += Math.max(0, margin - pathDistance(n, path)) * 33;
         if (cost >= minimum) return;
       }
@@ -272,6 +278,11 @@ const Network = (() => {
       announced: false,
       consoleIntroduced: false,
       slowUntil: 0,
+      warningHome: 0,
+      attack: null,
+      log: [],
+      queries: 0,
+      cacheHits: 0,
     };
   }
   class Game {
@@ -282,6 +293,11 @@ const Network = (() => {
       // Older v3 saves can continue. Do not fabricate samples for time
       // before recording started in that game.
       this.s.history ??= [];
+      this.s.warningHome ??= 0;
+      this.s.attack ??= null;
+      this.s.log ??= [];
+      this.s.queries ??= 0;
+      this.s.cacheHits ??= 0;
       this.s.historyFrom ??= sampleSecond(this.s.time);
       this.reindex();
     }
@@ -312,8 +328,8 @@ const Network = (() => {
         const e = this.links.get(id);
         if (!e || (e.a !== at && e.b !== at)) return [];
         at = other(e, at);
-        const area = this.nodes.get(at).region;
-        if (path.at(-1) !== area) path.push(area);
+        const area = hw.area(this.nodes.get(at));
+        if (area !== null && path.at(-1) !== area) path.push(area);
       }
       return path;
     }
@@ -329,6 +345,77 @@ const Network = (() => {
     }
     event(type, data = {}) {
       this.s.events.push({ type, ...data });
+    }
+    // Store facts, never rendered text. A busy town retains incident records
+    // even if many deliveries finish in the same second.
+    report(type, home, details = {}) {
+      const { log, time } = this.s;
+      log.push({ time, type, home, ...details });
+      if (log.length > 60) {
+        const first = log.findIndex((entry) => entry.type === "delivered");
+        log.splice(type === "delivered" && first < 16 ? first : 0, 1);
+      }
+    }
+    needsTLS(home) {
+      return home.https === true && this.s.security < 2;
+    }
+    stops(home, route) {
+      const nodes = [home];
+      for (const id of route) {
+        const e = this.links.get(id);
+        nodes.push(this.nodes.get(other(e, nodes.at(-1).id)));
+      }
+      return nodes;
+    }
+    // Local DNS is a stub off the service route. It can cache names, but is
+    // never a forwarding hop, a TLS terminator or a substitute for DNSSEC.
+    dnsLoad(resolver) {
+      return this.s.orders.filter((o) => o.lookup?.id === resolver.id).length;
+    }
+    lookup(home, route) {
+      if (!home.named) return null;
+      let local, full;
+      for (const n of this.stops(home, route)) {
+        if (!hw.local(n)) continue;
+        for (const e of this.neighbors(n)) {
+          const v = this.nodes.get(other(e, n.id));
+          if (v.kind !== "dns") continue;
+          if (this.dnsLoad(v) >= queueLimit(v)) {
+            full = v.id;
+            continue;
+          }
+          const hit = v.cache[home.job] > this.s.time;
+          const seconds = service(v) + (hit ? 0 : 0.45);
+          if (!local || seconds < local.seconds) local = { id: v.id, hit, seconds };
+        }
+      }
+      // Fall back to public resolution when all local slots are taken.
+      const result = local || { id: 0, hit: false, seconds: 0.9, full };
+      const attack = this.s.attack;
+      if (
+        attack?.risk === 3 &&
+        attack.status === "hit" &&
+        attack.until > this.s.time &&
+        this.s.security < 4 &&
+        !result.hit
+      )
+        result.seconds += 2;
+      return result;
+    }
+    resolve(home, order, route) {
+      if (!home.named) return true;
+      if (!order.lookup) {
+        const { id, hit, seconds } = this.lookup(home, route);
+        order.lookup = { id, hit, until: this.s.time + seconds };
+        return false;
+      }
+      const { id, hit, until } = order.lookup;
+      if (this.s.time < until) return false;
+      this.s.queries++;
+      if (hit) this.s.cacheHits++;
+      else if (id) this.nodes.get(id).cache[home.job] = this.s.time + 30;
+      delete order.lookup;
+      return true;
     }
     // Sparse one-second samples: time, toy requests and deliveries, then
     // game-console requests and deliveries. A retry is not a new letter.
@@ -375,22 +462,32 @@ const Network = (() => {
         const connected = !!this.parent(h);
         if (!o && connected) continue;
         const unreachable = connected && o.phase === "waiting" && !this.route(h);
+        const needsTLS = connected && this.needsTLS(h);
         const state = !connected
           ? "unwired"
-          : unreachable
-            ? "unreachable"
-            : o.late
-              ? "late"
-              : o.phase === "working" && o.at === o.dst
-                ? "working"
-                : o.phase === "queued" || o.phase === "ready"
-                  ? "queue"
-                  : o.phase === "waiting"
-                    ? "waiting"
-                    : o.gift
-                      ? "delivering"
-                      : "request";
-        list.push({ home: h, age: o?.age || 0, state, urgent: !connected || unreachable || !!o?.late });
+          : needsTLS
+            ? "tls"
+            : o.lookup
+              ? "dns"
+              : unreachable
+                ? "unreachable"
+                : o.late
+                  ? "late"
+                  : o.phase === "working" && o.at === o.dst
+                    ? "working"
+                    : o.phase === "queued" || o.phase === "ready"
+                      ? "queue"
+                      : o.phase === "waiting"
+                        ? "waiting"
+                        : o.gift
+                          ? "delivering"
+                          : "request";
+        list.push({
+          home: h,
+          age: o?.age || 0,
+          state,
+          urgent: !connected || needsTLS || unreachable || !!o?.late,
+        });
       }
       return list.sort(
         (a, b) => Number(b.urgent) - Number(a.urgent) || b.age - a.age || a.home.id - b.home.id,
@@ -417,40 +514,47 @@ const Network = (() => {
       return this.adj.get(n.id);
     }
     parent(n) {
-      const edge = this.neighbors(n)[0];
+      // A direct line must never replace the Santa's ordinary LAN address.
+      const links = this.neighbors(n);
+      const edge =
+        n.kind === "santa"
+          ? links.find((e) => this.nodes.get(other(e, n.id)).kind !== "home") || links[0]
+          : links[0];
       return edge && this.nodes.get(other(edge, n.id));
     }
     address(n) {
       const r = this.parent(n);
       if (!r) return "未接続";
+      if (r.kind === "home") return "直結";
+      const link = this.neighbors(n).find((e) => other(e, n.id) === r.id);
       return (
         "10." +
         (Math.floor(r.id / 256) % 256) +
         "." +
         (r.id % 256) +
         "." +
-        (this.neighbors(n)[0].ip ?? this.neighbors(r).indexOf(this.neighbors(n)[0]) + 2)
+        (link.ip ?? this.neighbors(r).indexOf(link) + 2)
       );
     }
+    stage() {
+      return hw.stage(this.s);
+    }
     placeError(kind, x, y) {
+      if (hw.device({ kind }) && kind !== "router" && !hw.allowed(this.s, kind))
+        return "ステージ " + devices[kind].unlock + " で解放されます";
       if (!Number.isFinite(x) || !Number.isFinite(y)) return "地図の内側に置いてください";
       if (!this.canPay(COST[kind] || 0)) return "ポイントが足りません";
       const area = this.regionAt({ x, y });
       if (!area || Math.abs(x - area.x) > AREA_W / 2 - 32 || Math.abs(y - area.y) > AREA_H / 2 - 50)
         return "地域の内側に置いてください";
-      if (
-        this.s.nodes.some((n) => dist(n, { x, y }) < (kind === "santa" || n.kind === "santa" ? 121 : 103))
-      )
+      if (this.s.nodes.some((n) => dist(n, { x, y }) < (kind === "santa" || n.kind === "santa" ? 121 : 103)))
         return "ほかの設備から少し離してください";
       if (this.s.links.some((e) => pathDistance({ x, y }, this.path(e)) < (kind === "santa" ? 49 : 39)))
         return "回線から少し離してください";
       return "";
     }
     add(kind, x, y, job, initial = false) {
-      if (
-        !["home", "router", "santa"].includes(kind) ||
-        (kind !== "router" && !["toy", "game"].includes(job))
-      )
+      if (!hw.device({ kind }) && (!["home", "santa"].includes(kind) || !["toy", "game"].includes(job)))
         return null;
       if (!initial && this.placeError(kind, x, y)) return null;
       const spent = initial ? 0 : COST[kind] || 0;
@@ -462,11 +566,13 @@ const Network = (() => {
         id: this.s.nextId++,
         region: this.regionAt({ x, y })?.index ?? 0,
         level: 0,
-        job,
+        job: hw.device({ kind }) ? null : job,
         spent,
         policy: { toy: 0, game: 0 },
         ready: 0,
       };
+      if (kind === "firewall") n.filterMode = "block";
+      if (kind === "dns") n.cache = { toy: 0, game: 0 };
       this.s.nodes.push(n);
       this.nodes.set(n.id, n);
       this.adj.set(n.id, []);
@@ -477,7 +583,7 @@ const Network = (() => {
       return e.path || bends(this.nodes.get(e.a), this.nodes.get(e.b), e.bend);
     }
     plan(a, b) {
-      const old = a.kind === "home" && b.kind === "router" ? this.neighbors(a)[0] : null;
+      const old = a.kind === "home" ? this.neighbors(a)[0] : null;
       return planWire(
         a,
         b,
@@ -485,14 +591,15 @@ const Network = (() => {
         this.s.links.filter((e) => e !== old).map((e) => this.path(e)),
       );
     }
+    portError(n, peer) {
+      const neighbors = this.neighbors(n).map((e) => this.nodes.get(other(e, n.id)));
+      return hw.socketError(n, peer, neighbors);
+    }
     wireError(a, b) {
-      if (a?.kind !== "home" || b?.kind !== "router" || this.nodes.get(a.id) !== a || !this.parent(a))
-        return this.connectError(a, b);
-      if (this.nodes.get(b.id) !== b) return "ルーターを選択してください";
-      if (a.region !== b.region) return "同じ地域のルーターにつないでください";
+      if (a?.kind !== "home" || this.nodes.get(a.id) !== a || !this.parent(a)) return this.connectError(a, b);
+      if (!b || this.nodes.get(b.id) !== b || a === b) return "別の接続先を選んでください";
       if (this.parent(a) === b) return "すでに接続されています";
-      if (this.neighbors(b).length >= portLimit(b)) return "ルーターのポートが満杯です";
-      return "";
+      return hw.pairError(a, b) || this.portError(b, a);
     }
     // The access cable is moved as one transaction: never strand a house
     // because the intended new port was taken, and keep its paid upgrades.
@@ -505,6 +612,7 @@ const Network = (() => {
       old.b = b.id;
       old.path = path;
       old.len = pathLength(path);
+      old.medium = hw.medium(a, b);
       this.reindex();
       const order = this.pending(a);
       if (order) {
@@ -513,27 +621,21 @@ const Network = (() => {
         if (this.s.routing < 4 || !this.reroute(order)) this.retry(order, false);
         order.retryAt = 0;
       }
+      this.refreshDefense();
       return old;
     }
     // The first LAN and access cable are starter equipment. They can be
     // reattached for free but cannot be farmed for refunds.
     linkPrice(a, b) {
-      const endpoint = a?.kind === "router" ? b : a;
-      return endpoint?.starter && endpoint.kind !== "router" ? 0 : COST.link;
+      const endpoint = [a, b].find((n) => n?.kind === "home") || [a, b].find((n) => n?.kind === "santa");
+      return endpoint?.starter ? 0 : COST.link;
     }
     connectError(a, b) {
       if (!a || !b || a === b || this.nodes.get(a.id) !== a || this.nodes.get(b.id) !== b)
         return "別の接続先を選んでください";
-      if (a.kind !== "router" && b.kind !== "router") return "家はルーターに接続します";
-      if (a.region !== b.region && (a.kind !== "router" || b.kind !== "router"))
-        return "同じ地域のルーターにつないでください";
       if (this.neighbors(a).some((e) => other(e, a.id) === b.id)) return "すでに接続されています";
-      for (const n of [a, b])
-        if (this.neighbors(n).length >= portLimit(n)) {
-          return n.kind === "router"
-            ? "ポートが満杯です。ルーターを強化してください"
-            : "この家は接続済みです。先に回線を撤去してください";
-        }
+      const error = hw.pairError(a, b) || this.portError(a, b) || this.portError(b, a);
+      if (error) return error;
       if (!this.canPay(this.linkPrice(a, b))) return "ポイントが足りません";
       return "";
     }
@@ -544,6 +646,7 @@ const Network = (() => {
       const path = typeof bend === "number" ? bends(a, b, bend) : this.plan(a, b);
       const e = {
         kind: "link",
+        medium: hw.medium(a, b),
         id: this.s.nextId++,
         a: a.id,
         b: b.id,
@@ -554,8 +657,8 @@ const Network = (() => {
       };
       this.links.set(e.id, e);
       this.s.links.push(e);
-      if (a.kind === "santa" || b.kind === "santa") {
-        const r = a.kind === "router" ? a : b;
+      if ((a.kind === "santa" || b.kind === "santa") && a.kind !== "home" && b.kind !== "home") {
+        const r = a.kind === "santa" ? b : a;
         const taken = this.neighbors(r).map((link) => link.ip);
         e.ip = 2;
         while (taken.includes(e.ip)) e.ip++;
@@ -564,10 +667,57 @@ const Network = (() => {
       this.neighbors(b).push(e);
       this.revision++;
       if (!initial) {
+        this.refreshDefense();
         if (!this.s.opening || a.kind === "home" || b.kind === "home") this.start();
         for (const o of this.s.orders) if (o.phase === "waiting") o.retryAt = 0;
       }
       return e;
+    }
+    // Offer exactly the affordable nearby households. No existing cable is moved.
+    batchPlan(n) {
+      const plan = { homes: [], price: 0 };
+      if (!n || this.nodes.get(n.id) !== n || !hw.access(n) || this.s.ended || this.s.opening) return plan;
+      const free = portLimit(n) - this.neighbors(n).length;
+      const candidates = this.homes()
+        .filter((h) => n.region === h.region && !this.parent(h))
+        .sort((a, b) => dist(n, a) - dist(n, b) || a.id - b.id);
+      for (const h of candidates) {
+        if (plan.homes.length >= free) break;
+        const price = this.linkPrice(n, h);
+        if (!this.canPay(plan.price + price)) continue;
+        plan.homes.push(h);
+        plan.price += price;
+      }
+      return plan;
+    }
+    batchConnect(n) {
+      return this.batchPlan(n).homes.map((h) => this.connect(h, n));
+    }
+    // A DC slot purchases a real specialist and cable, with the ordinary
+    // costs, placement checks, queues, refunds and specialist switching.
+    expandDC(n, job) {
+      if (
+        n?.kind !== "switch" ||
+        this.nodes.get(n.id) !== n ||
+        this.s.ended ||
+        this.s.opening ||
+        !["toy", "game"].includes(job) ||
+        this.neighbors(n).length >= portLimit(n) ||
+        !this.canPay(COST.santa + COST.link)
+      )
+        return null;
+      for (const radius of [150, 210, 275, 340, 410]) {
+        for (let i = 0; i < 16; i++) {
+          const angle = (i * Math.PI) / 8;
+          const x = Math.round((n.x + radius * Math.cos(angle)) / 10) * 10;
+          const y = Math.round((n.y + radius * Math.sin(angle)) / 10) * 10;
+          if (this.regionAt({ x, y })?.index !== n.region || this.placeError("santa", x, y)) continue;
+          const server = this.add("santa", x, y, job);
+          this.connect(n, server);
+          return server;
+        }
+      }
+      return null;
     }
     upgrade(n) {
       if (
@@ -601,7 +751,7 @@ const Network = (() => {
     }
     clearPolicies() {
       for (const n of this.s.nodes)
-        if (n.kind === "router") {
+        if (hw.gateway(n)) {
           for (const key of ["toy", "game"])
             if (this.nodes.get(n.policy[key])?.job !== key) n.policy[key] = 0;
         }
@@ -646,6 +796,12 @@ const Network = (() => {
       this.s.nodes = this.s.nodes.filter((v) => v !== n);
       this.reindex();
       this.clearPolicies();
+      if (this.s.attack?.edge && !this.links.has(this.s.attack.edge)) this.s.attack.edge = 0;
+      for (const o of this.s.orders) {
+        if (!o.lookup?.id) continue;
+        const dns = this.nodes.get(o.lookup.id);
+        if (!dns || !this.parent(dns)) delete o.lookup;
+      }
       // A broken route invalidates the whole round trip, even if on a different hop.
       for (const o of this.s.orders)
         if (o.route.some((id) => !this.links.has(id))) {
@@ -674,6 +830,7 @@ const Network = (() => {
         o.phase = "ready";
       }
       this.s.recovered++;
+      this.report("recovered", o.home, { dst: o.dst });
       this.event("recovered", { id: o.home });
       return true;
     }
@@ -691,6 +848,8 @@ const Network = (() => {
       if (!tech || !this.canPay(tech[2])) return false;
       this.pay(tech[2]);
       this.s.security++;
+      for (const o of this.s.orders) if (o.phase === "waiting") o.retryAt = 0;
+      this.refreshDefense();
       this.revision++;
       return true;
     }
@@ -706,8 +865,15 @@ const Network = (() => {
     queue(n) {
       return this.s.orders.filter((o) => o.at === n.id && o.phase !== "travel");
     }
+    slowdown(e) {
+      if (this.s.time < this.s.slowUntil) return 2;
+      const attack = this.s.attack;
+      if (attack && attack.edge === e.id && attack.until > this.s.time) return attack.factor;
+      return 1;
+    }
     travelTime(e) {
-      return Math.max(0.38, e.len / (305 * (1 + e.level * 0.34)));
+      const speed = { fiber: 4, trunk: 1.6, peer: 1.8, transit: 1.4 }[e.medium] || 1;
+      return Math.max(0.38, e.len / (305 * (1 + e.level * 0.34))) / speed;
     }
     // Topology changes much less often than queue occupancy. Share the
     // local connectivity test between every request until the next edit.
@@ -721,7 +887,7 @@ const Network = (() => {
       const visited = new Set(),
         seen = new Set();
       for (const start of this.s.nodes) {
-        if (start.kind !== "router" || visited.has(start.id) || !this.neighbors(start).length) continue;
+        if (!hw.local(start) || visited.has(start.id) || !this.neighbors(start).length) continue;
         if (seen.has(start.region)) {
           this.contiguous = false;
           break;
@@ -733,7 +899,7 @@ const Network = (() => {
           const n = stack.pop();
           for (const e of this.neighbors(n)) {
             const v = this.nodes.get(other(e, n.id));
-            if (v.kind === "router" && v.region === n.region && !visited.has(v.id)) {
+            if (hw.local(v) && v.region === n.region && !visited.has(v.id)) {
               visited.add(v.id);
               stack.push(v);
             }
@@ -744,14 +910,18 @@ const Network = (() => {
     }
     // Keep separate path labels when two routes have visited different ASes.
     // A shorter path that revisits an AS is not necessarily a valid substitute.
-    route(home, accepted = 0) {
+    route(home, accepted = 0, options = {}) {
       const ingress = this.parent(home);
       if (!ingress) return null;
-      const pinned = accepted || ingress.policy[home.job];
+      const first = this.neighbors(home)[0].id;
+      if (ingress.kind === "santa") {
+        const matches = accepted ? accepted === ingress.id : !ingress.nextJob && home.job === ingress.job;
+        return matches ? { dst: ingress.id, route: [first] } : null;
+      }
       const dynamic = this.s.routing >= 1,
-        transit = this.s.routing >= 2;
+        transit = this.s.routing >= 2 || options.transit;
       const singleLabel = transit && this.contiguousAreas();
-      const seed = { id: ingress.id, cost: 0, areas: [ingress.region], path: [this.neighbors(home)[0].id] };
+      const seed = { id: ingress.id, cost: 0, areas: [ingress.region], path: [first], pin: accepted };
       const labels = new Map([[ingress.id, [seed]]]),
         open = [seed];
       let best = null;
@@ -762,12 +932,18 @@ const Network = (() => {
         if (best && compare(cur, best) >= 0) break;
         if (cur.stale) continue;
         const router = this.nodes.get(cur.id);
+        const pinned = cur.pin || (hw.gateway(router) && !options.automatic ? router.policy[home.job] : 0);
         for (const e of this.adj.get(cur.id)) {
           const v = this.nodes.get(other(e, cur.id));
-          if (v.kind === "home" || cur.path.includes(e.id)) continue;
-          const crossing = router.region !== v.region;
-          if (crossing && ((!transit && cur.areas.length > 1) || cur.areas.includes(v.region))) continue;
-          const areas = crossing ? [...cur.areas, v.region] : cur.areas;
+          if (v.kind === "home" || v.kind === "dns" || cur.path.includes(e.id)) continue;
+          // IX switches frames between different ASes, without adding an AS.
+          // A transit provider adds one regardless of the symbol's map position.
+          const nextArea = hw.area(v);
+          if (v.kind === "transit" && !transit) continue;
+          if (router.kind === "ix" && nextArea === cur.areas.at(-1)) continue;
+          const crossing = nextArea !== null && cur.areas.at(-1) !== nextArea;
+          if (crossing && ((!transit && cur.areas.length > 1) || cur.areas.includes(nextArea))) continue;
+          const areas = crossing ? [...cur.areas, nextArea] : cur.areas;
           if (
             v.kind === "santa" &&
             ((!accepted && (v.nextJob || v.job !== home.job)) || (pinned && pinned !== v.id))
@@ -776,8 +952,10 @@ const Network = (() => {
           const load = dynamic ? this.passengers(e).length : 0;
           const busy = dynamic || v.kind === "santa" ? this.queue(v).length : 0;
           const cost =
-            cur.cost + this.travelTime(e) * (1 + (0.9 * load) / capacity(e)) + service(v) * (1 + busy);
-          const next = { id: v.id, cost, areas, path: [...cur.path, e.id] };
+            cur.cost +
+            this.travelTime(e) * (dynamic ? this.slowdown(e) : 1) * (1 + (0.9 * load) / capacity(e)) +
+            service(v) * (1 + busy);
+          const next = { id: v.id, cost, areas, pin: pinned, path: [...cur.path, e.id] };
           if (v.kind === "santa") {
             const reserved = this.s.orders.filter((o) => o.dst === v.id && !o.gift && o.at !== v.id).length;
             next.cost += reserved * service(v);
@@ -786,8 +964,18 @@ const Network = (() => {
           }
           const previous = labels.get(v.id) || [];
           const dominates = (a, b) =>
-            compare(a, b) <= 0 && (singleLabel || a.areas.every((as) => b.areas.includes(as)));
+            a.pin === b.pin &&
+            compare(a, b) <= 0 &&
+            (singleLabel || a.areas.every((as) => b.areas.includes(as)));
           if (previous.some((a) => dominates(a, next))) continue;
+          if (
+            previous.length &&
+            cur.path.some((id) => {
+              const link = this.links.get(id);
+              return link.a === v.id || link.b === v.id;
+            })
+          )
+            continue;
           for (const old of previous) if (dominates(next, old)) old.stale = true;
           labels.set(v.id, [...previous.filter((a) => !a.stale), next]);
           open.push(next);
@@ -796,7 +984,7 @@ const Network = (() => {
       return best ? { dst: best.id, route: best.path } : null;
     }
     precedes(a, b, n) {
-      if (n.kind === "router" && this.s.routing >= 3 && a.age >= 20 !== b.age >= 20) return a.age >= 20;
+      if (hw.gateway(n) && this.s.routing >= 3 && a.age >= 20 !== b.age >= 20) return a.age >= 20;
       return a.entered < b.entered || (a.entered === b.entered && a.home < b.home);
     }
     request(home) {
@@ -829,8 +1017,10 @@ const Network = (() => {
       if (lost) {
         this.s.lost++;
         this.penalize(3, "パケットロス", o.home, reason);
+        this.report("loss", o.home, { reason, at: o.at });
         this.event("loss", { id: o.home });
       }
+      delete o.lookup;
       Object.assign(o, {
         phase: "waiting",
         edge: null,
@@ -852,9 +1042,10 @@ const Network = (() => {
         this.s.lastDelivery = this.s.time;
         this.s.recent.push(this.s.time);
         this.record(o.home, true);
+        this.report("delivered", o.home, { dst: o.dst, seconds: o.age, hops: o.route.length });
         if (!this.s.sandbox) this.s.points += REWARD;
         this.nodes.get(o.home).ready = this.s.time + Math.max(0.85, 1.65 - this.s.security * 0.14);
-        this.event("delivered", { id: o.home });
+        this.event("delivered", { id: o.home, route: o.route });
         o.phase = "done";
         return;
       }
@@ -870,6 +1061,7 @@ const Network = (() => {
         o.late = true;
         s.late++;
         this.penalize(4, "配達の遅延", o.home, "late");
+        this.report("late", o.home, { at: o.at, edge: o.edge || 0 });
         this.event("late", { id: o.home });
       }
       if (o.age >= TIMEOUT && s.started) {
@@ -880,11 +1072,16 @@ const Network = (() => {
       }
       if (o.phase === "waiting") {
         if (s.time < o.retryAt) return;
-        const r = this.route(this.nodes.get(o.home));
+        if (o.lookup && s.time < o.lookup.until) return;
+        const home = this.nodes.get(o.home);
+        const r = this.needsTLS(home) ? null : this.route(home);
         if (!r) {
+          delete o.lookup;
           o.retryAt = s.time + 0.5;
           return;
         }
+        o.retryAt = 0;
+        if (!this.resolve(home, o, r.route)) return;
         Object.assign(o, r, { phase: "ready" });
       }
       if (o.phase === "travel") {
@@ -922,7 +1119,7 @@ const Network = (() => {
         o.edge = e.id;
         o.phase = "travel";
         o.progress = 0;
-        o.duration = this.travelTime(e) * (s.time < s.slowUntil ? 2 : 1);
+        o.duration = this.travelTime(e) * this.slowdown(e);
       }
     }
     targetCount() {
@@ -1016,30 +1213,101 @@ const Network = (() => {
       if (!site) return false;
       const n = this.add("home", ...site, job);
       if (!n) return false;
+      // Older families keep their contract. New clients gradually ask for
+      // service by name, and every fourth one from the eighth also needs TLS.
+      if (count >= 4) n.named = true;
+      if (count >= 7 && (count + 1) % 4 === 0) n.https = true;
       this.event("home", { id: n.id, region: area.index });
       return true;
     }
+    riskTarget() {
+      const homes = this.homes();
+      const start = (this.s.incidents + this.s.blocked) % (homes.length || 1);
+      for (let i = 0; i < homes.length; i++) {
+        const home = homes[(i + start) % homes.length];
+        if (this.route(home)) return home.id;
+      }
+      return homes[start]?.id || 0;
+    }
+    defense(risk, homeId) {
+      const home = this.nodes.get(homeId);
+      const path = home && this.route(home);
+      const edge = path?.route.at(-1) || 0;
+      if (this.s.security > risk) return { status: "blocked", edge, by: 0 };
+      if ((risk === 0 || risk === 4) && path) {
+        const filters = this.stops(home, path.route).filter((n) => n.kind === "firewall");
+        const block = filters.find((n) => n.filterMode === "block");
+        const limit = filters.find((n) => n.filterMode === "limit");
+        if (risk === 0 && block) return { status: "blocked", edge, by: block.id };
+        if (limit || block) return { status: "limited", edge, by: (limit || block).id };
+      }
+      return { status: "hit", edge, by: 0 };
+    }
+    setFilter(n, mode) {
+      if (
+        n?.kind !== "firewall" ||
+        this.nodes.get(n.id) !== n ||
+        !["monitor", "limit", "block"].includes(mode) ||
+        this.s.ended
+      )
+        return false;
+      n.filterMode = mode;
+      this.revision++;
+      this.refreshDefense();
+      return true;
+    }
+    refreshDefense() {
+      const s = this.s,
+        a = s.attack;
+      if (s.security === TECH.length) s.slowUntil = 0;
+      if (!a || a.until <= s.time || a.status === "blocked" || ![0, 3, 4].includes(a.risk)) return;
+      const { status, by } = this.defense(a.risk, a.home);
+      if (status === "hit" || status === a.status) return;
+      a.status = status;
+      a.factor = status === "blocked" ? 1 : 1.35;
+      if (a.risk === 4) s.slowUntil = 0;
+      this.report("mitigated", a.home, { risk: a.risk, by, amount: 0 });
+      this.event("protected", {
+        text: status === "blocked" ? "悪い子の通信を遮断しました" : "大量通信を制限しました",
+      });
+    }
     threats() {
       const s = this.s;
+      if (s.attack && s.time >= s.attack.until) s.attack = null;
       if (s.sandbox || !s.started) return;
-      const tech = TECH[s.risk];
       if (!s.announced && s.time >= s.nextRisk - 15) {
         s.announced = true;
-        if (s.security <= s.risk) this.event("warning", { text: tech[3] + "の予兆", id: s.risk });
+        s.warningHome = this.riskTarget();
+        if (s.security <= s.risk) this.event("warning", { id: s.warningHome, risk: s.risk });
       }
       if (s.time < s.nextRisk) return;
-      if (s.security > s.risk) {
-        s.blocked++;
-        this.event("protected", { text: tech[0] + "で防御しました" });
-      } else {
-        s.incidents++;
-        this.penalize(8 + s.risk * 2, tech[3]);
-        if (s.risk === 4) s.slowUntil = s.time + 12;
-        this.event("incident", { text: tech[3] + "　評判 −" + (8 + s.risk * 2) });
-      }
+      this.badKid(s.risk, s.warningHome || this.riskTarget());
+      s.warningHome = 0;
       s.announced = false;
       s.nextRisk = s.time + 65;
       s.risk = (s.risk + 1) % TECH.length;
+    }
+    badKid(risk, home) {
+      const s = this.s,
+        tech = TECH[risk];
+      const { status, edge, by } = this.defense(risk, home);
+      const amount = status === "blocked" ? 0 : status === "limited" ? 4 : 8 + risk * 2;
+      const factor = status === "limited" ? 1.35 : risk === 0 && amount ? 3 : 1;
+      s.attack = { risk, home, status, edge, factor, until: s.time + 12 };
+      this.report(status, home, { risk, amount: s.sandbox ? 0 : amount, by });
+      if (!amount) {
+        s.blocked++;
+        this.event("protected", { id: home, text: (by ? "FW " + by : tech[0]) + " で防御しました" });
+      } else {
+        s.incidents++;
+        this.penalize(amount, tech[3]);
+        if (risk === 4 && status === "hit") s.slowUntil = s.time + 12;
+        const result = status === "limited" ? "受信制限で被害を軽減" : HAZARDS[risk];
+        this.event("incident", {
+          id: home,
+          text: "悪い子の" + result + (s.sandbox ? "" : "　評判 −" + amount),
+        });
+      }
     }
     tick() {
       const s = this.s;
@@ -1066,6 +1334,53 @@ const Network = (() => {
       }
       this.threats();
     }
+  }
+  function validRecords(game, homes) {
+    const s = game.s;
+    const count = (n) => Number.isSafeInteger(n) && n >= 0;
+    const riskIndex = (r) => count(r) && r < TECH.length;
+    const result = ["hit", "blocked", "limited"];
+    if (
+      !count(s.queries) ||
+      !count(s.cacheHits) ||
+      s.cacheHits > s.queries ||
+      (s.warningHome !== 0 && !homes.has(s.warningHome))
+    )
+      return false;
+    const a = s.attack;
+    if (
+      a &&
+      (!riskIndex(a.risk) ||
+        !result.includes(a.status) ||
+        (a.home !== 0 && !homes.has(a.home)) ||
+        (a.edge !== 0 && !game.links.has(a.edge)) ||
+        ![1, 1.35, 3].includes(a.factor) ||
+        !Number.isFinite(a.until))
+    )
+      return false;
+    if (!Array.isArray(s.log) || s.log.length > 60) return false;
+    let previous = 0;
+    for (const entry of s.log) {
+      if (
+        !entry ||
+        !Number.isFinite(entry.time) ||
+        entry.time < previous ||
+        entry.time > s.time ||
+        (entry.home !== 0 && !homes.has(entry.home))
+      )
+        return false;
+      previous = entry.time;
+      if (result.includes(entry.type) || entry.type === "mitigated") {
+        if (!riskIndex(entry.risk) || !count(entry.amount) || !count(entry.by)) return false;
+      } else if (entry.type === "delivered") {
+        if (!count(entry.dst) || !count(entry.hops) || !Number.isFinite(entry.seconds)) return false;
+      } else if (entry.type === "loss") {
+        if (!["timeout", "full", "removed"].includes(entry.reason) || !count(entry.at)) return false;
+      } else if (entry.type === "late") {
+        if (!count(entry.at) || !count(entry.edge)) return false;
+      } else if (entry.type !== "recovered" || !count(entry.dst)) return false;
+    }
+    return true;
   }
   // Reject incomplete or stale saves before passing their identifiers and
   // coordinates to the renderer. Keep the two modes independent.
@@ -1164,14 +1479,23 @@ const Network = (() => {
     for (const n of state.nodes) {
       if (
         !validPoint(n) ||
-        !["santa", "router", "home"].includes(n.kind) ||
+        !(["santa", "home"].includes(n.kind) || hw.device(n)) ||
         !n.policy ||
         !Number.isFinite(n.ready)
       )
         return null;
       if (![n.policy.toy, n.policy.game].every((id) => Number.isSafeInteger(id) && id >= 0)) return null;
-      if (n.kind !== "router" && !["toy", "game"].includes(n.job)) return null;
-      if (n.nextJob && !["toy", "game"].includes(n.nextJob)) return null;
+      if (!hw.device(n) && !["toy", "game"].includes(n.job)) return null;
+      if (hw.device(n) && n.job != null) return null;
+      if (n.nextJob && (n.kind !== "santa" || !["toy", "game"].includes(n.nextJob))) return null;
+      if (
+        [n.https, n.named].some(
+          (flag) => flag !== undefined && (n.kind !== "home" || typeof flag !== "boolean"),
+        )
+      )
+        return null;
+      if (n.kind === "firewall" && !["monitor", "limit", "block"].includes(n.filterMode)) return null;
+      if (n.kind === "dns" && (!n.cache || ![n.cache.toy, n.cache.game].every(Number.isFinite))) return null;
       if (!Number.isSafeInteger(n.region) || n.region < 0 || n.region >= state.regions) return null;
       const a = region(n.region);
       if (Math.abs(a.x - n.x) >= AREA_W / 2 || Math.abs(a.y - n.y) >= AREA_H / 2) return null;
@@ -1190,9 +1514,8 @@ const Network = (() => {
       pairs.add(pair);
       const a = nodeMap.get(e.a),
         b = nodeMap.get(e.b);
-      if (!a || !b || a === b || e.kind !== "link" || (a.kind !== "router" && b.kind !== "router"))
-        return null;
-      if (a.region !== b.region && (a.kind !== "router" || b.kind !== "router")) return null;
+      if (!a || !b || a === b || e.kind !== "link" || hw.pairError(a, b)) return null;
+      if (e.medium !== hw.medium(a, b)) return null;
       if (
         !Array.isArray(e.path) ||
         e.path.length < 2 ||
@@ -1212,12 +1535,31 @@ const Network = (() => {
     // v3 saves made before the specialist hint did not have this flag.
     state.consoleIntroduced = state.consoleIntroduced === true;
     const game = new Game(state);
-    if (state.nodes.some((n) => game.neighbors(n).length > portLimit(n))) return null;
+    for (const n of state.nodes) {
+      const peers = [];
+      for (const edge of game.neighbors(n)) {
+        const peer = game.nodes.get(other(edge, n.id));
+        if (hw.socketError(n, peer, peers)) return null;
+        peers.push(peer);
+      }
+    }
+    if (!validRecords(game, homes)) return null;
     const pendingHomes = new Set();
     for (const order of state.orders) {
       if (!order || !homes.has(order.home) || pendingHomes.has(order.home) || !nodeMap.has(order.at))
         return null;
       pendingHomes.add(order.home);
+      if (order.lookup) {
+        const { id, hit, until } = order.lookup;
+        if (
+          order.phase !== "waiting" ||
+          !nodeMap.get(order.home).named ||
+          (id !== 0 && nodeMap.get(id)?.kind !== "dns") ||
+          typeof hit !== "boolean" ||
+          !Number.isFinite(until)
+        )
+          return null;
+      }
       if (
         !["waiting", "ready", "queued", "working", "travel"].includes(order.phase) ||
         !Number.isFinite(order.age)
@@ -1240,14 +1582,22 @@ const Network = (() => {
           at = other(e, at);
           if (visited.has(at)) return null;
           visited.add(at);
+          if (
+            at !== order.home &&
+            at !== order.dst &&
+            (!hw.device(nodeMap.get(at)) || nodeMap.get(at).kind === "dns")
+          )
+            return null;
         }
+        const areas = game.asPath(
+          nodeMap.get(order.home),
+          order.gift ? order.route.slice().reverse() : order.route,
+        );
+        if (areas.length !== new Set(areas).size || (state.routing < 2 && areas.length > 2)) return null;
         if (at !== (order.gift ? order.home : order.dst)) return null;
         if (!order.gift && nodeMap.get(order.home).job !== nodeMap.get(order.dst).job) return null;
       }
-      if (
-        order.phase === "travel" &&
-        (!game.links.has(order.edge) || order.route[order.step] !== order.edge)
-      )
+      if (order.phase === "travel" && (!game.links.has(order.edge) || order.route[order.step] !== order.edge))
         return null;
       if (
         ["travel", "working"].includes(order.phase) &&
@@ -1261,7 +1611,9 @@ const Network = (() => {
         (state.lastPenalty.home !== undefined && game.nodes.get(state.lastPenalty.home)?.kind !== "home") ||
         (state.lastPenalty.reason !== undefined &&
           !["removed", "full", "late", "timeout"].includes(state.lastPenalty.reason)) ||
-        !["パケットロス", "配達の遅延", ...TECH.map((t) => t[3])].includes(state.lastPenalty.cause))
+        !["パケットロス", "配達の遅延", "不正アクセス", ...TECH.map((t) => t[3])].includes(
+          state.lastPenalty.cause,
+        ))
     )
       return null;
     state.events = [];
@@ -1280,10 +1632,13 @@ const Network = (() => {
   }
   return {
     Game,
+    hw,
+    devices,
     fresh,
     restore,
     empty,
     TECH,
+    HAZARDS,
     ROUTING,
     asName,
     region,

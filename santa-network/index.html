@@ -16,7 +16,7 @@
         id="map"
         xmlns="http://www.w3.org/2000/svg"
         role="application"
-        aria-label="配送マップ。子供の家からルーターへドラッグ、または両端を順に選ぶと回線をつなげます。"
+        aria-label="配送マップ。子供の家からルーターかサンタへドラッグ、または両端を順に選ぶと回線をつなげます。"
       >
         <g id="terrain"></g>
         <g id="regions" aria-hidden="true"></g>
@@ -71,6 +71,10 @@
       </button>
       <div id="dock" hidden>
         <nav id="specialties" aria-label="サンタの専門" hidden></nav>
+        <nav id="hardware" aria-label="ネットワーク設備" hidden>
+          <div id="deviceList"></div>
+          <p id="deviceHint"></p>
+        </nav>
         <nav id="tools" aria-label="建設ツール"></nav>
       </div>
       <button class="help" data-act="help" title="遊び方（?）" aria-label="遊び方">
@@ -99,7 +103,10 @@
     <script src="assets/references.js"></script>
     <script src="assets/icons.js"></script>
     <script src="assets/sounds.js"></script>
+    <script src="equipment.js"></script>
     <script src="engine.js"></script>
+    <script src="diagnostics.js"></script>
+    <script src="practice.js"></script>
     <script src="map.js"></script>
     <script src="reports.js"></script>
     <script src="selection.js"></script>

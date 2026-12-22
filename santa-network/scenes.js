@@ -12,10 +12,12 @@ const Results = (() => {
     const penalty = s.lastPenalty;
     const home = lastHome();
     if (!penalty) return "評判が 0 になりました";
-    if (!home) return TECH.some((t) => penalty.cause === t[3]) ? "配送網全体" : "";
+    if (!home)
+      return penalty.cause === "不正アクセス" || TECH.some((t) => penalty.cause === t[3]) ? "配送網全体" : "";
     if (penalty.reason === "removed") return "配達中の回線を撤去";
     if (penalty.reason === "full") return "待ち列が満杯";
-    if (!game.parent(home)) return "ルーター未接続";
+    if (!game.parent(home)) return "家が未接続";
+    if (game.needsTLS(home)) return "HTTPS の指定に TLS が未導入";
     if (!game.route(home)) return "配送経路なし";
     if (penalty.reason === "timeout") return "62 秒で時間切れ";
     if (penalty.reason === "late") return "35 秒を超過";
@@ -77,9 +79,7 @@ const Results = (() => {
       const end = board.local(h);
       const nearest =
         game.parent(h) ||
-        s.nodes
-          .filter((n) => n.kind === "router")
-          .sort((a, b) => Network.dist(h, a) - Network.dist(h, b))[0];
+        s.nodes.filter((n) => n.kind === "router").sort((a, b) => Network.dist(h, a) - Network.dist(h, b))[0];
       const gateway = board.local(nearest || h);
       const close = Math.min(
         areaW / (Math.abs(end.x - gateway.x) + 260),
@@ -341,7 +341,8 @@ const Research = (() => {
   };
   let topic = "ip";
   function next() {
-    if (atRisk()) return "security-" + s.risk;
+    if (atRisk()) return "security-" + (riskNow()?.risk ?? s.risk);
+    if (game.homes().some((h) => game.needsTLS(h))) return "security-1";
     const side = s.security < TECH.length ? "security" : "routing";
     return side + "-" + Math.min(s[side], paths[side].steps.length - 1);
   }
@@ -404,10 +405,17 @@ const Research = (() => {
       k === "security"
         ? `<span class="demand">${icon("addhome")}配達10件からの需要　×${(1 + i * 0.2).toFixed(1)} ${icon("arrow-right")} <b>×${(1 + (i + 1) * 0.2).toFixed(1)}</b></span>`
         : "";
-    const detail = k === "security" ? desc + "を防ぎます。" : desc;
-    const toll = s.sandbox
-      ? ""
-      : `<span class="toll">${icon("coin")}${format(cost)}<small>pt</small></span>`;
+    const detail =
+      k === "security"
+        ? [
+            "悪い子の大量の手紙（DoS）を網全体で遮断し、サンタ側の混雑を防ぎます。",
+            "HTTP を HTTPS に切り替え、手紙の盗み見を防ぎます。鍵のある家にも配達できます。",
+            "信頼できる照合値と比べ、プレゼントの破損を見つけます。",
+            "DNS の応答を検証して、偽の宛先を見分けます。通信の保護には TLS を使います。",
+            "複数の送信元からの大量通信を抑え、配送網全体の低速化を防ぎます。",
+          ][i]
+        : desc;
+    const toll = s.sandbox ? "" : `<span class="toll">${icon("coin")}${format(cost)}<small>pt</small></span>`;
     const buy = known
       ? `<span class="researched">${icon("check")}導入済み</span>`
       : locked
@@ -502,15 +510,15 @@ const Handbook = (() => {
       "家からルーターへ",
       "connect",
       "子供の家からルーターへ線を引きます。家とルーターを順に押しても接続できます。",
-      "サンタ側の回線は接続済み。最初の1本は無料です。",
+      "最初の1本は無料です。家からサンタに直接つないでも配達できます。直結はサンタ1人につき1軒までです。",
     ],
     [
       "mail",
       "配達",
       "手紙とプレゼント",
       "ip",
-      "手紙を受け取ったサンタがプレゼントを作ります。子供の家に届くと 10 pt。1軒が同時に出せる手紙は1通です。",
-      "配達が3件、6件、10件になると、新しい家が現れます。",
+      "家（クライアント）からサンタ（サーバー）へ手紙でリクエスト。プレゼントが応答のパケットです。1軒につき手紙は1通まで、家に戻ると 10 pt です。",
+      "3件で中継点が解放されます。「ルーター」を押して設備を選び、家とサンタの間に置いて両側に線を引きましょう。",
     ],
     [
       "santa",
@@ -518,7 +526,7 @@ const Handbook = (() => {
       "専門のサンタを増やす",
       "specialists",
       "初めてゲーム機の注文が来たら、光る「サンタ」から「ゲーム機」を選びます。地図に置いて、ルーターにつなぎます。",
-      "6件配達すると設置できます。10件目からゲーム機の注文が来ます。",
+      "6件でサンタと DC スイッチが解放。10件目からゲーム機の注文が来ます。DC スイッチの「PC 増設」で配線もまとめて行えます。",
     ],
     [
       "routerfill",
@@ -526,7 +534,7 @@ const Handbook = (() => {
       "転送先と処理能力",
       "routing-0",
       "機器の周りに並ぶ点は待ち列です。点が増えたら機器を強化するか、ルーターで希望品ごとの転送先を変えます。",
-      "接続済みの家から別のルーターへ線を引くと、回線の強さを保ってつなぎ替えられます。",
+      "家の「配送テスト」で混雑箇所を確認できます。家から別の設備へ線を引くと、回線の強さを保ってつなぎ替えられます。",
     ],
     [
       "eraser",
@@ -534,7 +542,7 @@ const Handbook = (() => {
       "赤い輪が一周するまで長押し",
       "remove",
       "上向きの矢印で強化、消しゴムの長押しで撤去します。回線を選んだときと、地図を縮めたときは画面下に操作が並びます。",
-      "返金とロスは画面下に出ます。途中で離すと中止です。",
+      "返金とロスは画面下に出ます。途中で離すと中止です。空きポートがあれば、ルーターの選択中に近くの家をまとめて接続できます。",
     ],
     [
       "map",
@@ -542,15 +550,15 @@ const Handbook = (() => {
       "地域どうしをつなぐ",
       "routing-1",
       "9軒目から新しい地域が加わります。家と同じ地域にルーターを置き、隣の地域のルーターとつなぎます。",
-      "地域をまたぐ回線は青緑の二重線です。研究で BGP-4 を導入すると、別の地域を経由できます。",
+      "ISP 同士を IX で結ぶと直接交換できます。中継 AS 経由には BGP-4 が必要です。3地域目から家 → ONU → OLT → ISP と光回線を引けます。",
     ],
     [
       "flask-conical",
       "研究",
       "経路制御とセキュリティ",
       "security-0",
-      "配達6件で研究が開きます。下の IP から左は経路、右は防御です。技術を選ぶと、導入後の動きを確認できます。",
-      "防御を強化すると障害を防げます。信頼も上がり、家が早く増えます。",
+      "配達6件で研究が開きます。左は経路、右は防御。悪い子の大量の手紙には経路上の FW や研究で対処します。強い検査ほど転送に時間がかかります。",
+      "鍵のある家には TLS で HTTPS を提供します。DNS はサンタの名前から宛先を調べ、結果を一時保存します。防御の研究で需要も増えます。",
     ],
     [
       "heartfull",
@@ -558,7 +566,7 @@ const Handbook = (() => {
       "評判を守る",
       "reputation",
       "35秒で遅延（−4）、62秒で時間切れ。ロス1件は−3、障害は−8〜16。評判が0で配送終了です。",
-      "サンドボックスは予算と評判が無制限。通常の配送網とは別に保存します。",
+      "所持ポイント → 配送ログで原因を確認できます。サンドボックスは予算と評判が無制限で、通常の配送網とは別に保存します。",
     ],
     ["mouse-pointer-2", "操作キー", "キーボードとマウス"],
   ];
@@ -627,7 +635,11 @@ const Handbook = (() => {
             ? `${demonstrate(topic)}${title}<p>${body}</p><p>${detail}</p>`
             : title + shortcuts()
           : title + topic;
-        return `<section id="chapter${i}" ${i ? "hidden" : ""}>${content}</section>`;
+        const trial = help && Object.entries(Practice.topics).find(([, lesson]) => lesson.chapter === i);
+        const tryIt = trial
+          ? `<button class="tryMap" data-practice="${trial[0]}">${icon("playfull")}練習　${trial[1].title}</button>`
+          : "";
+        return `<section id="chapter${i}" ${i ? "hidden" : ""}>${content}${tryIt}</section>`;
       })
       .join("");
     return `<button data-act="close" aria-label="閉じる" class="close">${icon("x")}</button>

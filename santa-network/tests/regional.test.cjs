@@ -195,9 +195,10 @@ test("a failed change of gateway leaves all connections, money and live orders u
   for (let i = 0; i < 6; i++) g.connect(local, g.add("home", 970, 110 + i * 55, "game", true));
   g.openRegion();
   const far = g.add("router", 1460, 650);
+  assert.ok(g.connect(t, g.add("home", 220, 180, "toy", true)));
   g.tick();
   const original = JSON.stringify(g.s);
-  for (const p of [far, local, t, h, r, null]) {
+  for (const p of [far, local, t, { ...t }, h, r, null]) {
     assert.ok(g.wireError(h, p));
     assert.equal(g.wire(h, p), null);
     assert.equal(JSON.stringify(g.s), original);

@@ -21,7 +21,7 @@ test("the portable HTML is self-contained, reproducible and has no visible title
     .filter((f) => f.endsWith(".txt"));
   assert.equal(page.match(/<details>/g).length, licenseFiles.length + 4);
   const scripts = [...page.matchAll(/<script>([\s\S]*?)<\/script>/g)];
-  assert.equal(scripts.length, 8);
+  assert.equal(scripts.length, 11);
   for (const [, script] of scripts) assert.doesNotThrow(() => new Script(script));
 });
 
@@ -31,11 +31,12 @@ test("every directly referenced icon and security level has an inline SVG symbol
   const ids = new Set(symbols);
   assert.equal(ids.size, symbols.length);
   const references = Array.from(page.matchAll(/(?:icon\(|use\(|data-icon=)"([a-z0-9-]+)"/g), (m) => m[1]);
-  const { TECH, ROUTING } = require("../engine.js");
+  const { TECH, ROUTING, devices } = require("../engine.js");
   const tech = TECH.concat(ROUTING);
   for (const name of [
     ...references,
     ...tech.map((t) => t[4]),
+    ...Object.values(devices).map((d) => d.icon),
     "toy",
     "game",
     "cabin",

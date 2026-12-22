@@ -1428,8 +1428,13 @@ dialog[data-view="areas"] > .secondary {
     font-size: 15px;
   }
   .tool kbd,
-  .tool .fold {
+  .tool[data-tool="santa"] .fold {
     display: none;
+  }
+  .tool[data-tool="router"] .fold {
+    left: 4px;
+    width: 10px;
+    height: 10px;
   }
   .tool .price {
     font-size: 11px;
@@ -1619,6 +1624,13 @@ dialog[data-view="areas"] > .secondary {
     font-size: 10px;
     gap: 5px;
   }
+  #risk {
+    top: calc(var(--top) + 33px);
+    font-size: 11px;
+    line-height: 28px;
+    padding-inline: 8px;
+  }
+  #risk .icon { width: 17px; height: 17px; }
   .advanced #ticks {
     width: 65px;
   }
@@ -2204,4 +2216,204 @@ dialog[data-view="stats"] .close {
   .shelf .zoom {
     visibility: hidden;
   }
+}
+
+/* The router keeps its original shortcut and direct drag. The extra equipment
+   opens in the same place and visual style as the two Santa specialties. */
+.tool.short.hasChoice .fold { color: var(--amber); }
+#hardware {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: calc(100% + 8px);
+  background: var(--deep);
+  color: white;
+  padding: 3px;
+  border-radius: 4px;
+  box-shadow: 0 2px 0 #14232c, 0 5px 9px #142a351e;
+  width: max-content;
+  max-width: min(calc(100vw - 20px), 548px);
+}
+#deviceList {
+  display: grid;
+  grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
+  gap: 2px;
+}
+#deviceList button {
+  justify-content: flex-start;
+  min-width: 0;
+  min-height: 52px;
+  padding: 5px 12px;
+  background: var(--slot);
+  font-size: 13px;
+  text-align: left;
+  touch-action: none;
+  gap: 8px;
+}
+#deviceList button:hover:enabled, #deviceList button[aria-pressed="true"] {
+  background: #435864;
+}
+#deviceList button[aria-pressed="true"] {
+  box-shadow: inset 0 -3px var(--amber);
+}
+#deviceList button:focus-visible {
+  outline-offset: -2px;
+}
+#deviceList button .icon {
+  width: 24px;
+  height: 24px;
+  color: #d7e6ec;
+}
+#deviceList small {
+  display: block;
+  color: var(--amber);
+  font-size: 12px;
+}
+#deviceHint {
+  margin: 0;
+  padding: 7px 10px 5px;
+  font-size: 12px;
+  width: 0;
+  min-width: 100%;
+  min-height: calc(2.8em + 12px);
+  line-height: 1.4;
+  display: grid;
+  place-items: center;
+  text-align: center;
+  white-space: normal;
+  color: #c5d9e2;
+}
+#dock.lifting #hardware {
+  opacity: 0.08;
+  pointer-events: none;
+}
+@media (max-width: 580px) {
+  #hardware { width: min(390px, calc(100vw - 16px)); }
+  #deviceList { grid-template-columns: repeat(min(3, var(--cols)), minmax(0, 1fr)); }
+  #deviceList button {
+    padding: 5px;
+    gap: 5px;
+    font-size: 11px;
+    min-height: 44px;
+    justify-content: center;
+  }
+  #deviceList button .icon { width: 18px; height: 18px; }
+  #deviceList small, #deviceHint { font-size: 11px; }
+}
+@media (max-height: 470px) {
+  #deviceList button { min-height: 39px; padding-block: 2px; font-size: 11px; }
+  #deviceHint { padding: 4px; font-size: 11px; min-height: calc(2.8em + 8px); }
+}
+.track.attacked:not(.removing) .rail { stroke: #b24a74; }
+.track.attacked .motion { stroke: #ffdb92; }
+
+/* The journal shares the existing time and wish filters with the graph. */
+.outstanding h3.logTabs {
+  gap: 17px;
+  padding-bottom: 0;
+}
+.logTabs button {
+  min-height: 42px;
+  color: var(--muted);
+  border-radius: 0;
+  border-bottom: 3px solid transparent;
+}
+.logTabs button[aria-pressed="true"] { border-color: var(--mint); color: white; }
+.logEntry {
+  display: grid;
+  grid-template-columns: 22px minmax(62px, auto) 1fr 16px;
+  gap: 9px;
+  text-align: left;
+  width: 100%;
+  border-bottom: 1px solid #344d58;
+  min-height: 45px;
+  padding: 6px 3px;
+  font-size: 13px;
+  line-height: 1.55;
+}
+.logEntry .icon { color: var(--muted); width: 18px; }
+.logEntry.good .icon:first-child { color: var(--mint); }
+.logEntry.bad .icon:first-child { color: var(--amber); }
+.logEntry time { color: var(--muted); font-size: 12px; }
+.logEntry:disabled, .waitEntry:disabled { opacity: 1; }
+.logEntry:focus-visible { outline-offset: -2px; }
+.stageMemo {
+  margin-top: 14px;
+  border-left: 3px solid var(--mint);
+  padding: 2px 12px;
+  white-space: normal;
+  line-height: 1.4;
+}
+.stageMemo b { color: var(--mint); font-size: 13px; }
+.stageMemo p { color: #c3d4dc; margin: 3px 0 0; font-size: 12px; line-height: 1.55; }
+dialog[data-view="probe"] {
+  width: min(508px, calc(100vw - 22px));
+  padding: 20px 24px;
+  overflow-wrap: anywhere;
+  scrollbar-width: thin;
+}
+dialog[data-view="probe"]::backdrop { background: #1c303d38; }
+dialog[data-view="probe"] > h2 { margin-bottom: 12px; }
+.testHeading, .testHeading span, .pathInfo, .lookupInfo {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.testHeading { justify-content: space-between; margin-bottom: 14px; }
+.testHeading span .icon { width: 24px; height: 24px; }
+.testResult {
+  background: #fff0dc;
+  border-left: 3px solid #d48a20;
+  padding: 10px 13px;
+  margin-bottom: 13px;
+}
+.testResult.ready { background: #dff3ea; border-color: var(--safe); }
+.testResult p { margin: 3px 0 0; line-height: 1.55; }
+.testResult button {
+  padding: 7px 10px;
+  margin-top: 8px;
+  font-size: 13px;
+  color: white;
+  background: var(--deep);
+}
+.pathInfo, .lookupInfo {
+  flex-wrap: wrap;
+  color: var(--muted);
+  font-size: 12px;
+  margin: 6px 0;
+}
+.pathInfo span, .lookupInfo span { margin-left: auto; }
+.pathInfo .icon, .lookupInfo .icon, .testResult .icon { width: 17px; height: 17px; }
+.testHops { margin: 11px 0; padding: 0; list-style: none; border-top: 1px solid var(--edge); }
+.testHops button {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) minmax(76px, 1fr) max-content;
+  min-height: 36px;
+  text-align: left;
+  font-size: 13px;
+  line-height: 1.4;
+  padding-inline: 6px;
+  gap: 8px;
+}
+.testHops .testLine { font-size: 12px; color: var(--muted); }
+.testHops .testNode { background: #e6eff0; }
+.testHops button span { font-size: 12px; text-align: right; }
+.testHops button b { min-width: 57px; text-align: right; }
+.testHops .icon { width: 20px; height: 20px; }
+@media (hover:hover) {
+  .testHops button:hover { background: #d5e6ea; }
+  .logEntry:enabled:hover, .waitEntry:enabled:hover { background: #2f4653; }
+}
+@media (max-width: 500px) {
+  .logEntry { gap: 6px; font-size: 12px; grid-template-columns: 18px 51px 1fr 13px; }
+  .logEntry time { font-size: 10px; }
+  .logEntry .icon { width: 15px; }
+  dialog[data-view="probe"] { padding: 15px 12px; }
+  .testHops button { font-size: 12px; gap: 4px; padding-inline: 3px; grid-template-columns: 18px minmax(85px, 1fr) 80px 50px; }
+  .testHops .icon { width: 17px; }
+  .testHops button span, .testHops .testLine { font-size: 11px; }
+  .testHops button b { min-width: auto; font-size: 11px; }
+  .testHeading { font-size: 12px; }
+  .testResult { font-size: 13px; }
 }

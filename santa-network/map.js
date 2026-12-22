@@ -1,7 +1,6 @@
 "use strict";
 const $ = (id) => document.getElementById(id);
-const icon = (name, cls = "") =>
-  `<svg aria-hidden="true" class="icon ${cls}"><use href="#i-${name}"/></svg>`;
+const icon = (name, cls = "") => `<svg aria-hidden="true" class="icon ${cls}"><use href="#i-${name}"/></svg>`;
 const use = (name, x, y, size, color = "currentColor", sw = 2.1) =>
   `<use href="#i-${name}" x="${x - size / 2}" y="${y - size / 2}" width="${size}" height="${size}" color="${color}" stroke-width="${sw}"/>`;
 const INK = "#273944",
@@ -32,11 +31,18 @@ function curved(points) {
   return path + " L" + xy(points.at(-1));
 }
 const nodeName = (n) =>
-  n.kind === "router"
-    ? "ルーター " + n.id
+  Network.hw.device(n)
+    ? Network.devices[n.kind].label + " " + n.id
     : n.kind === "home"
       ? "子供の家 " + n.id
       : Network.name(n.job) + "サンタ";
+// A temporary sender badge keeps the original house, wish and wiring intact.
+const prankster = `<g class="prankster" aria-hidden="true">
+  <circle r="17" fill="#fff"/>
+  <path d="M-13 -14L-5 -9Q0 -11 5 -9L13 -14L12 -2Q16 12 0 14Q-16 12 -12 -2Z" fill="#713f87" stroke="#482b60" stroke-width="1.8" stroke-linejoin="round"/>
+  <path d="M-9 -4L-2 -1Q-4 5 -9 -4M9 -4L2 -1Q4 5 9 -4" fill="#fff"/>
+  <path d="M-5 6Q1 10 6 4" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"/>
+</g>`;
 const packet = (gift) =>
   gift
     ? `<rect x="-10" y="-6" width="20" height="16" rx="3" fill="#fff"/>${use("giftfull", 0, 0, 26, "#f9b338")}${use("gift", 0, 0, 26, INK, 1.8)}`
@@ -565,6 +571,9 @@ class Board {
   appearance(e) {
     const a = this.g.nodes.get(e.a),
       b = this.g.nodes.get(e.b);
+    if (e.medium === "fiber") return "#078db1";
+    if (e.medium === "peer") return "#16845e";
+    if (e.medium === "transit") return "#8055ad";
     return this.g.peering(e) ? "#2c8895" : COLORS[a.job || b.job || "trunk"];
   }
   intro() {
@@ -646,6 +655,19 @@ class Board {
         <rect x="-19" y="3" width="38" height="14" rx="5" fill="${INK}"/>
         <circle cx="-10" cy="10" r="2.5" fill="${led}"/><circle cx="-2" cy="10" r="2.5" fill="${led}"/>
         <rect x="7" y="8.3" width="7" height="3.4" rx="1.7" fill="white"/>`;
+    } else if (Network.hw.device(n)) {
+      const spec = Network.devices[n.kind];
+      label = spec.label;
+      labelY = 55;
+      rad = 39;
+      const short = { switch: "SW", transit: "AS", border: "DC", relay: "中継" }[n.kind] || label;
+      html = `<rect class="halo" x="-40" y="-40" width="80" height="80" rx="24" fill="#c9dce1"/>
+        <rect x="-29" y="-25" width="58" height="58" rx="15" fill="${spec.color}" stroke="${INK}" stroke-width="3.5"/>
+        <rect x="-29" y="-29" width="58" height="57" rx="15" fill="white" stroke="${INK}" stroke-width="3.5"/>
+        ${use(spec.icon, 0, -9, 27, spec.color, 2.5)}
+        <rect x="-22" y="6" width="44" height="17" rx="5" fill="${spec.color}"/>
+        <text y="19" font-weight="820" font-size="13" fill="#fff" text-anchor="middle">${short}</text>
+        <circle cx="-22" cy="-21" r="4" fill="${led}" stroke="white" stroke-width="1.75"/>`;
     } else {
       label = "サンタ";
       labelY = 66;
@@ -662,16 +684,15 @@ class Board {
     if (this.tall) labelY = kind === "home" ? 47 : 5;
     if (n.level)
       html += `<g transform="translate(24 -27)"><circle r="11" fill="${INK}" stroke="white" stroke-width="2"/><text text-anchor="middle" fill="white" y="4" font-size="12" font-weight="900">${n.level + 1}</text></g>`;
-    const meter =
-      kind === "router"
-        ? `<path d="M0 -35 H15Q35 -35 35 -15V16Q35 37 15 37H-15Q-35 37 -35 16V-15Q-35 -35 -15 -35Z"`
-        : `<circle r="${rad}" transform="rotate(-90)"`;
-    const mark =
-      kind === "router"
-        ? `<rect width="49" height="49" x="-24.5" y="-24.5" rx="7" fill="white" stroke="${INK}" stroke-width="12"/>`
-        : kind === "home"
-          ? `<circle r="20" fill="${c}" stroke="white" stroke-width="5"/>`
-          : `<circle r="34" stroke="${c}" fill="white" stroke-width="9"/>${use("santa", 0, 0, 50)}`;
+    const meter = Network.hw.device(n)
+      ? `<path d="M0 -35 H15Q35 -35 35 -15V16Q35 37 15 37H-15Q-35 37 -35 16V-15Q-35 -35 -15 -35Z"`
+      : `<circle r="${rad}" transform="rotate(-90)"`;
+    const mark = Network.hw.device(n)
+      ? `<rect width="49" height="49" x="-24.5" y="-24.5" rx="7" fill="white" stroke="${Network.devices[kind].color}" stroke-width="12"/>
+            ${kind === "router" ? "" : use(Network.devices[kind].icon, 0, 0, 32, Network.devices[kind].color)}`
+      : kind === "home"
+        ? `<circle r="20" fill="${c}" stroke="white" stroke-width="5"/>`
+        : `<circle r="34" stroke="${c}" fill="white" stroke-width="9"/>${use("santa", 0, 0, 50)}`;
     return `<g class="station ${kind} ${free ? "free" : ""}" id="node${n.id}" data-id="${n.id}" role="button" tabindex="0" aria-label="${nodeName(n)}${kind === "home" ? "・" + Network.name(n.job) : ""}" transform="${tr(this.local(n))} scale(${this.unit})">
         <g class="symbol">${mark}</g>
         <g class="body"><circle r="${rad}" fill="transparent"/>${html}
@@ -1012,6 +1033,11 @@ class Board {
       }
     for (const [id, p] of this.paths) {
       const dir = directions.get(id);
+      const congested = this.g.slowdown(this.g.links.get(id)) > 1;
+      if (congested !== p.congested) {
+        p.el.classList.toggle("attacked", congested);
+        p.congested = congested;
+      }
       if (dir !== p.dir || !p.init) {
         p.init = true;
         p.dir = dir;
@@ -1019,6 +1045,12 @@ class Board {
         p.motion.style.animationDirection = dir ? "reverse" : "normal";
       }
     }
+    const state = this.g.s;
+    const suspect = state.announced
+      ? state.warningHome
+      : state.attack?.status !== "blocked" && state.attack?.until > state.time
+        ? state.attack.home
+        : 0;
     for (const data of this.dials) {
       const { n, meter, queue } = data,
         home = n.kind === "home";
@@ -1039,15 +1071,33 @@ class Board {
       }
       const count = list.filter((o) => o.phase !== "working").length;
       const stuck = home && o?.phase === "waiting" && o.retryAt > 0 && !!this.g.neighbors(n).length;
-      const key = count + ":" + stuck + ":" + !!o?.late;
+      const lock = home && this.g.needsTLS(n);
+      const attacker = suspect === n.id;
+      const key = count + ":" + stuck + ":" + !!o?.late + ":" + lock + ":" + attacker;
       if (key !== data.last) {
         data.last = key;
-        data.el.classList.toggle("blocked", stuck || !!o?.late);
-        queue.innerHTML = stuck
-          ? `<circle cx="21" cy="-14" r="10" fill="#da473a"/><text x="21" y="-10" text-anchor="middle" fill="white">!</text>`
-          : count
-            ? `<g transform="translate(${n.kind === "router" ? 0 : -8} ${n.kind === "router" ? 44 : 57})">${Array.from({ length: count }, (_, i) => `<circle cx="${(i - (count - 1) / 2) * 10}" r="4" fill="${count >= Network.queueLimit(n) - 1 ? COLORS.toy : INK}"/>`).join("")}</g>`
-            : "";
+        data.el.classList.toggle("blocked", stuck || !!o?.late || lock || attacker);
+        if (home)
+          data.el.setAttribute(
+            "aria-label",
+            nodeName(n) +
+              "・" +
+              Network.name(n.job) +
+              (lock ? "・HTTPS が必要" : "") +
+              (attacker ? "・悪い子" : ""),
+          );
+        const badge = attacker
+          ? `<g transform="translate(${this.wishes.get(n.id).x < 0 ? 28 : -28} 17)">${prankster}</g>`
+          : "";
+        queue.innerHTML =
+          badge +
+          (lock
+            ? `<g transform="translate(20 -14)"><circle r="12" fill="#bd551d" stroke="white" stroke-width="2"/>${use("lock", 0, 0, 15, "#fff", 2.8)}</g>`
+            : stuck
+              ? `<circle cx="21" cy="-14" r="10" fill="#da473a"/><text x="21" y="-10" text-anchor="middle" fill="white">!</text>`
+              : count
+                ? `<g transform="translate(${Network.hw.device(n) ? 0 : -8} ${Network.hw.device(n) ? 44 : 57})">${Array.from({ length: count }, (_, i) => `<circle cx="${(i - (count - 1) / 2) * 10}" r="4" fill="${count >= Network.queueLimit(n) - 1 ? COLORS.toy : INK}"/>`).join("")}</g>`
+                : "");
       }
     }
   }

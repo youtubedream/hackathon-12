@@ -1408,3 +1408,36 @@ body:has(dialog[data-view="settings"][open]) main > :not(#map) {
     gap: 0.35em 0.7em;
   }
 }
+
+/* Exercises are opt-in, and reuse the campaign map and tools. */
+.tryMap {
+  margin-top: 1.35em;
+  padding: 0.72em 1em;
+  max-width: 100%;
+  text-align: left;
+  font-size: 0.9em;
+  color: #fff;
+  background: var(--safe);
+}
+.tryMap .icon { flex: none; width: 1.2em; height: 1.2em; }
+#growth[data-act="mission"] {
+  color: var(--ink);
+  font-weight: 760;
+  gap: 5px;
+  padding-inline: 6px;
+  border-radius: 3px;
+  background: #f6f9f8eb;
+  max-width: calc(100vw - 95px);
+}
+#growth[data-act="mission"] :is(#ticks,.goalcount,[data-icon="addhome"]) { display: none; }
+#growth[data-act="mission"]::after { content: "›"; font-size: 20px; line-height: 1; color: var(--safe); }
+#growth[data-act="mission"].achieved { color: var(--safe); }
+#growth[data-act="mission"].achieved::before { content: "✓"; }
+#modal[data-view="mission"] h3 { font-size: 17px; color: var(--safe); }
+#modal[data-view="mission"] p { margin-top: 10px; font-size: 14px; }
+#modal[data-view="mission"]::backdrop { background: #142b3824; }
+.exerciseActions { margin-top: 18px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.exerciseActions button { padding: 0 10px; height: 40px; flex: auto; white-space: nowrap; font-size: 13px; }
+.exerciseActions button.primary { background: var(--safe); color: white; }
+.exerciseActions button.secondary { background: #e3ebed; }
+.exerciseActions button .icon { width: 18px; height: 18px; }

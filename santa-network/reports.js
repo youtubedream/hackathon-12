@@ -4,6 +4,8 @@
 const Reports = (() => {
   const status = {
     unwired: "未接続",
+    tls: "TLS 待ち",
+    dns: "名前解決中",
     unreachable: "経路なし",
     late: "遅延",
     working: "製作中",
@@ -19,6 +21,7 @@ const Reports = (() => {
   ];
   let period = 60,
     type = "all",
+    panel = "waiting",
     snapshot = null;
   const ago = (seconds) => {
     if (seconds === 0) return "現在";
@@ -78,10 +81,108 @@ const Reports = (() => {
       </div>
     </div>`;
   }
+  function tabs(count, unit) {
+    return `<h3 class="logTabs">${choose("report", "waiting", "配達待ち", panel === "waiting")}
+      ${choose("report", "log", "配送ログ", panel === "log")}<b>${format(count)} ${unit}</b></h3>`;
+  }
+  function eventText(e) {
+    const who = e.home ? "家 " + e.home : "配送網";
+    if (e.type === "delivered")
+      return `${who} → サンタ ${e.dst} → 到着　${e.hops} 区間・${e.seconds.toFixed(1)} 秒`;
+    if (e.type === "loss") {
+      const cause = { full: "機器 " + e.at + " が満杯", removed: "回線の撤去", timeout: "時間切れ" }[
+        e.reason
+      ];
+      return who + "　" + cause + "でロス。自動再送を予約";
+    }
+    if (e.type === "recovered") return who + "　別経路でサンタ " + e.dst + " と通信を継続";
+    if (e.type === "late")
+      return (
+        who +
+        "　35 秒を超過・" +
+        (e.edge
+          ? "回線 " + e.edge + " を通過中"
+          : e.home === e.at
+            ? "送信待ち"
+            : "機器 " + e.at + " で処理待ち")
+      );
+    const source = e.by ? "FW " + e.by : Network.TECH[e.risk][0];
+    const result =
+      e.type === "blocked"
+        ? source + " で防御"
+        : e.type === "mitigated"
+          ? source + " で緩和"
+          : (e.type === "limited" ? source + " で制限・" : "") +
+            (e.amount ? "評判 −" + e.amount : "回線が混雑");
+    return `${who}　悪い子の${Network.HAZARDS[e.risk]}・${result}`;
+  }
+  function journal(g) {
+    const list = g.s.log
+      .filter((e) => g.s.time - e.time <= period && (type === "all" || g.nodes.get(e.home)?.job === type))
+      .reverse();
+    const log = list
+      .map((e) => {
+        const good = ["delivered", "blocked", "mitigated", "recovered"].includes(e.type);
+        const glyph =
+          e.type === "delivered"
+            ? "giftfull"
+            : e.type === "recovered"
+              ? "split"
+              : good
+                ? "shield-check"
+                : "circle-alert";
+        const jump = g.s.ended || !e.home ? "disabled" : `data-jump="${e.home}"`;
+        return `<button class="logEntry ${good ? "good" : "bad"}" ${jump}>${icon(glyph)}
+        <time>${ago(Math.floor(g.s.time - e.time))}</time><span>${eventText(e)}</span>
+        ${jump === "disabled" ? "" : icon("chevron-right")}</button>`;
+      })
+      .join("");
+    return `<div class="outstanding">${tabs(list.length, "件")}
+      <div class="waitList">${log || '<p class="sub">この期間の配送記録はありません</p>'}</div>
+      <p class="sub">配達・遅延・ロス・防御の記録を合わせて最大60件保存します。</p></div>`;
+  }
+  function probe(g, h) {
+    const test = Diagnostics.inspect(g, h);
+    const { problem, rows, lookup } = test;
+    const technology = problem.tech && specialist();
+    const jump = technology
+      ? `<button data-research="${problem.tech}">${icon("flask-conical")}研究を開く</button>`
+      : problem.target
+        ? `<button data-focus="${problem.target.id}">${icon("locate")}${Diagnostics.label(problem.target)} ${problem.target.id} を見る</button>`
+        : "";
+    const secured = g.s.security >= 2;
+    const line = rows
+      .map(({ n, e, transit, work, busy, queued }) => {
+        const glyph = n.kind === "santa" ? "santa" : Network.devices[n.kind].icon;
+        return `<li>
+        <button class="testLine" data-focus="${e.id}">${icon("wire")}回線 ${e.id}<span>${busy}/${Network.capacity(e)} 通行中</span><b>${transit.toFixed(2)} 秒</b></button>
+        <button class="testNode" data-focus="${n.id}">${icon(glyph)}${Diagnostics.label(n)} ${n.id}<span>処理・待機 ${queued}</span><b>${work.toFixed(2)} 秒</b></button>
+      </li>`;
+      })
+      .join("");
+    const subtitle =
+      !rows.length || g.needsTLS(h) ? "送信保留" : "往復 約 " + test.seconds.toFixed(1) + " 秒";
+    const dns = !lookup
+      ? ""
+      : `<div class="lookupInfo">${icon("globe")} ${h.job}.santa.test
+      <span>${lookup.id ? "DNS " + lookup.id + (lookup.hit ? "・キャッシュ" : "") : "外部 DNS"}　${lookup.seconds.toFixed(2)} 秒</span></div>`;
+    return (
+      title("route", "配送テスト") +
+      `<div class="testHeading"><span>${icon(h.job, h.job)}家 ${h.id} ・ ${Network.name(h.job)}</span><strong>${subtitle}</strong></div>
+      <div class="testResult ${problem.code === "ready" ? "ready" : ""}"><b>${problem.summary}</b>
+      <p>${problem.action}</p>${jump}</div>
+      <div class="pathInfo">${icon(secured ? "lock-keyhole" : "mail")}
+        ${secured ? "HTTPS（TLS）" : "HTTP"}${h.https ? " ・ HTTPS 指定" : ""}
+        <span>${test.areas.map(Network.asName).join(" → ")}</span>
+      </div>${dns}
+      ${line ? `<ol class="testHops">${line}</ol>` : ""}
+      <p class="sub">現在の配線で次の手紙を試算します。片道の内訳から、待ち時間を除く往復を計算します。料金や配達数は変わりません。</p>`
+    );
+  }
   function waitList(g) {
     const list = g.waitingHomes(type);
     const multi = g.s.regions > 1;
-    return `<div class="outstanding"><h3>配達待ち <b>${format(list.length)} 軒</b></h3>
+    return `<div class="outstanding">${tabs(list.length, "軒")}
       <div class="waitList">
         ${
           list.length
@@ -104,11 +205,12 @@ const Reports = (() => {
   }
   function details(g) {
     snapshot = g.activity(period, type);
-    return graph(snapshot) + waitList(g);
+    return graph(snapshot) + (panel === "log" ? journal(g) : waitList(g));
   }
   function render(g, heading, totals) {
     type = "all";
     period = 60;
+    panel = "waiting";
     return `<div class="studyHead">${heading}<button class="close" data-act="close" aria-label="閉じる">${icon("x")}</button></div>
       <div class="reportLayout">
         <section class="reportMain">${controls()}<div id="reportBody">${details(g)}</div></section>
@@ -118,6 +220,7 @@ const Reports = (() => {
   function filter(g, data) {
     if (data.period) period = Number(data.period);
     if (data.goods) type = data.goods;
+    if (data.report) panel = data.report;
     for (const b of $("modal").querySelectorAll("[data-goods],[data-period]")) {
       b.setAttribute(
         "aria-pressed",
@@ -125,14 +228,15 @@ const Reports = (() => {
       );
     }
     $("reportBody").innerHTML = details(g);
+    if (data.report)
+      $("reportBody").querySelector('[data-report][aria-pressed="true"]').focus({ preventScroll: true });
   }
   function showSample(index) {
     const { bins } = snapshot;
     const i = clamp(index, 0, bins.length - 1),
       b = bins[i];
     const second = bins.at(-1).from + bins.at(-1).seconds - b.from - b.seconds;
-    const copy =
-      ago(second) + "・" + b.seconds + "秒間　手紙 " + b.sent + " 通　配達 " + b.delivered + " 件";
+    const copy = ago(second) + "・" + b.seconds + "秒間　手紙 " + b.sent + " 通　配達 " + b.delivered + " 件";
     const p = $("probe");
     p.hidden = false;
     const ratio = i / Math.max(1, bins.length - 1);
@@ -169,5 +273,5 @@ const Reports = (() => {
       }
     });
   }
-  return { render, filter, bind };
+  return { render, filter, bind, probe };
 })();

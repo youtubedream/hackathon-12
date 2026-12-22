@@ -60,7 +60,7 @@ test("the initial map waits indefinitely with one child, one router and just the
     pass(g, 60 * 60);
     assert.equal(JSON.stringify(s), initial);
     assert.equal(g.remove(s.links[0]), false);
-    assert.equal(g.connect(s.nodes[2], s.nodes[0]), null);
+    assert.equal(g.connect(s.nodes[2], s.nodes[2]), null);
     assert.equal(JSON.stringify(s), initial);
   }
 });

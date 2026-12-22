@@ -409,10 +409,7 @@ async function exercise(width, height) {
         target.x < innerWidth &&
         target.y > 0 &&
         target.y < innerHeight &&
-        (target.x < panel.left ||
-          target.x > panel.right ||
-          target.y < panel.top ||
-          target.y > panel.bottom),
+        (target.x < panel.left || target.x > panel.right || target.y < panel.top || target.y > panel.bottom),
       "family remains visible outside the inspector",
     );
     click("#panel .close");
@@ -595,6 +592,178 @@ async function exercise(width, height) {
       "explicit reset restores the opening state",
     );
     checkIcons();
+    changeSpeed(0);
+    const [host, gateway, client] = s.nodes;
+    drag(client, host);
+    step(() => s.delivered === 3);
+    check(
+      game.parent(client) === host && game.parent(host) === gateway,
+      "direct access coexists with the LAN",
+    );
+    click("[data-tool=router]");
+    check(
+      !$("hardware").hidden &&
+        find("[data-device=router]").disabled &&
+        !find("[data-device=relay]").disabled &&
+        !document.querySelector("[data-device=ix]"),
+      "a relay is affordable at three, later equipment is hidden",
+    );
+    click("[data-device=relay]");
+    const placeRelay = board.screen(validSite("relay"));
+    pointer("down", placeRelay);
+    pointer("up", placeRelay);
+    check(s.nodes.at(-1).kind === "relay" && s.points === 10, "tap places the chosen relay exactly once");
+    board.magnify(1.3);
+    const accessible = (n) => {
+      const { x, y } = board.screen(n);
+      return svg.contains(document.elementFromPoint(x, y));
+    };
+    const separatesCommands = () => {
+      const note = rect("#inspectNote");
+      return [...$("commands").querySelectorAll("button")].every((b) => {
+        const box = b.getBoundingClientRect();
+        return (
+          visible(b) &&
+          (box.bottom <= note.top ||
+            note.bottom <= box.top ||
+            box.right <= note.left ||
+            box.left >= note.right)
+        );
+      });
+    };
+    const originalGame = game;
+    const beforeTrial = JSON.stringify(s);
+    save();
+    const banks = () =>
+      JSON.stringify([".game", ".sandbox", ".mode", ".best", ".speed"].map((k) => memory.get(k)));
+    const savedBanks = banks();
+    click(".help");
+    check(document.querySelectorAll("[data-practice]").length === 6, "the guide links all six practice maps");
+    click("[data-practice=relay]");
+    for (const [lesson, next] of [
+      ["relay", "capacity"],
+      ["capacity", "dc"],
+      ["dc", "peering"],
+      ["peering", "firewall"],
+      ["firewall", "tls"],
+      ["tls", null],
+    ]) {
+      check(practice?.id === lesson && modal === "mission" && s.sandbox, "opened practice " + lesson);
+      checkFit(lesson + " introduction");
+      click(".exerciseActions .primary");
+      changeSpeed(0);
+      const goal = practice.target;
+      if (lesson === "relay") {
+        click("[data-tool=router]");
+        const list = [...document.querySelectorAll("#deviceList button")];
+        check(list.length === 11 && list.every(visible), "every network device is available and fits");
+        const initialTop = rect("#deviceList").top;
+        for (const item of list) deviceHint(item.dataset.device);
+        check(
+          Math.abs(rect("#deviceList").top - initialTop) < 1,
+          "descriptions cannot move a palette target",
+        );
+        checkIcons();
+        const item = find("[data-device=dns]");
+        const site = board.screen(validSite("dns"));
+        pointer("down", center("[data-device=dns]"), item);
+        pointer("move", site, item);
+        pointer("up", site, item);
+        check(
+          s.nodes.at(-1).kind === "dns" && !hardwareOpen,
+          "dragging from the equipment list places one DNS",
+        );
+        board.fit();
+        drag(practice.home, goal);
+      }
+      if (lesson === "capacity") {
+        tapNode(practice.home);
+        const testState = JSON.stringify(s);
+        click("[data-act=probe]");
+        checkFit("delivery test");
+        check(
+          modal === "probe" && JSON.stringify(s) === testState,
+          "a probe never sends the letter or earns points",
+        );
+        click('.testLine[data-focus="' + goal.id + '"]');
+        check(!modal && obj() === goal, "a hop in the delivery test selects its own cable");
+        click("#commands [data-act=upgrade]");
+      }
+      if (lesson === "dc") {
+        tapNode(goal);
+        check(separatesCommands(), "DC additions clear the original command buttons");
+        check(
+          visible(find("[data-expand=game]")) && visible(find("[data-expand=toy]")),
+          "both DC expansion buttons are on screen",
+        );
+        click("[data-expand=game]");
+        check(game.parent(s.nodes.at(-1)) === goal, "DC expansion includes the new LAN cable");
+      }
+      if (lesson === "peering") {
+        const peer = s.nodes.find((n) => n.kind === "isp" && n.region === 1);
+        check(accessible(goal) && accessible(peer), "both IX exercise targets are exposed");
+        check(game.asPath(practice.home, game.route(practice.home).route).length === 3, "transit adds an AS");
+        drag(goal, peer);
+        check(
+          game.asPath(practice.home, game.route(practice.home).route).length === 2,
+          "peering skips transit",
+        );
+      }
+      if (lesson === "firewall") {
+        check(visible($("risk")) && !$("risk").hidden, "bad kid has an active countdown");
+        check(accessible(goal), "the countdown leaves the firewall tappable");
+        tapNode(goal);
+        click("[data-filter=limit]");
+        check(s.attack.status === "limited", "acceptance limit eases congestion");
+        click("[data-filter=block]");
+        check(s.attack.status === "blocked", "an on-path firewall blocks the flood");
+      }
+      if (lesson === "tls") {
+        check(accessible(practice.home), "the protected house remains selectable");
+        tapNode(practice.home);
+        check(separatesCommands(), "the test button leaves all household actions accessible");
+        click("[data-act=probe]");
+        check(
+          find(".testResult").textContent.includes("HTTPS") && find(".lookupInfo"),
+          "TLS and DNS are distinct",
+        );
+        click("[data-research=security-1]");
+        click("[data-act=buy]");
+        click("#modal .close");
+        check(s.security === 2 && !game.needsTLS(practice.home), "research releases the waiting order");
+      }
+      if (pick) click("#panel .close");
+      step(() => practice.done, 85);
+      save();
+      check(banks() === savedBanks, "practice " + lesson + " leaves campaign and sandbox saves intact");
+      if (lesson === "firewall") {
+        keydown("p");
+        click("[data-report=log]");
+        checkFit("journal");
+        check(
+          find(".waitList").textContent.includes("DoS") && !find(".waitList").textContent.includes("−0"),
+          "journal lists the incident without a fictitious reputation penalty",
+        );
+        click(".logEntry[data-jump]");
+        check(!modal && obj()?.kind === "home", "an incident links back to the affected family");
+        click("#panel .close");
+      }
+      click("#growth");
+      check(modal === "mission" && practice.done, "the return trip completes " + lesson);
+      checkIcons();
+      if (next) click('.exerciseActions [data-practice="' + next + '"]');
+    }
+    click("[data-act=leave-practice]");
+    check(
+      !practice &&
+        !modal &&
+        game === originalGame &&
+        JSON.stringify(s) === beforeTrial &&
+        board.zoom === 1.3 &&
+        speed === 0 &&
+        banks() === savedBanks,
+      "leaving the series restores the exact campaign, view, pause state and both saves",
+    );
     const offline = new OfflineAudioContext(1, 24000, 24000);
     const sounds = await Promise.all(
       Object.values(SOUNDS).map((clip) => {
@@ -606,9 +775,7 @@ async function exercise(width, height) {
       sounds.length === 8 &&
         sounds.every(
           (b) =>
-            b.duration > 0 &&
-            b.numberOfChannels === 1 &&
-            b.getChannelData(0).some((v) => Math.abs(v) > 0.05),
+            b.duration > 0 && b.numberOfChannels === 1 && b.getChannelData(0).some((v) => Math.abs(v) > 0.05),
         ),
       "all eight embedded samples decode in Web Audio",
     );
@@ -628,9 +795,12 @@ async function exercise(width, height) {
 function suite(source) {
   const sizes = [
     [320, 568],
+    [360, 640],
     [390, 844],
+    [568, 320],
     [709, 761],
     [844, 390],
+    [1024, 768],
     [1440, 810],
     [1470, 761],
   ];

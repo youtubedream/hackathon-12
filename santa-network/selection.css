@@ -1170,3 +1170,57 @@ body:not(.taking) #salvage.away {
     min-width: min(350px, calc(100vw - 16px));
   }
 }
+
+#inspectNote {
+  max-width: calc(100vw - 18px);
+  width: max-content;
+  text-align: center;
+  white-space: normal;
+  text-shadow: 0 0 6px var(--paper), 0 1px var(--paper);
+}
+#inspectNote:has(button) {
+  white-space: normal;
+  text-shadow: none;
+  border-radius: 3px;
+}
+#inspectNote button { flex: none; white-space: nowrap; }
+#inspectNote:has(> button:only-child) { padding: 3px; }
+#inspectNote [aria-pressed="true"] {
+  color: var(--amber);
+  box-shadow: inset 0 -2px var(--amber);
+}
+#inspectNote button .game { color: #79b8ff; }
+#inspectNote button .toy { color: #ff8479; }
+#inspectNote button[data-act="probe"], #inspectNote button[data-act="batch"] {
+  color: #abecd3;
+  padding-inline: 12px;
+}
+#inspectNote:not(:has(button)) {
+  max-width: 100%;
+  text-wrap: balance;
+}
+#inspectNote .deviceRole {
+  background: #f6f9f8ef;
+  border-radius: 4px;
+  padding: 4px 8px;
+  line-height: 1.5;
+}
+#effectiveTime { font: inherit; }
+#panel .identifier > b { white-space: nowrap; }
+#panel:has(.journey) { min-width: min(340px, calc(100vw - 14px)); }
+#panel .journey b { max-width: 100%; }
+#panel .journey #state { white-space: normal; }
+#panel .routeSlots select { min-width: 0; }
+#panel .routeSlots label > .icon:first-child { flex: none; }
+#panel.hasActions .routeSlots label > select { min-width: 0; }
+#panel .loadout:has(.sockets > i:nth-child(24)) .sockets { gap: 1px; }
+@media (max-width: 450px) {
+  #inspectNote:has([data-act="probe"]) {
+    flex-wrap: nowrap;
+    padding-left: 7px;
+    max-width: calc(100vw - 22px);
+  }
+  #inspectNote span { min-width: 0; }
+  #inspectNote:has([data-expand]) button { padding-inline: 5px; }
+  #inspectNote:has([data-expand]) { gap: 4px; font-size: 11px; }
+}
