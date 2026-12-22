@@ -59,6 +59,7 @@ test("a paid campaign grows from a single gateway to an optical link and a dual-
     for (const [i, v] of path.slice(1).entries())
       assert.ok(g.connect(path[i], v), g.connectError(path[i], v));
   };
+  build("radio", 0, g.s.nodes[1]);
   const relay = build("relay", 2, home);
   const router = build("router", 2, relay);
   const onu = build("onu", 2, router);

@@ -1,5 +1,6 @@
 // See CREDITS.md for SVG authors, licenses and modifications.
 const ICONS = `<svg xmlns="http://www.w3.org/2000/svg" aria-hidden="true" style="position:absolute;width:0;height:0;overflow:hidden"><defs>
+<symbol id="i-tower" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="1.4" fill="currentColor"/><path d="m7 22 5-14 5 14M9 17h6m-7-5.5a5.4 5.4 0 0 1 0-7M16 4.5a5.4 5.4 0 0 1 0 7M5 14a9.2 9.2 0 0 1 0-12M19 2a9.2 9.2 0 0 1 0 12"/></symbol>
 <symbol id="i-info" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v5M12 7.5v.1"/></symbol>
 <symbol id="i-mail" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="m22 7-8.991 5.727a2 2 0 0 1-2.009 0L2 7" />
   <rect x="2" y="4" width="20" height="16" rx="2" /></symbol>

@@ -53,6 +53,13 @@ const Practice = (() => {
       hint: "DNS はすでに接続されています。鍵のある家の「配送テスト」を開いて、手紙が送れない理由を確認してから、研究で TLS を導入しましょう。",
       why: "DNS は宛先を調べます。TLS を使った HTTPS で通信を保護し、依頼に応えられました。配送テストでキャッシュの有無も確認できます。",
     },
+    radio: {
+      chapter: 0,
+      title: "基地局で4軒を自動接続",
+      goal: "基地局からルーターへ",
+      hint: "青い基地局からルーターへ1本だけ線を引きます。円内の4軒が自動でつながります。円の外の家はどうなるでしょう？",
+      why: "無線で省けたのは家ごとの配線です。基地局の電波は全員で共有します。通信ログで近い家と遠い家の速度を比べてみよう。",
+    },
   };
   function create(id) {
     if (!Object.hasOwn(topics, id)) return null;
@@ -63,7 +70,17 @@ const Practice = (() => {
         if (!g.connect(nodes[i - 1], nodes[i])) throw Error("Invalid practice route: " + id);
     };
     let home, router, santa, target;
-    if (id === "isp") {
+    if (id === "radio") {
+      santa = node("santa", 183, 370, "toy");
+      router = node("router", 411, 370);
+      target = node("radio", 697, 370);
+      home = node("home", 900, 288, "toy");
+      node("home", 586, 176, "toy");
+      node("home", 755, 585, "toy");
+      node("home", 997, 506, "toy");
+      node("home", 285, 597, "toy");
+      connect(santa, router);
+    } else if (id === "isp") {
       santa = node("santa", 430, 355, "toy");
       router = node("router", 710, 460);
       const base = node("isp", 970, 350);
@@ -146,6 +163,7 @@ const Practice = (() => {
           const link = g.links.get(edge);
           return link.level > 0 && [link.a, link.b].includes(santa.id);
         });
+      if (id === "radio") return e.id === home.id && stops(e).includes(target) && g.radioLoad(target) >= 4;
       if (id === "isp") return e.id === home.id && stops(e).filter((n) => n.kind === "isp").length === 2;
       if (id === "peering") return stops(e).some((n) => n.kind === "ix");
       if (e.id !== home.id) return false;

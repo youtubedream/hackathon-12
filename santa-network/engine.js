@@ -70,10 +70,14 @@ const Network = (() => {
   const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
   const other = (e, id) => (e.a === id ? e.b : e.a);
   const capacity = (e) =>
-    [1, 2, 4, 8][e.level] * ({ fiber: 4, trunk: 2, transit: 4, peer: 2 }[e.medium] || 1);
+    e.medium === "radio"
+      ? 1
+      : [1, 2, 4, 8][e.level] * ({ fiber: 4, trunk: 2, transit: 4, peer: 2 }[e.medium] || 1);
   // A message travels as an ordered burst of IP packets. Header and
   // payload sizes are bytes. Bandwidth is in bits per simulated second.
-  const bandwidth = (e) => 256000 * capacity(e);
+  const radioRate = (site) => 128000 * 2 ** site.level;
+  const bandwidth = (e) =>
+    e.medium === "radio" ? radioRate(e) / (e.len > hw.radioRange(e) * 0.7 ? 2 : 1) : 256000 * capacity(e);
   function packets(job, gift) {
     let bytes = gift ? (job === "game" ? 5600 : 2800) : 384;
     const frames = [];
@@ -321,6 +325,7 @@ const Network = (() => {
         );
         if (this.s.delivered >= 6) Object.assign(this.s.discovered, { specialization: true, research: true });
       }
+      if (this.homes().length >= 6 && !this.s.sandbox) this.s.discovered.radio = true;
       this.s.rings ??= 0;
       this.s.recent ??= [];
       // Older v3 saves can continue. Do not fabricate samples for time
@@ -367,6 +372,7 @@ const Network = (() => {
       return path;
     }
     reindex() {
+      this.radios = this.s.nodes.filter((n) => n.kind === "radio");
       this.nodes = new Map(this.s.nodes.map((n) => [n.id, n]));
       this.links = new Map(this.s.links.map((e) => [e.id, e]));
       this.adj = new Map(this.s.nodes.map((n) => [n.id, []]));
@@ -630,6 +636,7 @@ const Network = (() => {
       if (
         this.s.links.some(
           (e) =>
+            e.medium !== "radio" &&
             e.a !== moving?.id &&
             e.b !== moving?.id &&
             pathDistance({ x, y }, this.path(e)) < (kind === "santa" ? 49 : 39),
@@ -642,7 +649,9 @@ const Network = (() => {
       if (!hw.device({ kind }) && (!["home", "santa"].includes(kind) || !["toy", "game"].includes(job)))
         return null;
       if (!initial && this.placeError(kind, x, y)) return null;
-      return this.insertNode(kind, x, y, job, initial ? 0 : COST[kind] || 0);
+      const node = this.insertNode(kind, x, y, job, initial ? 0 : COST[kind] || 0);
+      if (kind === "home" && this.radios.length) this.joinRadio(node);
+      return node;
     }
     insertNode(kind, x, y, job, spent) {
       this.pay(spent);
@@ -666,6 +675,7 @@ const Network = (() => {
       this.s.nodes.push(n);
       this.nodes.set(n.id, n);
       this.adj.set(n.id, []);
+      if (kind === "radio") this.radios.push(n);
       if (kind === "onu") this.discover("olt", "ONU の光回線をまとめる OLT を置き、ISP へつなぎましょう");
       if (kind === "santa" && !n.starter && !this.s.discovered.switch)
         for (const r of this.s.nodes) if (r.kind === "router") this.checkPorts(r);
@@ -675,13 +685,64 @@ const Network = (() => {
     path(e) {
       return e.path || bends(this.nodes.get(e.a), this.nodes.get(e.b), e.bend);
     }
+    // Only the last hop is wireless. The uplink still takes a physical port.
+    radioSite(e) {
+      const a = this.nodes.get(e.a);
+      return a.kind === "radio" ? a : this.nodes.get(e.b);
+    }
+    radioLoad(site) {
+      return this.neighbors(site).filter((e) => e.medium === "radio").length;
+    }
+    radioOnline(site) {
+      return this.neighbors(site).some((e) => e.medium !== "radio");
+    }
+    radioReserved(home) {
+      // The two introductory ISP contracts teach manual provisioning.
+      const t = this.s.outside;
+      return (
+        (t?.home === home.id && t.phase !== "done") ||
+        (t?.trial?.id === home.id && t.trial.delivered === undefined)
+      );
+    }
+    radioCandidates(site) {
+      return this.homes()
+        .filter((h) => !this.parent(h) && !this.radioReserved(h) && !hw.pairError(site, h))
+        .sort((a, b) => dist(site, a) - dist(site, b) || a.id - b.id);
+    }
+    joinRadio(home) {
+      if (this.s.opening || this.parent(home) || this.radioReserved(home)) return;
+      const site = this.radios
+        .filter(
+          (n) =>
+            n.region === home.region &&
+            this.radioOnline(n) &&
+            !hw.pairError(n, home) &&
+            this.radioLoad(n) < hw.radioSlots(n),
+        )
+        .sort((a, b) => dist(a, home) - dist(b, home) || a.id - b.id)[0];
+      if (!site) return;
+      const link = this.connect(home, site, undefined, true);
+      if (link) {
+        const order = this.pending(home);
+        if (order?.phase === "waiting") order.retryAt = 0;
+      }
+      return link;
+    }
+    fillRadio(site) {
+      if (!this.radioOnline(site)) return;
+      for (const h of this.radioCandidates(site)) {
+        if (this.radioLoad(site) >= hw.radioSlots(site)) break;
+        this.joinRadio(h);
+      }
+    }
     plan(a, b) {
+      if (hw.medium(a, b) === "radio") return [a, b].map(({ x, y }) => ({ x, y }));
       const old = a.kind === "home" ? this.neighbors(a)[0] : null;
       return planWire(
         a,
         b,
         this.s.nodes,
-        this.s.links.filter((e) => e !== old).map((e) => this.path(e)),
+        this.s.links.filter((e) => e !== old && e.medium !== "radio").map((e) => this.path(e)),
       );
     }
     portError(n, peer) {
@@ -697,7 +758,12 @@ const Network = (() => {
       if (a?.kind !== "home" || this.nodes.get(a.id) !== a || !this.parent(a)) return this.connectError(a, b);
       if (!b || this.nodes.get(b.id) !== b || a === b) return "別の接続先を選んでください";
       if (this.parent(a) === b) return "すでに接続されています";
-      return hw.pairError(a, b) || this.portError(b, a);
+      if (b.kind === "radio") return "既存の接続を優先します。未接続の家だけが自動で加入します";
+      const error = hw.pairError(a, b) || this.portError(b, a);
+      if (error) return error;
+      if (this.parent(a).kind === "radio" && !this.canPay(this.linkPrice(a, b)))
+        return "ポイントが足りません";
+      return "";
     }
     // The access cable is moved as one transaction: never strand a house
     // because the intended new port was taken, and keep its paid upgrades.
@@ -706,6 +772,12 @@ const Network = (() => {
       if (a.kind !== "home" || !this.parent(a)) return this.connect(a, b);
       const old = this.neighbors(a)[0];
       const path = this.plan(a, b);
+      const radio = old.medium === "radio" ? this.parent(a) : null;
+      if (radio) {
+        old.level = 0;
+        old.spent = this.linkPrice(a, b);
+        this.pay(old.spent);
+      }
       old.a = a.id;
       old.b = b.id;
       old.path = path;
@@ -714,6 +786,7 @@ const Network = (() => {
       delete old.txA;
       delete old.txB;
       this.reindex();
+      if (radio) this.fillRadio(radio);
       this.checkPorts(b);
       this.recordTrial(a, b, "connected");
       const order = this.pending(a);
@@ -729,6 +802,7 @@ const Network = (() => {
     // The first LAN and access cable are starter equipment. They can be
     // reattached for free but cannot be farmed for refunds.
     linkPrice(a, b) {
+      if (hw.medium(a, b) === "radio") return 0;
       const endpoint = [a, b].find((n) => n?.kind === "home") || [a, b].find((n) => n?.kind === "santa");
       return endpoint?.starter ? 0 : COST.link;
     }
@@ -738,6 +812,12 @@ const Network = (() => {
       if (this.neighbors(a).some((e) => other(e, a.id) === b.id)) return "すでに接続されています";
       const error = hw.pairError(a, b) || this.portError(a, b) || this.portError(b, a);
       if (error) return error;
+      if (hw.medium(a, b) === "radio") {
+        const [site, home] = a.kind === "radio" ? [a, b] : [b, a];
+        if (this.s.opening) return "まず家を拠点ルーターへ接続しましょう";
+        if (this.radioReserved(home)) return "町外配送の練習中は家から ISP につなぎます";
+        if (!this.radioOnline(site)) return "上流が未接続です。" + hw.radioGuide(site);
+      }
       const guided = this.ispWires().some(([x, y]) => (a === x && b === y) || (a === y && b === x));
       if (!this.canPay(this.linkPrice(a, b), guided)) return "ポイントが足りません";
       return "";
@@ -758,11 +838,14 @@ const Network = (() => {
         path,
         len: pathLength(path),
       };
+      if (e.medium === "radio") e.level = this.radioSite(e).level;
       this.links.set(e.id, e);
       this.s.links.push(e);
       this.neighbors(a).push(e);
       this.neighbors(b).push(e);
       this.revision++;
+      if (e.medium !== "radio" && (a.kind === "radio" || b.kind === "radio"))
+        this.fillRadio(a.kind === "radio" ? a : b);
       if (!initial) {
         this.recordTrial(a, b, "connected");
         this.checkPorts(a);
@@ -826,6 +909,7 @@ const Network = (() => {
         !n ||
         (this.nodes.get(n.id) || this.links.get(n.id)) !== n ||
         n.kind === "home" ||
+        n.medium === "radio" ||
         n.level >= 3 ||
         !this.canPay(upgradeCost(n))
       )
@@ -834,6 +918,10 @@ const Network = (() => {
       n.spent += price;
       this.pay(price);
       n.level++;
+      if (n.kind === "radio") {
+        for (const e of this.neighbors(n)) if (e.medium === "radio") e.level = n.level;
+        this.fillRadio(n);
+      }
       this.revision++;
       return true;
     }
@@ -869,18 +957,31 @@ const Network = (() => {
       return (
         !!n &&
         !n.starter &&
+        n.medium !== "radio" &&
         n.kind !== "home" &&
         !this.s.opening &&
         !this.s.ended &&
         (n.kind === "link" ? this.links : this.nodes).get(n.id) === n
       );
     }
+    // Removing the backhaul also releases the station's virtual links.
+    removedEdges(n) {
+      const edges = new Set(n.kind === "link" ? [n] : this.neighbors(n));
+      for (const e of edges) {
+        if (e.medium === "radio") continue;
+        for (const id of [e.a, e.b]) {
+          const site = this.nodes.get(id);
+          if (site.kind === "radio") for (const line of this.neighbors(site)) edges.add(line);
+        }
+      }
+      return edges;
+    }
     // The hold preview must predict the same losses even when rerouting
     // can save some of the affected requests. Don't copy the hour of stats.
     removalPreview(n) {
       if (!this.canRemove(n)) return null;
       const s = this.s;
-      const lines = (n.kind === "link" ? [n] : this.neighbors(n)).map((e) => e.id);
+      const lines = [...this.removedEdges(n)].map((e) => e.id);
       const affected = s.orders.filter(
         (o) => o.phase !== "waiting" && o.route.some((id) => lines.includes(id)),
       ).length;
@@ -896,11 +997,18 @@ const Network = (() => {
     }
     remove(n) {
       if (!this.canRemove(n)) return false;
-      const edges = new Set(n.kind === "link" ? [n] : this.neighbors(n));
+      const edges = this.removedEdges(n);
       this.pay(-this.refund(n));
       this.s.links = this.s.links.filter((e) => !edges.has(e));
       this.s.nodes = this.s.nodes.filter((v) => v !== n);
       this.reindex();
+      if (this.radios.length) {
+        for (const e of edges)
+          for (const id of [e.a, e.b]) {
+            const home = this.nodes.get(id);
+            if (home?.kind === "home") this.joinRadio(home);
+          }
+      }
       this.clearPolicies();
       if (this.s.attack?.edge && !this.links.has(this.s.attack.edge)) this.s.attack.edge = 0;
       this.refreshDefense();
@@ -989,6 +1097,7 @@ const Network = (() => {
       return 1;
     }
     propagation(e) {
+      if (e.medium === "radio") return 0.18 + e.len / 1200;
       const speed = { fiber: 4, trunk: 1.6, peer: 1.8, transit: 1.4 }[e.medium] || 1;
       return Math.max(0.38, e.len / 305) / (speed * (1 + e.level * 0.34));
     }
@@ -998,7 +1107,7 @@ const Network = (() => {
       const a = this.nodes.get(e.a),
         b = this.nodes.get(e.b);
       const peer = a?.kind === "home" ? b : b?.kind === "home" ? a : null;
-      return peer && ["isp", "onu"].includes(peer.kind) ? 0.1 : 0;
+      return peer && ["isp", "onu", "radio"].includes(peer.kind) ? 0.1 : 0;
     }
     travelTime(e, bytes = 424) {
       return this.homeForwarding(e) + this.propagation(e) + (8 * bytes) / bandwidth(e);
@@ -1242,7 +1351,9 @@ const Network = (() => {
         bytes += size;
         return start - now + this.travelTime(e, bytes) * factor;
       });
-      e[lane] = start + (8 * bytes * factor) / bandwidth(e);
+      const until = start + (8 * bytes * factor) / bandwidth(e);
+      if (e.medium === "radio") this.radioSite(e).airUntil = until;
+      else e[lane] = until;
       o.duration = o.frameTimes.at(-1);
       o.received = 0;
       o.flight = {
@@ -1261,6 +1372,7 @@ const Network = (() => {
         processing: o.workAt === undefined ? 0 : Math.round(1000 * (o.readySince - o.workAt)),
       };
       const homeDelay = this.homeForwarding(e);
+      if (e.medium === "radio") o.flight.radio = true;
       if (homeDelay) o.flight.homeMs = Math.round(1000 * homeDelay);
       const fromAS = provider(from),
         toAS = provider(to);
@@ -1373,6 +1485,8 @@ const Network = (() => {
         if (s.time < o.retryAt) return;
         const e = this.links.get(o.route[o.step]);
         o.readySince ??= s.time;
+        // One shared channel for both directions and every home in this cell.
+        if (e.medium === "radio" && this.radioSite(e).airUntil > s.time) return;
         if (this.passengers(e, o.at).length >= capacity(e)) {
           if (!s.sandbox && !s.discovered.capacity && e.lastQueue !== o.requestId) {
             if (e.lastQueue)
@@ -1581,8 +1695,8 @@ const Network = (() => {
         }
       }
       if (!site) return false;
-      const n = this.add("home", ...site, job);
-      if (!n) return false;
+      // locate() validated this site. Set the guided ISP roles before auto-joining.
+      const n = this.insertNode("home", ...site, job, 0);
       // Older families keep their contract. New clients gradually ask for
       // service by name, and every fourth one from the eighth also needs TLS.
       if (count >= 4) n.named = true;
@@ -1591,6 +1705,7 @@ const Network = (() => {
       if (!s.sandbox) {
         if (n.job === "game") this.discover("specialization");
         if (n.named) this.discover("dns");
+        if (count === 5) this.discover("radio");
         if (count === 6) this.discover("research");
         if (count === HOMES_PER_AREA && area.index === 1 && !s.discovered.isp) {
           const router = this.serviceRouter(n);
@@ -1603,6 +1718,7 @@ const Network = (() => {
           s.outside.trial = { id: n.id, start: s.time, attempts: [] };
         if (hw.optical(n)) this.discover("onu");
       }
+      if (this.radios.length) this.joinRadio(n);
       this.event("home", { id: n.id, region: area.index });
       return true;
     }
@@ -1749,6 +1865,9 @@ const Network = (() => {
         hop.processing,
       ].every(count) &&
       (hop.homeMs === undefined || count(hop.homeMs)) &&
+      (hop.radio === undefined ||
+        (hop.radio === true &&
+          ((hop.src === "radio" && hop.dest === "home") || (hop.src === "home" && hop.dest === "radio")))) &&
       [hop.fromAS, hop.toAS].every((index) => index === undefined || Number.isSafeInteger(index)) &&
       hop.frames >= 1 &&
       hop.frames <= 4 &&
@@ -2015,6 +2134,11 @@ const Network = (() => {
         )
       )
         return null;
+      if (
+        n.airUntil !== undefined &&
+        (n.kind !== "radio" || !Number.isFinite(n.airUntil) || n.airUntil < 0 || n.airUntil > state.time + 2)
+      )
+        return null;
       if (n.wanPort !== undefined && (n.kind !== "router" || n.wanPort !== true)) return null;
       if (n.kind === "firewall") n.optimized = state.security > 0;
       if (n.kind === "firewall" && !["monitor", "limit", "block"].includes(n.filterMode)) return null;
@@ -2082,6 +2206,15 @@ const Network = (() => {
           return null;
       if (e.medium !== hw.medium(a, b)) return null;
       if (
+        e.medium === "radio" &&
+        (e.level !== (a.kind === "radio" ? a : b).level ||
+          e.spent !== 0 ||
+          e.txA !== undefined ||
+          e.txB !== undefined ||
+          e.path?.length !== 2)
+      )
+        return null;
+      if (
         !Array.isArray(e.path) ||
         e.path.length < 2 ||
         !e.path.every(validPoint) ||
@@ -2132,6 +2265,8 @@ const Network = (() => {
     if (!validOutside(game)) return null;
     if (legacy) game.migratedLinks = obsolete.size;
     for (const n of state.nodes) {
+      if (n.kind === "radio" && game.radioLoad(n) && !game.radioOnline(n)) return null;
+      if (n.kind === "home" && game.parent(n)?.kind === "radio" && game.radioReserved(n)) return null;
       const peers = [];
       for (const edge of game.neighbors(n)) {
         // Validate the historic route before repatching the old client port.
@@ -2371,6 +2506,7 @@ const Network = (() => {
     service,
     capacity,
     bandwidth,
+    radioRate,
     packets,
     wireBytes,
     portLimit,

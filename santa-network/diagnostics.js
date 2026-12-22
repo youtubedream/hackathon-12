@@ -151,6 +151,27 @@ const Diagnostics = (() => {
   }
   function blocked(g, h, path) {
     const parent = g.parent(h);
+    if (!parent && g.radios.length && !g.radioReserved(h)) {
+      const sites = g.radios.filter((n) => n.region === h.region);
+      const local = sites.filter((n) => !hw.pairError(h, n));
+      const offline = local.find((n) => !g.radioOnline(n));
+      if (offline)
+        return issue(
+          "backhaul",
+          "基地局の上流が未接続です",
+          hw.radioGuide(offline) + " の順につなぎましょう。",
+          offline,
+        );
+      if (local.length)
+        return issue(
+          "radioFull",
+          "圏内の基地局が満員です",
+          "基地局を強化するか、有線を利用しましょう。",
+          local[0],
+        );
+      if (sites.length)
+        return issue("range", "無線の圏外です", "近くに基地局を置くか、有線を利用しましょう。", h);
+    }
     if (!parent)
       return issue("unwired", "家が未接続です", "家はルーター内蔵です。" + hw.accessHint(h) + "。");
     if (g.needsTLS(h))
@@ -255,6 +276,10 @@ const Diagnostics = (() => {
             e,
             g.s.attack?.risk === 0 ? null : "security-4",
           );
+        if (e.medium === "radio") {
+          const site = g.radioSite(e);
+          if (site.airUntil > g.s.time) check(site, site.airUntil - g.s.time);
+        }
         if (active.length >= capacity(e))
           check(e, Math.min(...active.map((p) => p.duration * (1 - p.progress))));
       }
@@ -276,6 +301,13 @@ const Diagnostics = (() => {
         "サンタが製作を終えた時点で、家へ戻る経路を選び直します。",
       );
     const name = label(target) + " " + target.id;
+    if (target.kind === "radio" || target.medium === "radio")
+      return issue(
+        "airtime",
+        "基地局の無線が混雑しています",
+        "同じ電波を順番に利用します。基地局を強化するか、一部を有線にしましょう。",
+        target.kind === "radio" ? target : g.radioSite(target),
+      );
     if (target.kind === "link")
       return issue(
         "link",
