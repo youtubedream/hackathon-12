@@ -1385,32 +1385,8 @@
 .onGlobe:is(.reading) #coach {
   max-width: min(440px, calc(100vw - 840px));
 }
-dialog[data-view="world-result"] {
-  width: min(600px, calc(100vw - 24px));
-  max-height: calc(100dvh - 24px);
-  padding: 26px 28px;
-  border-radius: 16px;
-  text-align: center;
-}
-dialog[data-view="world-result"] h2 {
-  display: block;
-  font-size: clamp(20px, 5.4vw, 24px);
-}
-dialog[data-view="world-result"] .dawnSky:has([href="#i-earth"]) {
-  background: linear-gradient(#a9d4ea, #e6f4f3);
-}
-dialog[data-view="world-result"] .dawnSky .icon {
-  color: #0b8088;
-}
 dialog[data-view="world-result"] .rank b {
-  width: auto;
-  height: auto;
-  padding: 13px 17px;
-  border-radius: 14px;
-  font-size: 31px;
-}
-dialog[data-view="world-result"] .rank[data-rank="B"] b {
-  background: #40568f;
+  font-size:clamp(27px,3vw,40px); width:auto; transform:none; padding-left:12px;
 }
 .causes {
   margin-top: 16px;

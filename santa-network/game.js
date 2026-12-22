@@ -427,9 +427,10 @@ function townOffer() {
   s.outside.seen = true;
   $("townGuide").classList.add("lit");
   const offer = $("townOffer");
-  offer.querySelector(".townPrices").innerHTML = `<div><b>初回の合計</b><b>${Units.yen(townPrice)}</b></div>
-    <small>契約 ${Units.yen(Network.ISP_FEE)} ＋ 回線 ${Units.yen(COST.link)} × 2本</small>
-    <div>同じ町での追加<b>1軒 ${Units.yen(COST.link)}</b></div>`;
+  offer.querySelector(".exchangeArt").innerHTML = valley("exchange");
+  offer.querySelector(".townPrices").innerHTML = `<div><b>最初の1軒まで</b><b>${Units.yen(townPrice)}</b></div>
+    <small>契約時 ${Units.yen(Network.ISP_FEE)} ＋ 手動配線 ${Units.yen(COST.link)} × 2本</small>
+    <div>隣町の2軒目から<b>1軒 ${Units.yen(COST.link)}</b></div>`;
   offer.hidden = false;
   clearNotice();
   hud();
@@ -470,8 +471,8 @@ function updateGoal() {
     const sign = $("townOffer").querySelector(".townSign");
     sign.disabled = !game.canPay(townPrice);
     sign.innerHTML = sign.disabled
-      ? `あと ${Units.yen(townPrice - s.points)}。ほかの家に届けて貯めよう。`
-      : `ISP と契約する　${Units.yen(Network.ISP_FEE)}`;
+      ? `契約と配線まで あと ${Units.yen(townPrice - s.points)}`
+      : `ISPと契約　${Units.yen(Network.ISP_FEE)}`;
   }
   if (game.teachingISP() || (t?.trial && t.trial.delivered === undefined)) {
     const pending = game.ispWires().length;
@@ -976,6 +977,7 @@ function show(type) {
               ? el.querySelector('[data-act="close"]')
               : el.querySelector(".close,button");
   focus?.focus({ preventScroll: true });
+  if (type === "security") focus?.scrollIntoView({ block: "nearest" });
   hud();
 }
 function closeModal() {

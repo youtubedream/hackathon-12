@@ -339,7 +339,7 @@ const Panels = (() => {
   function result(net) {
     const e = net.s.event, all = e.total, clear = e.clear;
     const worst = Object.entries(e.lost).sort((a, b) => b[1] - a[1]).slice(0, 5), most = Math.max(1, ...Object.values(e.why));
-    return `<div class="dawnSky">${icon(clear ? "earth" : "sun")}</div><small class="kicker">${net.s.practice ? "予行演習の結果" : "12月25日の朝"}</small>
+    return `${valley("world")}<small class="kicker">${net.s.practice ? "予行演習の結果" : "12月25日の朝"}</small>
       <h2 id="modal-title">${clear ? (net.s.practice ? "この調子なら本番もクリアできそうです！" : "世界中へのクリスマス配送、成功！") : "期限内の配達率が目標に届きませんでした"}</h2>
       <div class="rank" data-rank="${clear ? "S" : "B"}"><b>${rate(e.ok, all)}</b><p>期限内　${n0(e.ok)} / ${n0(all)} 件<br>99% 以上でクリア</p></div>
       <div class="tally"><span>${icon("giftfull")}<b>${Units.pps(e.peak)}</b><small>最高配送速度</small></span><span>${icon("earth")}<b>${share(e.cover.rate)}</b><small>普及率</small></span><span>${icon("network")}<b>${e.cover.open}/${e.cover.towns}</b><small>開通した町</small></span><span>${icon("anchor")}<b>${n0(e.bytes.sea / 1000)}T</b><small>海底回線の通信量</small></span></div>
