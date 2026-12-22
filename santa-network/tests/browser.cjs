@@ -1142,6 +1142,106 @@ async function exercise(width, height) {
         banks() === savedBanks,
       "leaving the series restores the exact campaign, view, pause state and both saves",
     );
+    // Verify the same attachment coordinates in landscape and portrait.
+    {
+      const mounting = Network.fresh(true);
+      const [block, existing, client] = mounting.s.nodes;
+      mounting.wire(client, block);
+      mounting.remove(mounting.neighbors(existing)[0]);
+      loadGame(mounting, 0, 1);
+      board.fit();
+      const noPurchase = JSON.stringify(s);
+      const side = board.screen({ x: block.x - 80, y: block.y });
+      const beginMove = () => {
+        pointer("down", board.screen(existing), $("node" + existing.id));
+        pointer("move", side);
+      };
+      beginMove();
+      check(
+        !!find('.mountFace[data-ready="true"]') && JSON.stringify(s) === noPurchase,
+        "eligible side lights up before the existing router moves",
+      );
+      pointer("cancel", side);
+      check(
+        !document.querySelector(".mountFace") && JSON.stringify(s) === noPurchase,
+        "cancelling a side attachment is free",
+      );
+      beginMove();
+      pointer("up", side);
+      check(
+        game.parent(block) === existing && game.mounted(block) && s.nodes.length === 3,
+        "dropping on a face connects two separate parts",
+      );
+      check(
+        $("node" + client.id).querySelector(".homeRouter") && !document.querySelector(".mountFace"),
+        "the home includes a router and the highlight clears after attachment",
+      );
+      Inspection.open(existing);
+      click('[data-act="mounted-peer"]');
+      check(obj() === block, "the router can select its attached Santa");
+      click('[data-act="mounted-link"]');
+      check(obj() === game.mounted(block), "the internal link is accessible for removal");
+      const gameTwo = Network.fresh(true);
+      gameTwo.wire(gameTwo.s.nodes[2], gameTwo.s.nodes[1]);
+      const newSite = gameTwo.add("santa", 560, 145, "game", true);
+      loadGame(gameTwo, 0, 1);
+      board.fit();
+      const widget = find('[data-tool="router"]');
+      const newSide = board.screen({ x: 480, y: 145 });
+      pointer("down", center('[data-tool="router"]'), widget, 0, "touch");
+      pointer("move", newSide, widget, 0, "touch");
+      check(!!find('.mountFace[data-ready="true"]'), "new router highlights the landing face on touch");
+      pointer("up", newSide, widget, 0, "touch");
+      check(
+        game.mounted(newSite) && game.parent(newSite).kind === "router",
+        "new palette router snaps and uses its built-in connector",
+      );
+      const town = Network.fresh(true);
+      const [server, site, subscriber] = town.s.nodes;
+      const isp1 = town.add("isp", 810, 590, null, true);
+      const ix = town.add("ix", 610, 655, null, true);
+      const isp2 = town.add("isp", 400, 565, null, true);
+      town.wire(subscriber, isp1);
+      town.connect(isp1, ix);
+      town.connect(isp2, site);
+      loadGame(town, 0, 1);
+      Inspection.open(subscriber);
+      click('[data-act="probe"]');
+      check(
+        $("modal").textContent.includes("IX " + ix.id) && $("modal").textContent.includes("ISP " + isp2.id),
+        "delivery probe names both ends of incomplete peering",
+      );
+      click("#modal .close");
+      wire(ix, isp2);
+      Inspection.open(town.neighbors(ix).find((e) => Network.other(e, ix.id) === isp2.id));
+      check(
+        find(".identifier small").textContent.includes(Network.asName(isp2.asIndex)),
+        "a local IX link identifies its ISP by AS number",
+      );
+      Inspection.open(subscriber);
+      check(
+        $("asRoute").textContent === [isp1.asIndex, isp2.asIndex].map(Network.asName).join(" → "),
+        "the home shows its AS path even when both ISPs are on the same tile",
+      );
+      click('[data-act="probe"]');
+      checkFit("two ISPs inside a single region");
+      check(
+        find(".legAS").textContent === [isp1.asIndex, isp2.asIndex].map(Network.asName).join(" → "),
+        "same-region IX connects two distinct provider ASes",
+      );
+      click("#modal .close");
+      step(() => s.delivered > 0);
+      check(
+        s.traffic.at(-1).hops.some((hop) => hop.dest === "ix"),
+        "the actual delivery crossed the local IX",
+      );
+      $("trafficRows").rows[1].click();
+      check(
+        $("trafficHops").textContent.includes("家庭用ルーター") &&
+          $("trafficHops").textContent.includes(Network.asName(isp2.asIndex)),
+        "traffic details identify the integrated router and destination ISP",
+      );
+    }
     const offline = new OfflineAudioContext(1, 24000, 24000);
     const sounds = await Promise.all(
       Object.values(SOUNDS).map((clip) => {

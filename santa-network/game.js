@@ -544,14 +544,14 @@ function handleEvents() {
       const newHome = game.nodes.get(e.id);
       if (!s.sandbox) {
         const stage = game.stage();
-        if (game.homes().length === 4) notice("別 LAN の家です。ルーターを通ってゲーム機サンタへ");
+        if (game.homes().length === 4) notice("別 LAN の家です。ゲーム機サンタ側のルーターへ接続");
         else if (game.needsTLS(newHome)) notice("鍵のある家は HTTPS を希望。研究で TLS を導入できます");
         else if (stage > shownStage) {
           const news = {
             2: "同じ LAN の家が増えました。中継点で回線を共有できます",
             3: "専門サンタ、研究、FW・DNS・DC スイッチを解放",
-            4: "新地域は家 → ルーター → ISP。両地域の ISP をつなごう",
-            5: "光の地域です。ルーター → ONU → OLT → ISP の順に接続",
+            4: "家はルーター内蔵。家 → ISP とつなぎ、ISP 同士を接続",
+            5: "光の地域です。家 → ONU → OLT → ISP の順に接続",
           };
           notice(news[stage]);
         }
@@ -723,7 +723,7 @@ function areaOverview() {
     const local = s.nodes.filter((n) => n.region === a.index);
     const homes = local.filter((n) => n.kind === "home");
     const online = homes.filter((h) => !game.needsTLS(h) && game.route(h)).length;
-    return `<button data-area="${a.index}" class="area ${online < homes.length ? "issue" : ""}" style="left:${a.cx}%;top:${a.cy}%"><strong>${asName(a.index)}</strong><i>${icon("network")}</i><span>${icon("house")}${online} / ${homes.length}</span></button>`;
+    return `<button data-area="${a.index}" class="area ${online < homes.length ? "issue" : ""}" style="left:${a.cx}%;top:${a.cy}%"><strong>第${a.index + 1}地域</strong><i>${icon("network")}</i><span>${icon("house")}${online} / ${homes.length}</span></button>`;
   });
   return (
     title("map", "地域マップ") +
@@ -1002,6 +1002,12 @@ function action(act) {
       Inspection.open(n);
       break;
     }
+    case "mounted-peer":
+    case "mounted-link": {
+      const line = game.mounted(n);
+      if (line) Inspection.open(act === "mounted-link" ? line : game.nodes.get(Network.other(line, n.id)));
+      break;
+    }
     case "ingress":
       Inspection.open(game.parent(n));
       break;
@@ -1148,7 +1154,29 @@ function wire(a, b) {
   setTool("select");
   finish("", e.id, true, "cable");
 }
+function showBuild(kind, p, job) {
+  const mount = kind === "router" && game.mountPlan(p);
+  if (mount) return board.mountPreview(mount);
+  board.clearPreview();
+  board.ghost(kind, p, !!game.placeError(kind, p.x, p.y), job);
+}
+function latch(plan, multiple = false) {
+  board.clearPreview();
+  if (plan.error) {
+    notice(plan.error, true);
+    return false;
+  }
+  const router = game.mountRouter(plan, plan.router);
+  if (!router) return false;
+  setTool(multiple && game.canPay(COST.router) ? "router" : "select");
+  finish("取付完了　外線はルーターへ", router.id, true, "cable");
+  const y = Math.max(board.screen(router).y, board.screen(plan.santa).y);
+  if (y < board.h * 0.44) $("notice").classList.add("belowMount");
+  return true;
+}
 function build(kind, p, multiple = false) {
+  const mount = kind === "router" && game.mountPlan(p);
+  if (mount) return latch(mount, multiple);
   const error = game.placeError(kind, p.x, p.y);
   if (error) {
     notice(error, true);
@@ -1247,7 +1275,7 @@ dock.addEventListener("pointermove", (e) => {
   dock.classList.add("lifting");
   board.svg.dataset.tool = cursor(held.kind);
   const q = snap(p);
-  board.ghost(held.kind, q, !!game.placeError(held.kind, q.x, q.y), held.job);
+  showBuild(held.kind, q, held.job);
 });
 function releasePalette(e) {
   const held = paletteDrag;
@@ -1317,7 +1345,15 @@ function scrollWire(now, elapsed) {
   board.transform();
   linkPreview(drag.start, p);
 }
+function dragMount(a, p) {
+  if (a.kind !== "router" || tool !== "select" || src) return null;
+  const hit = board.nearest(p, 23);
+  if (hit && hit.kind !== "santa" && hit !== a) return null;
+  return game.mountPlan(board.world(p), a);
+}
 function linkPreview(a, p) {
+  const mount = dragMount(a, p);
+  if (mount) return board.mountPreview(mount);
   const b = board.nearest(p, 42);
   if (!b || b === a) {
     board.preview(a, p, null, null, false);
@@ -1407,7 +1443,7 @@ svg.addEventListener("pointermove", (e) => {
     if (!gesture.moved) return;
     if (!gesture.panOnly && building()) {
       const q = snap(p);
-      board.ghost(tool, q, !!game.placeError(tool, q.x, q.y), chosen);
+      showBuild(tool, q, chosen);
     } else if (gesture.start) linkPreview(gesture.start, p);
     else if (gesture.mayPan) {
       svg.classList.add("panning");
@@ -1422,7 +1458,7 @@ svg.addEventListener("pointermove", (e) => {
   } else if (src) linkPreview(src, p);
   else if (building()) {
     const q = snap(p);
-    board.ghost(tool, q, !!game.placeError(tool, q.x, q.y), chosen);
+    showBuild(tool, q, chosen);
   }
 });
 function endPointer(e) {
@@ -1439,6 +1475,8 @@ function endPointer(e) {
   const p = position(e);
   if (!drag.moved || building()) tap(drag.n, p, e.shiftKey);
   else if (drag.start) {
+    const mount = dragMount(drag.start, p);
+    if (mount) return latch(mount);
     const b = board.nearest(p, 42);
     if (b) wire(drag.start, b);
     else {

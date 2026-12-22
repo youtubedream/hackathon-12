@@ -81,7 +81,7 @@ test("a subscriber cannot avoid its ISP by installing a local server or adding a
   const dc = g.add("router", 1600, 520, null, true);
   const isp = g.add("isp", 1670, 145, null, true);
   assert.equal(g.connect(h, local), null);
-  assert.equal(g.connect(h, isp), null);
+  assert.equal(g.connectError(h, isp), "");
   assert.equal(g.connect(r, g.nodes.get(2)), null);
   assert.equal(g.connect(r, g.add("ix", 1600, 200, null, true)), null);
   connect(g, h, r, dc, local);
@@ -293,4 +293,168 @@ test("legacy direct lines across subnets are refunded once with the same pending
   assert.equal(loaded.pending(h).phase, "waiting");
   assert.equal(loaded.s.lost, 0);
   assert.equal(restore(snapshot(loaded)).s.points, 85);
+});
+
+test("built-in home routers join one ISP, cross a same-region IX, and share a server gateway", () => {
+  const g = fresh(true);
+  const [toy, site, home] = g.s.nodes;
+  const add = (kind, x, y, job = null) => g.add(kind, x, y, job, true);
+  const blue = add("home", 930, 165, "game");
+  const games = add("santa", 400, 650, "game");
+  const a = add("isp", 850, 360);
+  const ix = add("ix", 760, 600);
+  const b = add("isp", 600, 625);
+  g.start();
+  assert.deepEqual(new Set(g.batchPlan(a).homes), new Set([home, blue]));
+  assert.equal(g.batchConnect(a).length, 2);
+  assert.equal(g.parent(home), a);
+  assert.equal(g.parent(blue), a);
+  connect(g, a, ix);
+  connect(g, b, site, games);
+  const missing = inspect(g, home).problem;
+  assert.equal(missing.code, "ix");
+  assert.equal(missing.target, ix);
+  assert.ok(missing.action.includes("ISP " + b.id));
+  connect(g, ix, b);
+  assert.notEqual(a.asIndex, b.asIndex);
+  assert.equal(g.s.routing, 0);
+  for (const [h, server] of [
+    [home, toy],
+    [blue, games],
+  ]) {
+    assert.deepEqual(g.stops(h, g.route(h).route), [h, a, ix, b, site, server]);
+    assert.deepEqual(g.stops(server, g.reply(h, server)), [server, site, b, ix, a, h]);
+    assert.deepEqual(inspect(g, h).areas, [a.asIndex, b.asIndex]);
+  }
+  until(g, () => g.s.traffic.filter((e) => e.type === "delivered").length >= 2);
+  const log = g.s.traffic.find((e) => e.type === "delivered");
+  assert.equal(log.hops[0].homeMs, 100);
+  assert.equal(log.hops.at(-1).homeMs, 100);
+  assert.equal(log.hops[0].toAS, a.asIndex);
+  const saved = snapshot(g);
+  assert.ok(restore(structuredClone(saved)));
+  const tampered = structuredClone(saved);
+  tampered.nodes.find((n) => n.id === b.id).asIndex = a.asIndex;
+  assert.equal(restore(tampered), null);
+  const v1 = structuredClone(saved);
+  v1.networkModel = 1;
+  for (const n of v1.nodes) delete n.asIndex;
+  const migrated = restore(v1);
+  assert.ok(migrated);
+  assert.equal(migrated.nodes.get(b.id).asIndex, b.asIndex);
+  assert.ok(g.remove(a));
+  const restored = restore(snapshot(g));
+  assert.equal(restored.nodes.get(b.id).asIndex, b.asIndex);
+});
+
+test("a home can terminate an optical line without buying a router and cannot bypass the OLT", () => {
+  const g = fresh(true);
+  g.openRegion();
+  const area = g.openRegion();
+  const add = (kind, x) =>
+    g.add(kind, area.x + x, area.y, ["santa", "home"].includes(kind) ? "toy" : null, true);
+  const h = add("home", -440),
+    onu = add("onu", -300),
+    olt = add("olt", -140),
+    isp = add("isp", 50);
+  const router = add("router", 200),
+    server = add("santa", 400);
+  assert.match(g.wireError(h, isp), /ONU/);
+  assert.match(g.wireError(isp, h), /ONU/);
+  assert.deepEqual(g.batchPlan(isp).homes, []);
+  connect(g, onu, h);
+  assert.equal(inspect(g, h).problem.code, "optic");
+  connect(g, onu, olt);
+  assert.equal(inspect(g, h).problem.code, "isp");
+  connect(g, olt, isp, router, server);
+  assert.deepEqual(g.stops(h, g.route(h).route), [h, onu, olt, isp, router, server]);
+  const previous = g.parent(h);
+  assert.equal(g.wire(h, isp), null);
+  assert.equal(g.parent(h), previous);
+  assert.ok(restore(snapshot(g)));
+});
+
+test("each Santa face supports a separate paid router with a bundled port and no duplicate charge", () => {
+  for (const [dx, dy] of [
+    [80, 0],
+    [0, 80],
+    [-80, 0],
+    [0, -80],
+  ]) {
+    const g = fresh();
+    const [server, , home] = g.s.nodes;
+    g.wire(home, server);
+    const santa = g.add("santa", 650, 650, "game", true);
+    const point = { x: santa.x + dx, y: santa.y + dy };
+    g.s.points = 39;
+    let original = snapshot(g);
+    assert.match(g.mountPlan(point).error, /ポイント/);
+    assert.equal(g.mountRouter(point), null);
+    assert.deepEqual(snapshot(g), original);
+    g.s.points = 40;
+    original = snapshot(g);
+    const plan = g.mountPlan(point);
+    assert.equal(plan.error, "");
+    assert.deepEqual(snapshot(g), original, "preview must be read-only");
+    const router = g.mountRouter(point);
+    assert.equal(g.s.points, 0);
+    assert.equal(router.kind, "router");
+    assert.equal(g.parent(santa), router);
+    assert.equal(g.mounted(router).id, g.mounted(santa).id);
+    assert.equal(g.mounted(router).spent, 0);
+    assert.equal(g.mounted(router).len, 80);
+    assert.ok(restore(snapshot(g)));
+    const forged = snapshot(g);
+    forged.links.find((e) => !e.mounted).mounted = true;
+    assert.equal(restore(forged), null);
+    assert.equal(g.mountRouter(point), null);
+    assert.ok(g.remove(router));
+    assert.equal(g.s.points, 40);
+    assert.equal(g.mounted(santa), null);
+    assert.ok(g.nodes.has(santa.id));
+  }
+});
+
+test("reattaching an existing gateway keeps its external wires, upgrades and live requests", () => {
+  const g = fresh(true);
+  const [santa, router, h] = g.s.nodes;
+  g.wire(h, router);
+  const external = g.neighbors(h)[0];
+  const internal = g.neighbors(santa)[0];
+  g.upgrade(external);
+  g.tick();
+  const request = g.pending(h).requestId;
+  const total = g.s.nodes.length;
+  assert.equal(g.mountRouter({ x: santa.x + 80, y: santa.y }, router), router);
+  assert.equal(g.s.nodes.length, total);
+  assert.equal(g.mounted(router), internal);
+  assert.equal(g.neighbors(h)[0], external);
+  assert.equal(external.level, 1);
+  assert.equal(g.s.lost, 0);
+  const loaded = restore(snapshot(g));
+  assert.ok(loaded);
+  until(loaded, () => loaded.s.delivered === 1);
+  assert.equal(loaded.s.traffic.at(-1).requestId, request);
+  assert.equal(loaded.s.requests, 1);
+  assert.ok(loaded.remove(loaded.links.get(internal.id)));
+  assert.equal(loaded.mounted(loaded.nodes.get(router.id)), null);
+  assert.equal(loaded.nodes.get(santa.id).kind, "santa");
+  assert.equal(loaded.nodes.get(router.id).kind, "router");
+});
+
+test("collision, occupied LAN and full ports reject attachment without moving a block", () => {
+  const g = fresh(true);
+  const [santa, router, h] = g.s.nodes;
+  g.wire(h, router);
+  const point = { x: santa.x + 80, y: santa.y };
+  assert.match(g.mountPlan(point).error, /LAN/);
+  g.add("dns", point.x, point.y, null, true);
+  assert.match(g.mountPlan(point, router).error, /設備/);
+  const t = g.add("santa", 850, 620, "toy", true);
+  const side = { x: t.x - 80, y: t.y };
+  for (let i = 0; i < 4; i++) connect(g, router, g.add("relay", 200, 120 + i * 130, null, true));
+  const before = snapshot(g);
+  assert.match(g.mountPlan(side, router).error, /満杯/);
+  assert.equal(g.mountRouter(side, router), null);
+  assert.deepEqual(snapshot(g), before);
 });

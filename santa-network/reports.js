@@ -166,6 +166,7 @@ const Reports = (() => {
         .join("");
       return `<h3 class="legHeading">${gift ? "復路 ・ プレゼント" : "往路 ・ 手紙"}
         <small>${frames.length} パケット　${bytes.toLocaleString("ja-JP")} B</small></h3>
+        <div class="legAS">${(gift ? test.returnAreas : test.areas).map(Network.asName).join(" → ")}</div>
         <ol class="testHops">${line}</ol>`;
     };
     const subtitle =
@@ -181,12 +182,13 @@ const Reports = (() => {
       <p>${problem.action}</p>${jump}</div>
       <div class="pathInfo">${icon(secured ? "lock-keyhole" : "mail")}
         ${secured ? "HTTPS（TLS）" : "HTTP"}${h.https ? " ・ HTTPS 指定" : ""}
-        <span>${test.areas.map(Network.asName).join(" → ")}</span>
+        <span>${test.areas.length ? "ISP 経由" : ""}</span>
       </div>${dns}
       <div class="probeNetwork">
         <b>家　LAN ${h.lan + 1} ・ ${g.address(h)}/24</b>
         ${rows.length ? `<b>サンタ　LAN ${rows.at(-1).n.lan + 1} ・ ${g.address(rows.at(-1).n)}/24</b>` : ""}
-        <span>${Network.hw.accessHint(h)}</span>
+        <span>家庭用ルーター内蔵${rows.length && g.homeForwarding(rows[0].e) ? " ・ 片道 0.10 秒（回線時間に含む）" : ""}</span>
+        ${rows.length ? "" : `<span>${Network.hw.accessHint(h)}</span>`}
       </div>
       ${rows.length ? leg(rows, false) + leg(test.back, true) : ""}
       <p class="sub">現在の配線で待ち時間を除いた往復を試算します。実際の復路は製作完了時に決まり、通信ログの配達行で確認できます。</p>`
@@ -205,7 +207,7 @@ const Reports = (() => {
                     `<button class="waitEntry${urgent ? " urgent" : ""}" ${g.s.ended ? "disabled" : `data-jump="${home.id}"`}>
             ${icon(home.job, home.job)}
             <b>家 ${home.id}</b>
-            <span>${multi ? Network.asName(home.region) : Network.name(home.job)}</span>
+            <span>${multi ? "第" + (home.region + 1) + "地域" : Network.name(home.job)}</span>
             <span>${status[state]}</span>
             <strong>${Math.floor(age)} 秒</strong>
             ${g.s.ended ? "" : icon("chevron-right")}

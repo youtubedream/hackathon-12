@@ -30,7 +30,7 @@ const Practice = (() => {
       title: "中継 AS と IX を比べる",
       goal: "IX を両方の ISP に接続",
       hint: "緑の IX と、まだ線のない側の ISP をつなぎます。全体表示に戻して家の「配送テスト」で AS の列を比べましょう。送信中の手紙は元の経路を通り、返信時に帰り道を選び直します。",
-      why: "IX は交換点です。直接通信する2つの地域の間に別の AS は増えません。中継 AS もそのまま代替経路に使えます。",
+      why: "IX は交換点です。直接通信する2つの ISP の間に別の AS は増えません。中継 AS もそのまま代替経路に使えます。",
     },
     firewall: {
       chapter: 6,
@@ -59,24 +59,21 @@ const Practice = (() => {
     if (id === "peering") {
       home = node("home", 145, 235, "toy");
       const blue = node("home", 145, 560, "game");
-      router = node("router", 340, 395);
-      const onu = node("onu", 520, 245),
-        olt = node("olt", 710, 245);
-      const isp = node("isp", 905, 400),
+      const onu = node("onu", 390, 560),
+        olt = node("olt", 600, 560);
+      const isp = node("isp", 795, 315),
         provider = node("transit", 1085, 175);
       target = node("ix", 1085, 640);
       g.openRegion();
-      const peer = node("isp", 1300, 400),
-        border = node("border", 1480, 260);
-      const wall = node("firewall", 1640, 260),
-        sw = node("switch", 1810, 400);
-      santa = node("santa", 2050, 235, "toy");
-      const consoles = node("santa", 2050, 565, "game");
-      connect(home, router, onu, olt, isp, provider, peer, border, wall, sw, santa);
-      connect(blue, router);
+      const peer = node("isp", 1300, 400);
+      santa = node("santa", 1840, 270, "toy");
+      router = g.mountRouter({ x: 1760, y: 270 });
+      const consoles = node("santa", 1930, 540, "game");
+      connect(home, isp, provider, peer, router);
+      connect(blue, onu, olt, isp);
       connect(isp, target);
-      connect(sw, consoles);
-      connect(peer, node("dns", 1470, 600));
+      connect(router, consoles);
+      connect(peer, node("dns", 1500, 595));
       home.named = blue.named = true;
       g.buyRouting();
       g.buyRouting();

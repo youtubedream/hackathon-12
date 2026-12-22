@@ -30,17 +30,17 @@ const Diagnostics = (() => {
         queue.push(v);
       }
     }
-    const router = reached.get("router");
-    if (!router && h.lan !== 0)
+    const router = reached.get("router") || reached.get("border");
+    if (!router && h.lan !== 0 && !h.region && !reached.has("isp") && !reached.has("onu"))
       return issue(
         "router",
-        "別 LAN へはルーターが必要です",
-        "家か中継点を地域内のルーターにつなぎます。" + hw.accessHint(h),
+        "別 LAN の入口に拠点ルーターが必要です",
+        "家のルーターは内蔵済みです。家か中継点から、サンタ側のルーターへつなぎます。",
         g.parent(h),
       );
     const onu = reached.get("onu");
     if (hw.optical(h) && !onu)
-      return issue("onu", "この地域は光アクセスです", hw.accessHint(h) + " の順につなぎます。", router);
+      return issue("onu", "この地域は光アクセスです", hw.accessHint(h) + " の順につなぎます。", router || h);
     if (onu && !reached.has("olt"))
       return issue(
         "optic",
@@ -48,19 +48,83 @@ const Diagnostics = (() => {
         "ONU を同じ地域の OLT へ、OLT を ISP へつなぎます。",
         onu,
       );
-    if (h.region && !reached.has("isp"))
+    if ((h.region || onu) && !reached.has("isp"))
       return issue(
         "isp",
         "加入先の ISP が必要です",
-        hw.accessHint(h) + " の順につなぎます。",
-        reached.get("olt") || router,
+        reached.has("olt")
+          ? "OLT の上流を同じ地域の ISP につなぎます。"
+          : "家にはルーターがあります。家から同じ地域の ISP へ線を引きます。",
+        reached.get("olt") || h,
+      );
+    return null;
+  }
+  // Report the cut between the two endpoints, not an unrelated IX
+  // somewhere else on the map. An unconnected end is actionable on tap.
+  function exchangeIssue(g, h, servers) {
+    function component(start, localOnly) {
+      const seen = new Set(start);
+      for (const node of seen) {
+        for (const edge of g.neighbors(node)) {
+          const next = g.nodes.get(net.other(edge, node.id));
+          if (!hw.device(next) || next.kind === "dns") continue;
+          if (localOnly && (node.kind === "isp" || hw.exchange(next))) continue;
+          seen.add(next);
+        }
+      }
+      return [...seen];
+    }
+    const accessible = component([h], false);
+    const sender = accessible.filter((n) => n.kind === "isp");
+    if (!sender.length) return null;
+    const ends = component(servers, true);
+    const dest = ends.filter((n) => n.kind === "isp" && !accessible.includes(n));
+    const id = (n) => "ISP " + n.id;
+    if (dest.length) {
+      const provider = dest[0];
+      const openIX = (list) =>
+        list
+          .flatMap((n) => g.neighbors(n).map((e) => g.nodes.get(net.other(e, n.id))))
+          .find((n) => n.kind === "ix" && g.neighbors(n).length === 1);
+      const ix = openIX(sender) || openIX(dest);
+      if (ix) {
+        const missing = accessible.includes(ix) ? provider : sender[0];
+        return issue(
+          "ix",
+          "IX " + ix.id + " の接続が片側だけです",
+          "IX " + ix.id + " と " + id(missing) + "（" + net.asName(missing.asIndex) + "）をつなぎます。",
+          ix,
+        );
+      }
+      return issue(
+        "peering",
+        id(sender[0]) + " と " + id(provider) + " が未接続です",
+        "両方の ISP を同じ IX につなぐか、ISP 同士を直接つなぎます。",
+        sender[0],
+      );
+    }
+    const edge = ends.find((n) => n.kind === "router" || n.kind === "border");
+    if (edge && !ends.some((n) => n.kind === "isp"))
+      return issue(
+        "site",
+        "サンタ側のルーターが ISP につながっていません",
+        label(edge) + " " + edge.id + " から同じ地域の ISP に線を引きます。",
+        edge,
+      );
+    const ix = accessible.find((n) => n.kind === "ix" && g.neighbors(n).length === 1);
+    if (ix)
+      return issue(
+        "ix",
+        "IX " + ix.id + " の接続が片側だけです",
+        "もう一方にサンタ側の ISP を接続します。",
+        ix,
       );
     return null;
   }
   function blocked(g, h, path) {
     const parent = g.parent(h);
     if (!parent)
-      return issue("unwired", "家が未接続です", hw.accessHint(h) + "。近くの家は中継点でまとめられます。");
+      return issue("unwired", "家が未接続です", "家はルーター内蔵です。" + hw.accessHint(h) + "。");
     if (g.needsTLS(h))
       return issue(
         "tls",
@@ -107,10 +171,16 @@ const Diagnostics = (() => {
       return issue(
         "bgp",
         "中継 AS を通るには BGP-4 が必要",
-        "研究するか、両地域の ISP を直接つなぎましょう。",
+        "研究するか、2つの ISP を直接または IX 経由でつなぎましょう。",
         null,
         "routing-1",
       );
+    const peering = exchangeIssue(
+      g,
+      h,
+      h.policy[h.job] ? servers.filter((v) => v.id === h.policy[h.job]) : servers,
+    );
+    if (peering) return peering;
     if (h.region || servers.every((n) => n.region !== h.region))
       return issue(
         "uplink",
@@ -193,13 +263,16 @@ const Diagnostics = (() => {
         target,
       );
     const exit =
-      hw.gateway(target) &&
-      g.neighbors(target).some((e) => g.peering(e) || ["peer", "transit"].includes(e.medium));
+      target.kind === "isp" &&
+      g.neighbors(target).some((e) => {
+        const peer = g.nodes.get(net.other(e, target.id));
+        return peer.kind === "isp" || hw.exchange(peer);
+      });
     return issue(
       exit ? "exit" : "queue",
-      name + (exit ? " に地域間の通信が集中" : " で転送待ち"),
+      name + (exit ? " に ISP 間の通信が集中" : " で転送待ち"),
       exit
-        ? "地域の出口をもう1つ作るか、出口の機器を強化しましょう。"
+        ? "別の ISP に通信を分散するか、混んでいる ISP を強化しましょう。"
         : "機器を強化するか、中継点を増やして手紙を分散しましょう。",
       target,
     );
@@ -222,6 +295,7 @@ const Diagnostics = (() => {
     }
     result.problem ||= bottleneck(g, h, path, reply);
     result.areas = g.asPath(h, path.route);
+    result.returnAreas = g.asPath(server, reply);
     result.lookup = g.lookup(h, path.route);
     if (result.lookup?.full && result.problem.code === "ready") {
       const dns = g.nodes.get(result.lookup.full);

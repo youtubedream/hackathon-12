@@ -42,7 +42,7 @@ test("districts open in a continuous spiral and never move a LAN", () => {
   assert.equal(asName(32), "AS64512");
   for (const n of g.s.nodes) assert.equal(n.region, g.regionAt(n).index);
 });
-test("the ninth home requires a local router and ISP peering on both sides", () => {
+test("the ninth home connects directly to the local ISP and reaches the server router", () => {
   const g = fresh(true);
   for (let i = 0; i < 7; i++) g.spawn();
   assert.equal(g.s.regions, 1);
@@ -56,11 +56,11 @@ test("the ninth home requires a local router and ISP peering on both sides", () 
   assert.match(g.connectError(remote, router), /ISP/);
   const ispA = g.add("isp", 1460, 170, null, true);
   const ispB = g.add("isp", 945, 170, null, true);
-  assert.ok(g.connect(remote, ispA));
+  assert.ok(g.connect(h, ispA));
   assert.ok(g.connect(ispB, router));
   const peer = g.connect(ispA, ispB);
   assert.ok(g.peering(peer));
-  assert.ok(g.connect(h, remote));
+  assert.equal(g.parent(h), ispA);
   const server = g.add("santa", 740, 545, h.job, true);
   assert.ok(g.connect(server, router));
   const path = g.route(h);
@@ -98,7 +98,13 @@ test("BGP-4 permits transit, prefers fewer AS hops and rejects an AS loop", () =
   g.connect(otherExit, local);
   g.connect(b, separate);
   h.policy.game = local.id;
-  assert.equal(g.route(h), null, "route [0,1,0] must be rejected");
+  const acrossTown = g.route(h);
+  assert.deepEqual(g.asPath(h, acrossTown.route), [a.asIndex, b.asIndex, separate.asIndex]);
+  assert.notEqual(a.asIndex, separate.asIndex, "two ISPs in the same region are distinct ASes");
+  const asIndex = separate.asIndex;
+  separate.asIndex = a.asIndex;
+  assert.equal(g.route(h), null, "a repeated AS in the path must be rejected");
+  separate.asIndex = asIndex;
   h.policy.game = 0;
   assert.ok(g.remove(ac));
   assert.ok(g.route(h).route.includes(ab.id));

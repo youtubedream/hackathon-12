@@ -2437,3 +2437,16 @@ dialog[data-view="probe"] > h2 { margin-bottom: 12px; }
 @media (hover: hover) {
   .station:hover .lanMark { display: inline; }
 }
+
+/* Side attachment remains aligned with the two physical blocks at every zoom. */
+#stations .station.mountTarget .halo { opacity: .65; }
+#stations .station.mountOrigin { opacity: .32; }
+#preview .mountGhost { opacity: .94; }
+#preview .mountFace[data-ready="true"] { filter: drop-shadow(0 0 5px #36d9a3); }
+@media (prefers-reduced-motion: no-preference) {
+  .mountedPort rect:last-child { animation: latch-light .45s ease-out; }
+  @keyframes latch-light { from { fill: white; } to { fill: #58e7ba; } }
+}
+.legAS { margin-top: 4px; font-size: 12px; color: #06645e; font-weight: 700; overflow-wrap: anywhere; }
+.legAS:empty { display: none; }
+#notice.belowMount { top: 54%; }

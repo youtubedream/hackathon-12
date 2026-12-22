@@ -29,23 +29,24 @@ function connectArea(g, h) {
   };
   const root = ensure("isp", core);
   if (!join(root, core)) return null;
-  const router = ensure("router", h);
-  if (!router) return null;
-  let tail = router;
-  for (const kind of h.region >= 2 ? ["onu", "olt", "isp"] : ["isp"]) {
-    const n = ensure(kind, tail);
-    if (!join(tail, n)) return null;
-    tail = n;
-  }
-  if (!join(tail, local("isp", h.region - 1))) return null;
-  return router;
+  const isp = ensure("isp", h);
+  if (!join(isp, local("isp", h.region - 1))) return null;
+  if (h.region === 1) return isp;
+  // Each household has a router and may take its own optical drop.
+  // Reuse an unfinished purchase when resuming after a budget shortage.
+  const olt = ensure("olt", isp);
+  if (!join(olt, isp)) return null;
+  const onu =
+    g.s.nodes.find((n) => n.region === h.region && n.kind === "onu" && g.neighbors(n).length < 2) ||
+    buildNear(g, "onu", h);
+  return join(onu, olt) ? onu : null;
 }
 function expand(g, savings = 0) {
   const s = g.s;
   for (const h of g.homes().filter((h) => !g.parent(h))) {
     const r = connectArea(g, h);
     if (!r) return;
-    if (g.neighbors(r).length >= portLimit(r) - 1) g.upgrade(r);
+    if (r.kind !== "onu" && g.neighbors(r).length >= portLimit(r) - 1) g.upgrade(r);
     if (!g.connect(h, r)) return;
   }
   for (const h of g.homes()) {

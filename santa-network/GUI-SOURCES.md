@@ -14,7 +14,7 @@
 |つなぎ替え|[Mini Metro 12:36](https://www.youtube.com/watch?v=7xXWgC4taoQ&t=756s) ・ [Rail Route 5:34](https://www.youtube.com/watch?v=qLpnsUsQAQA&t=334s)|既存の回線を直接編集する。家から別のルーターへ引く間だけ古い線を薄く残し、正しい接続先で放した場合に切り替える。|
 |往復と混雑|[Mini Metro 12:36](https://www.youtube.com/watch?v=7xXWgC4taoQ&t=756s) ・ [Revolution Idle 1:25](https://www.youtube.com/watch?v=ztaQU4OupYo&t=85s) ・ [Upload Labs 9:04](https://www.youtube.com/watch?v=lrWTS7Hzcq8&t=544s)|封筒と箱の向きに沿って回線が流れる。製作・待機は設備の周りのゲージと点列で示す。|
 |新しい家と配達範囲|[Fly Corp 1:52](https://www.youtube.com/watch?v=UiSvtw52N6U&t=112s) ・ [Mini Motorways 日本語実況 6:56](https://www.youtube.com/watch?v=Zw07QJgfWpc&t=416s)|家が現れた位置から輪を広げ、地図を引く。手で移動した場合は表示範囲を維持する。|
-|地域の境界、幹線と案内|[OpenTTD 6:58](https://www.youtube.com/watch?v=o-sRb-4ggYo&t=418s) ・ [Rail Route 5:34](https://www.youtube.com/watch?v=qLpnsUsQAQA&t=334s)|地名の位置に AS 番号を置き、地域間の接続を色と線種で区別。地域マップは各地域と相互接続に絞り、選択した地域に移動する。|
+|地域の境界、幹線と案内|[OpenTTD 6:58](https://www.youtube.com/watch?v=o-sRb-4ggYo&t=418s) ・ [Rail Route 5:34](https://www.youtube.com/watch?v=qLpnsUsQAQA&t=334s)|地域の境界に地域番号を、ISP に AS 番号を表示し、地域間の接続を色と線種で区別。地域マップは各地域と相互接続に絞り、選択した地域に移動する。|
 |広域表示の記号と移動|[Factorio マップからの拡大](https://wiki.factorio.com/Version_history/0.15.0) ・ [OpenTTD 小地図の移動](https://wiki.openttd.org/en/Manual/Hidden%20features)|縮小時は稼働中の家やルーターを簡潔な記号に切り替え、未接続の家を目立たせる。地域マップでは未接続の地域を優先して表示する。|
 |地図の移動、縮尺と全体表示|[Mini Motorways 1:41](https://www.youtube.com/watch?v=eR9ZC-KYz_o&t=101s) ・ [OpenTTD の操作](https://wiki.openttd.org/en/Manual/Game%20interface)|地図の端に縮尺操作をまとめる。ホイール押下で移動、回転で拡大縮小。タッチでは余白のドラッグとピンチを使う。|
 |配線しながら地図を動かす|[OpenTTD の画面端スクロール](https://wiki.openttd.org/en/Archive/Manual/Settings/Autoscroll)|拡大した地図で線を引き、画面端に少し留まると表示範囲を移動する。接続可能な端点の上では移動を止める。|

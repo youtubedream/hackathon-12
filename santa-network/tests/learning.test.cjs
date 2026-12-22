@@ -161,7 +161,7 @@ test("a separate transit provider needs BGP-4; IX peering has no transit hop", (
   assert.ok(g.remove(via));
   assert.ok(copy(g));
 });
-test("a local IX does not turn two disconnected parts of one AS into a regional cable", () => {
+test("distinct ISPs on one map tile can peer at an IX without BGP research", () => {
   const { g, r, t, h } = opening();
   g.remove(g.neighbors(t)[0]);
   const ix = add(g, "ix", 990, 360);
@@ -169,11 +169,11 @@ test("a local IX does not turn two disconnected parts of one AS into a regional 
   const local = add(g, "isp", 740, 440);
   const border = add(g, "border", 720, 610);
   chain(g, r, local, ix, gateway, border, t);
-  assert.equal(g.route(h), null);
+  assert.notEqual(local.asIndex, gateway.asIndex);
+  assert.deepEqual(g.asPath(h, g.route(h).route), [local.asIndex, gateway.asIndex]);
+  assert.deepEqual(inspect(g, h).returnAreas, [gateway.asIndex, local.asIndex]);
   g.buyRouting();
   g.buyRouting();
-  assert.equal(g.route(h), null);
-  assert.ok(g.connect(gateway, r));
   assert.ok(g.route(h));
 });
 test("a relay preserves the client application’s selected server", () => {
@@ -303,11 +303,7 @@ test("a single-ended optical line and a single-ended firewall point to the missi
     ["firewall", "firewallExit"],
   ]) {
     const node = add(g, kind, 210, 600);
-    if (kind === "onu") {
-      assert.match(g.wireError(h, node), /宅内ルーター/);
-      g.remove(g.neighbors(g.nodes.get(1))[0]);
-      assert.ok(g.wire(r, node));
-    } else assert.ok(g.wire(h, node));
+    assert.ok(g.wire(h, node));
     const finding = inspect(g, h).problem;
     assert.equal(finding.code, code);
     assert.equal(finding.target.id, node.id);

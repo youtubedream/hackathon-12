@@ -76,7 +76,7 @@ test("a paid campaign grows from direct delivery to an optical link and a dual-h
   connect(peer, dns);
   assert.ok(g.wire(home, relay));
   const throughProvider = inspect(g, home);
-  assert.deepEqual(throughProvider.areas, [2, -transit.id, 1]);
+  assert.deepEqual(throughProvider.areas, [isp.asIndex, -transit.id, peer.asIndex]);
   assert.equal(throughProvider.lookup.id, dns.id);
   assert.equal(throughProvider.rows.at(-1).n, pc);
 
@@ -88,7 +88,7 @@ test("a paid campaign grows from direct delivery to an optical link and a dual-h
   const ix = build("ix", 2, isp);
   connect(isp, ix, peer);
   assert.deepEqual(active.route, before);
-  assert.deepEqual(inspect(g, home).areas, [2, 1]);
+  assert.deepEqual(inspect(g, home).areas, [isp.asIndex, peer.asIndex]);
   assert.deepEqual([...bought].sort(), Object.keys(hw.devices).sort());
   budget(g);
   g = restore(JSON.parse(JSON.stringify(g.s)));

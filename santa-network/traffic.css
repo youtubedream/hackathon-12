@@ -201,11 +201,16 @@
 }
 #trafficHistory td:is(:nth-child(2),:nth-child(7)) { color: var(--console-sub); }
 #trafficHistory :is(th,td):nth-child(7) { text-align: right; }
+#trafficHistory td:nth-child(4) {
+  position: relative;
+  padding-right: 1.5em;
+}
 #trafficHistory td:nth-child(4)::after {
   content: "→";
-  float: right;
+  position: absolute;
+  top: 0;
+  right: .3em;
   color: #8299ab;
-  margin-right: 18%;
 }
 #trafficHistory td button {
   color: var(--tone);
@@ -250,10 +255,10 @@
 @container (max-width: 440px) {
   #trafficHistory tr {
     padding: 0 19px 0 10px;
-    grid-template-columns: 1fr 1fr 1fr 1.4fr 1.35fr;
+    grid-template-columns: .88fr 1fr .84fr 1.66fr 1.35fr;
     font-size: clamp(10px, 3.8cqw, 12px);
   }
-  #trafficHistory td:nth-child(4)::after { margin-right: 10%; }
+  #trafficHistory td:nth-child(4)::after { right: .15em; }
   #trafficHistory tbody tr::after { right: 9px; }
   #trafficHistory th + th::before { display: none; }
   #trafficHistory tr.http { grid-template-columns: 9.5em 4em 1fr 1fr; }
