@@ -8,7 +8,7 @@
 |---|---|---|
 |初期配置と余白|[Mini Metro 0:35](https://www.youtube.com/watch?v=-AhFCE_SHt0&t=35s) ・ [Railbound 1:31](https://www.youtube.com/watch?v=5f3Gz0V8u8c&t=91s)|中心に3つの記号。左からサンタ、ルーター、家。縦長の画面ではこの順を上から下に読む。タイトル帯を置かない。|
 |地形と路線色|[Mini Metro 1:18](https://www.youtube.com/watch?v=7xXWgC4taoQ&t=78s) ・ [Mini Motorways 5:05](https://www.youtube.com/watch?v=GKqlRgPVmM4&t=305s)|川と林の彩度を抑える。赤と青は専門、黄は地域内の幹線。交差部には白い縁を付ける。|
-|初手の方向|[Mini Airways 1:42](https://www.youtube.com/watch?v=kvWxvbSKvTw&t=102s) ・ [Mini Motorways 1:06](https://www.youtube.com/watch?v=GKqlRgPVmM4&t=66s)|子供の家から同じ LAN のサンタに向かう点線と矢印。最初の1本がつながるまで時計を進めない。|
+|初手の方向|[Mini Airways 1:42](https://www.youtube.com/watch?v=kvWxvbSKvTw&t=102s) ・ [Mini Motorways 1:06](https://www.youtube.com/watch?v=GKqlRgPVmM4&t=66s)|子供の家から拠点ルーターに向かう点線と矢印。家とサンタには別々の LAN 番号を表示。最初の1本がつながるまで時計を進めない。|
 |注文と接続状態|[Mini Metro 日本語実況 1:30](https://www.youtube.com/watch?v=7iA-HZKv9pI&t=90s) ・ [Upload Labs 1:55](https://www.youtube.com/watch?v=lrWTS7Hzcq8&t=115s)|家のそばに希望品を図形で示す。色だけに頼らず、未接続の破線、経路なしの感嘆符を使う。|
 |回線の予告と確定|[Transport Fever 2 日本語実況 2:57](https://www.youtube.com/watch?v=JiDdROQVnRc&t=177s) ・ [Rail Route 5:34](https://www.youtube.com/watch?v=qLpnsUsQAQA&t=334s)|候補を強調し、確定と同じ折れ線を仮表示。端点はドラッグまたは2点選択。接続後は実線に変わる。|
 |つなぎ替え|[Mini Metro 12:36](https://www.youtube.com/watch?v=7xXWgC4taoQ&t=756s) ・ [Rail Route 5:34](https://www.youtube.com/watch?v=qLpnsUsQAQA&t=334s)|既存の回線を直接編集する。家から別のルーターへ引く間だけ古い線を薄く残し、正しい接続先で放した場合に切り替える。|

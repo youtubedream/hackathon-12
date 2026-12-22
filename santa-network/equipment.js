@@ -4,7 +4,7 @@
 // own logical AS number, independent of the site where its symbol was placed.
 const Equipment = (() => {
   const stages = [
-    ["最初の往復", "同じ LAN の家とサンタをつなぎ、手紙と応答を見よう"],
+    ["最初の往復", "家を拠点ルーターにつなぎ、別の LAN のサンタへ手紙を送ろう"],
     ["中継網", "家からルーターに線を引き、配達を増やそう"],
     ["網どうしの接続", "別の LAN の家はルーターへ。注文に合うサンタを用意しよう"],
     ["広域網", "家はルーター内蔵。家から ISP へつなぎ、ISP 同士を接続しよう"],
@@ -161,11 +161,8 @@ const Equipment = (() => {
   const exchange = (n) => n.kind === "transit" || n.kind === "ix";
   const local = (n) => device(n) && !exchange(n) && n.kind !== "dns";
   const access = (n) => ["router", "relay", "isp"].includes(n.kind);
-  // One server subnet and one subscriber subnet per district. The first
-  // three clients share the original lab LAN, including after expansion.
-  function lanFor(n, ordinal) {
-    return 2 * n.region + Number(n.kind === "home" && (n.region > 0 || ordinal >= 3));
-  }
+  // Each district has separate server and subscriber subnets from the first home.
+  const lanFor = (n) => 2 * n.region + Number(n.kind === "home");
   const subnet = (n) => {
     const number = n.lan + 2;
     return "10." + (Math.floor(number / 256) % 256) + "." + (number % 256) + ".";
@@ -176,7 +173,7 @@ const Equipment = (() => {
     if (optical(home) || parent?.kind === "onu") return "家 → ONU → OLT → ISP";
     if (parent?.kind === "isp") return "家（家庭用ルーター内蔵）→ ISP " + parent.id;
     if (home.region) return "家（家庭用ルーター内蔵）→ ISP";
-    return home.lan === 0 ? "同じ LAN のサンタへ直結、またはルーター経由" : "別 LAN へは拠点ルーター経由";
+    return "家 → 拠点ルーター → サンタ";
   }
   // State along the client-to-service path, also used when checking the
   // transpose for replies. A switch or a firewall cannot route a subnet.
@@ -191,7 +188,7 @@ const Equipment = (() => {
     }
     if (state === 2 && (to.kind === "border" || to.kind === "router")) return 3;
     if (to.kind === "santa") {
-      if (!state && !sameLan(home, to)) return -1;
+      if (state === 0) return -1;
       if ((home.region || state >= 2) && state !== 3) return -1;
     }
     return state;
@@ -199,7 +196,6 @@ const Equipment = (() => {
   // Stage numbers describe the map. Equipment follows the problems encountered.
   const allowed = (s, kind) => s.sandbox || (kind === "router" ? s.delivered >= 3 : !!s.discovered[kind]);
   const portLimit = (n) => {
-    if (n.kind === "santa") return 2; // one direct client plus one LAN
     const spec = devices[n.kind];
     return spec ? spec.ports + spec.increment * n.level + Number(!!n.wanPort) : 1;
   };
@@ -225,7 +221,7 @@ const Equipment = (() => {
       const peer = mate("home");
       const home = a.kind === "home" ? a : b;
       if (peer.kind === "santa")
-        return sameLan(home, peer) ? "" : "別 LAN には直結できません。" + accessHint(home);
+        return "家とサンタは別 LAN です。" + accessHint(home) + " の順につなぎましょう";
       if (peer.kind === "isp" && optical(home)) return "光回線の家は ONU → OLT → ISP の順につなぎます";
       return access(peer) || peer.kind === "firewall"
         ? ""
@@ -239,13 +235,12 @@ const Equipment = (() => {
   function socketError(n, peer, neighbors) {
     if (neighbors.length >= portLimit(n)) {
       const label = devices[n.kind]?.label;
+      if (n.kind === "santa") return "このサンタの LAN は接続済みです";
       if (!label) return "接続済みです。先に回線を撤去してください";
       return (
         label + "のポートが満杯です" + (devices[n.kind].increment && n.level < 3 ? "。強化できます" : "")
       );
     }
-    if (n.kind === "santa" && neighbors.some((v) => (v.kind === "home") === (peer.kind === "home")))
-      return peer.kind === "home" ? "直結は1軒まで。ほかの家は中継点へ" : "このサンタの LAN は接続済みです";
     if (n.kind === "onu" && neighbors.some((v) => (v.kind === "olt") === (peer.kind === "olt")))
       return "ONU の宅内側と OLT 側は1本ずつです";
     return "";

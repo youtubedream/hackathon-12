@@ -178,11 +178,14 @@ function demonstrate(topic) {
     ).join("");
   let scene;
   if (topic === "connect") {
-    const first = "M286 56 H40";
+    const first = "M286 56 H165";
     scene =
       line(first, red, 'class="demoCable" pathLength="1"') +
+      road(36, 56, 165, green) +
       server(36, 56, red) +
+      router(165) +
       use("cabin", 291, 56, 47, red) +
+      `<g font-size="12" font-weight="750" text-anchor="middle"><text x="36" y="100" fill="${green}">LAN 1</text><text x="291" y="100" fill="${blue}">LAN 2</text></g>` +
       `<g class="demoFinger" transform="translate(230 72)">${use("handpt", 0, 0, 29, INK)}</g>`;
   } else if (topic === "specialists") {
     const upper = "M34 56H83 L112 26 H285",
@@ -390,7 +393,7 @@ const Research = (() => {
   }
   function description() {
     if (topic === "ip") {
-      return `${demonstrate("ip")}<h3>IP 通信</h3><p>同じ LAN は直接通信できます。別 LAN へはルーターが宛先 IP を見て転送します。帰り道はサンタが応答するときに決まります。</p><span class="researched">${icon("check")}導入済み</span>`;
+      return `${demonstrate("ip")}<h3>IP 通信</h3><p>家とサンタは別々の LAN にいます。ルーターが宛先 IP を見て、もう一方の LAN に転送します。帰り道はサンタが応答するときに決まります。</p><span class="researched">${icon("check")}導入済み</span>`;
     }
     const [k, num] = topic.split("-"),
       i = +num;
@@ -505,10 +508,10 @@ const Handbook = (() => {
     [
       "wire",
       "最初の回線",
-      "同じ LAN で初めての通信",
+      "ルーターで2つの LAN をつなぐ",
       "connect",
       "最初のルーターはサンタと LAN ケーブルでつながっています。家からルーターへドラッグするか、順に押して接続します。",
-      "最初の3軒は同じ LAN なのでサンタにも直結できます。直結はサンタ1人につき1軒まで。4軒目からは別 LAN なので拠点ルーターへつなぎます。",
+      "家は LAN 2、サンタは LAN 1 にいます。ルーターが手紙を LAN 1 へ転送し、プレゼントを LAN 2 へ送り返します。",
     ],
     [
       "mail",

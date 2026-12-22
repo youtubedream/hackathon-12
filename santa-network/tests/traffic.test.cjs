@@ -47,7 +47,9 @@ test("a lost gift keeps the original server and a retry can reach another one", 
   g.remove(wire);
   assert.equal(order.dst, null);
   const other = g.add("santa", 900, 600, "toy");
-  g.wire(home, other);
+  assert.ok(g.wire(other, router));
+  home.policy.toy = other.id;
+  assert.ok(g.wire(home, router));
   until(g, () => g.s.delivered);
   const entries = g.s.traffic;
   assert.deepEqual(
@@ -82,7 +84,7 @@ test("a home without a route gets a late and timeout event but no invented send 
 
 test("the last 500 events survive save/restore in order and a fresh game starts empty", () => {
   const g = fresh(true);
-  g.wire(g.homes()[0], g.s.nodes[0]);
+  g.wire(g.homes()[0], g.s.nodes[1]);
   g.s.nextHome = 1e6;
   until(g, () => g.s.delivered === 251, 2400);
   const saved = JSON.parse(JSON.stringify(g.s));

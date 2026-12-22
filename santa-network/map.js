@@ -36,6 +36,10 @@ const nodeName = (n) =>
     : n.kind === "home"
       ? "子供の家 " + n.id
       : Network.name(n.job) + "サンタ";
+const stationLabel = (n) =>
+  nodeName(n) +
+  (n.lan !== undefined ? "・LAN " + (n.lan + 1) : "") +
+  (n.kind === "home" ? "・家庭用ルーター内蔵・" + Network.name(n.job) : "");
 // A temporary sender badge keeps the original house, wish and wiring intact.
 const prankster = `<g class="prankster" aria-hidden="true">
   <circle r="17" fill="#fff"/>
@@ -742,15 +746,18 @@ class Board {
         <rect x="-48" y="-9" width="96" height="18" rx="6" fill="#e3f4ef" stroke="#fff" stroke-width="2"/>
         <text y="4" text-anchor="middle" fill="#06645e" font-size="11" font-weight="750">${Network.asName(n.asIndex)}</text></g>`;
     }
-    if (!intro && n.lan !== undefined) {
-      const y = kind === "santa" ? 61 : 42;
-      html += `<g class="lanMark" transform="translate(0 ${y})" pointer-events="none">
+    const labelX = this.tall ? (kind === "santa" ? -79 : kind === "router" ? -75 : 0) : 0;
+    if (this.tall) labelY = kind === "home" ? 47 : 5;
+    if (n.lan !== undefined) {
+      // Keep the two starter subnet labels readable on narrow and short screens.
+      const size = intro ? clamp(1 / (this.base * this.unit), 1.14, 2) : 1;
+      const x = intro ? labelX : 0;
+      const y = intro ? labelY + 16 * size : kind === "santa" ? 61 : 42;
+      html += `<g class="${intro ? "openingLan" : "lanMark"}" transform="translate(${x} ${y}) scale(${size})" pointer-events="none">
         <rect x="-23" y="-9" width="46" height="17" rx="6" fill="${n.lan % 2 ? "#e0ebfb" : "#d7f0e6"}" stroke="white"/>
         <text y="3" font-size="10.5" font-weight="800" text-anchor="middle" fill="${n.lan % 2 ? "#244c82" : "#185745"}">LAN ${n.lan + 1}</text>
       </g>`;
     }
-    const labelX = this.tall ? (kind === "santa" ? -79 : kind === "router" ? -75 : 0) : 0;
-    if (this.tall) labelY = kind === "home" ? 47 : 5;
     if (n.level)
       html += `<g transform="translate(24 -27)"><circle r="11" fill="${INK}" stroke="white" stroke-width="2"/><text text-anchor="middle" fill="white" y="4" font-size="12" font-weight="900">${n.level + 1}</text></g>`;
     const meter = Network.hw.device(n)
@@ -762,7 +769,7 @@ class Board {
       : kind === "home"
         ? `<circle r="20" fill="${c}" stroke="white" stroke-width="5"/>`
         : `<circle r="34" stroke="${c}" fill="white" stroke-width="9"/>${use("santa", 0, 0, 50)}`;
-    return `<g class="station ${kind} ${free ? "free" : ""}" id="node${n.id}" data-id="${n.id}" role="button" tabindex="0" aria-label="${nodeName(n)}${kind === "home" ? "・" + Network.name(n.job) : ""}" transform="${tr(this.local(n))} scale(${this.unit})">
+    return `<g class="station ${kind} ${free ? "free" : ""}" id="node${n.id}" data-id="${n.id}" role="button" tabindex="0" aria-label="${stationLabel(n)}" transform="${tr(this.local(n))} scale(${this.unit})">
         <g class="symbol">${mark}</g>
         <g class="body"><circle r="${rad}" fill="transparent"/>${html}
         ${meter} class="meter" pathLength="1" stroke-width="4" stroke-linecap="round" fill="none" visibility="hidden"/>
@@ -1158,12 +1165,7 @@ class Board {
         if (home)
           data.el.setAttribute(
             "aria-label",
-            nodeName(n) +
-              "・家庭用ルーター内蔵・" +
-              Network.name(n.job) +
-              "・家庭用ルーター内蔵" +
-              (lock ? "・HTTPS が必要" : "") +
-              (attacker ? "・悪い子" : ""),
+            stationLabel(n) + (lock ? "・HTTPS が必要" : "") + (attacker ? "・悪い子" : ""),
           );
         const badge = attacker
           ? `<g transform="translate(${this.wishes.get(n.id).x < 0 ? 28 : -28} 17)">${prankster}</g>`

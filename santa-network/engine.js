@@ -249,7 +249,7 @@ const Network = (() => {
   function empty(sandbox = false) {
     return {
       version: 3,
-      networkModel: 2,
+      networkModel: 3,
       regions: 1,
       discovered: {},
       outside: null,
@@ -295,9 +295,9 @@ const Network = (() => {
       cacheHits: 0,
     };
   }
-  function assignEndpoint(n, nodes, ordinal) {
-    n.lan = hw.lanFor(n, ordinal);
-    const used = new Set(nodes.filter((v) => v.lan === n.lan).map((v) => v.host));
+  function assignEndpoint(n, nodes) {
+    n.lan = hw.lanFor(n);
+    const used = new Set(nodes.filter((v) => v !== n && v.lan === n.lan).map((v) => v.host));
     n.host = n.kind === "home" ? 128 : 2;
     while (used.has(n.host)) n.host++;
   }
@@ -604,12 +604,7 @@ const Network = (() => {
       return this.adj.get(n.id);
     }
     parent(n) {
-      // A direct line must never replace the Santa's ordinary LAN address.
-      const links = this.neighbors(n);
-      const edge =
-        n.kind === "santa"
-          ? links.find((e) => this.nodes.get(other(e, n.id)).kind !== "home") || links[0]
-          : links[0];
+      const edge = this.neighbors(n)[0];
       return edge && this.nodes.get(other(edge, n.id));
     }
     address(n) {
@@ -663,7 +658,7 @@ const Network = (() => {
         policy: { toy: 0, game: 0 },
         ready: 0,
       };
-      if (!hw.device(n)) assignEndpoint(n, this.s.nodes, this.homes().length);
+      if (!hw.device(n)) assignEndpoint(n, this.s.nodes);
       if (kind === "isp")
         assignISP(n, new Set(this.s.nodes.filter((v) => v.kind === "isp").map((v) => v.asIndex)));
       if (kind === "firewall") Object.assign(n, { filterMode: "block", optimized: this.s.security > 0 });
@@ -1079,10 +1074,6 @@ const Network = (() => {
     ) {
       const ingress = this.parent(home);
       const first = this.neighbors(home)[0].id;
-      if (ingress.kind === "santa")
-        return hw.sameLan(home, ingress) && directory.has(this.address(ingress))
-          ? { dst: ingress.id, route: [first] }
-          : null;
       const dynamic = this.s.routing >= 1,
         transit = this.s.routing >= 2 || allowTransit;
       const singleLabel = transit && this.contiguousAreas();
@@ -1978,7 +1969,10 @@ const Network = (() => {
     }
     const legacy = state.networkModel === undefined;
     const oldProviders = legacy || state.networkModel === 1;
-    if (!oldProviders && state.networkModel !== 2) return null;
+    const oldLan = oldProviders || state.networkModel === 2;
+    if (!oldLan && state.networkModel !== 3) return null;
+    const movedHomes = new Set(),
+      direct = new Map();
     const providers = new Set();
     const ids = new Set(),
       homes = new Set(),
@@ -2034,8 +2028,12 @@ const Network = (() => {
       const a = region(n.region);
       if (Math.abs(a.x - n.x) >= AREA_W / 2 || Math.abs(a.y - n.y) >= AREA_H / 2) return null;
       if (!hw.device(n)) {
-        if (legacy) assignEndpoint(n, state.nodes, homes.size);
-        if (n.lan !== hw.lanFor(n, homes.size) || !count(n.host) || n.host < 2 || n.host > 254) return null;
+        // Readdress only the first three clients from the old shared LAN.
+        // Hosts already assigned on the subscriber subnet keep their IPs.
+        if (oldLan && n.kind === "home" && n.region === 0 && homes.size < 3 && n.lan === 0)
+          movedHomes.add(n.id);
+        if (legacy || movedHomes.has(n.id)) assignEndpoint(n, state.nodes);
+        if (n.lan !== hw.lanFor(n) || !count(n.host) || n.host < 2 || n.host > 254) return null;
         const address = hw.subnet(n) + n.host;
         if (addresses.has(address)) return null;
         addresses.add(address);
@@ -2073,8 +2071,11 @@ const Network = (() => {
         mountedRouters.add(router.id);
       }
       if (hw.pairError(a, b)) {
-        if (!legacy) return null;
-        obsolete.add(e.id);
+        const [home, server] = a.kind === "home" ? [a, b] : [b, a];
+        if (movedHomes.has(home.id) && server.kind === "santa" && server.region === home.region)
+          direct.set(e.id, home);
+        else if (legacy) obsolete.add(e.id);
+        else return null;
       }
       for (const until of [e.txA, e.txB])
         if (until !== undefined && (!Number.isFinite(until) || until < 0 || until > state.time + 2))
@@ -2109,7 +2110,7 @@ const Network = (() => {
     }
     // Preserve v3 campaigns. Refund only obsolete cables, then retry
     // interrupted orders without inventing a loss, reward or new request.
-    state.networkModel = 2;
+    state.networkModel = 3;
     if (legacy) {
       state.links = state.links.filter((e) => {
         if (!obsolete.has(e.id)) return true;
@@ -2133,6 +2134,8 @@ const Network = (() => {
     for (const n of state.nodes) {
       const peers = [];
       for (const edge of game.neighbors(n)) {
+        // Validate the historic route before repatching the old client port.
+        if (n.kind === "santa" && direct.has(edge.id)) continue;
         const peer = game.nodes.get(other(edge, n.id));
         if (hw.socketError(n, peer, peers)) return null;
         peers.push(peer);
@@ -2185,6 +2188,7 @@ const Network = (() => {
         (order.retransmit !== true || !order.gift || order.phase !== "ready")
       )
         return null;
+      if (legacy && order.route.some((id) => obsolete.has(id))) game.retry(order, false);
       if (order.flight || order.frameTimes || order.received !== undefined) {
         const f = order.flight;
         if (
@@ -2205,7 +2209,6 @@ const Network = (() => {
         )
           return null;
       }
-      if (legacy && order.route.some((id) => obsolete.has(id))) game.retry(order, false);
       if (order.route.some((id) => !game.links.has(id))) return null;
       if (order.phase === "waiting") {
         if (order.at !== order.home || order.route.length || order.edge || order.gift) return null;
@@ -2244,7 +2247,7 @@ const Network = (() => {
         }
         const areas = game.asPath(home, forward);
         if (access < 0 || areas.length !== new Set(areas).size || (state.routing < 2 && areas.length > 2)) {
-          if (!oldProviders) return null;
+          if (!oldProviders && !(access < 0 && movedHomes.has(home.id))) return null;
           game.retry(order, false);
           continue;
         }
@@ -2301,7 +2304,29 @@ const Network = (() => {
         e.len = pathLength(e.path);
       }
     }
-    if (legacy) game.refreshDefense();
+    // A direct starter cable used to occupy an extra Santa port. Preserve the
+    // paid cable and its upgrades when the gateway has room. A full gateway
+    // must never discard the rest of a valid save or charge a new cable.
+    for (const [id, home] of direct) {
+      const cable = game.links.get(id);
+      const server = game.nodes.get(other(cable, home.id));
+      const uplink = game.neighbors(server).find((e) => !direct.has(e.id));
+      const lan = uplink && game.nodes.get(other(uplink, server.id));
+      const starter = state.nodes.find((n) => n.kind === "router" && n.starter && n.region === home.region);
+      const router = lan?.kind === "router" ? lan : starter;
+      if (router && !game.wireError(home, router)) {
+        game.wire(home, router);
+        if (!uplink && server.starter) game.connect(server, router, undefined, true);
+        game.rewiredHomes = (game.rewiredHomes || 0) + 1;
+      } else {
+        state.links = state.links.filter((e) => e !== cable);
+        if (!state.sandbox) state.points += cable.spent;
+        if (state.attack?.edge === id) state.attack.edge = 0;
+        game.migratedLinks = (game.migratedLinks || 0) + 1;
+        game.reindex();
+      }
+    }
+    if (legacy || direct.size) game.refreshDefense();
     return game;
   }
   function fresh(sandbox = false) {

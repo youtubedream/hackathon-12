@@ -40,36 +40,45 @@ function chain(g, ...path) {
   });
 }
 
-test("direct clients and LAN clients share one server without using it as a router", () => {
-  for (const reverse of [true, false]) {
-    const g = fresh();
-    const [t, r, h] = g.s.nodes;
-    const link = reverse ? g.wire(t, h) : g.wire(h, t);
-    assert.equal(link.spent, 0);
-    assert.equal(g.parent(t), r);
-    assert.equal(g.address(t), "10.0.2.2");
-    assert.deepEqual(g.route(h), { dst: t.id, route: [link.id] });
-    assert.equal(g.s.opening, false);
-    till(g, () => g.pending(h)?.gift);
-    assert.ok(copy(g));
-    till(g, () => g.s.delivered === 3);
-    assert.equal(g.s.points, 3 * REWARD);
-    const h2 = g.homes()[1];
-    assert.equal(g.wire(h2, t), null);
-    assert.ok(g.wire(h2, r));
-    assert.equal(g.route(h2).dst, t.id);
-    assert.ok(g.wire(h, r));
-    assert.equal(g.route(h).route.length, 2);
-    assert.ok(g.wire(h, t));
-    assert.ok(g.changeJob(t, "game"));
-    till(g, () => t.job === "game");
-    assert.equal(g.route(h), null);
-    const other = add(g, "santa", 470, 110, "toy");
-    chain(g, r, other);
-    assert.equal(g.route(h), null);
-    assert.equal(inspect(g, h).problem.code, "direct");
-    assert.ok(copy(g));
-  }
+test("the first household needs a gateway in both directions and both modes", () => {
+  for (const sandbox of [true, false])
+    for (const reverse of [true, false]) {
+      const g = fresh(sandbox);
+      const [t, r, h] = g.s.nodes;
+      const initial = JSON.stringify(g.s);
+      assert.equal(g.address(t), "10.0.2.2");
+      assert.equal(g.address(h), "10.0.3.128");
+      assert.equal(hw.sameLan(h, t), false);
+      assert.equal(portLimit(t), 1);
+      assert.match(g.wireError(h, t), /別 LAN.*ルーター/);
+      assert.equal(reverse ? g.wire(t, h) : g.wire(h, t), null);
+      assert.equal(JSON.stringify(g.s), initial);
+      const link = reverse ? g.wire(r, h) : g.wire(h, r);
+      assert.equal(link.spent, 0);
+      assert.deepEqual(g.route(h), { dst: t.id, route: [link.id, g.neighbors(t)[0].id] });
+      assert.deepEqual(g.reply(h, t), g.route(h).route.slice().reverse());
+      till(g, () => g.pending(h)?.gift);
+      const pending = JSON.stringify(g.s);
+      assert.equal(g.wire(h, t), null);
+      assert.equal(JSON.stringify(g.s), pending);
+      assert.ok(copy(g));
+      till(g, () => g.s.delivered === 3);
+      assert.equal(g.s.points, sandbox ? 0 : 3 * REWARD);
+      assert.deepEqual(
+        g.s.traffic.find((e) => e.type === "delivered").hops.map((hop) => hop.dest),
+        ["router", "santa", "router", "home"],
+      );
+      const h2 = g.homes()[1];
+      assert.equal(g.wire(h2, t), null);
+      assert.ok(g.wire(h2, r));
+      assert.ok(g.changeJob(t, "game"));
+      till(g, () => t.job === "game");
+      assert.equal(g.route(h), null);
+      const other = add(g, "santa", 470, 110, "toy");
+      chain(g, r, other);
+      assert.equal(g.route(h).dst, other.id);
+      assert.ok(copy(g));
+    }
 });
 test("ports, individual orders and threats introduce separate tools without charging for locked builds", () => {
   const { g, r } = opening(false);

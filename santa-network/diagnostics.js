@@ -31,7 +31,7 @@ const Diagnostics = (() => {
       }
     }
     const router = reached.get("router") || reached.get("border");
-    if (!router && h.lan !== 0 && !h.region && !reached.has("isp") && !reached.has("onu"))
+    if (!router && !h.region && !reached.has("isp") && !reached.has("onu"))
       return issue(
         "router",
         "別 LAN の入口に拠点ルーターが必要です",
@@ -166,7 +166,7 @@ const Diagnostics = (() => {
       return issue(
         "firewallExit",
         "FW の出口が未接続です",
-        "FW の空きポートから、サンタか上流の機器へ線を引きましょう。",
+        "FW の空きポートを拠点ルーターにつなぎましょう。",
         parent,
       );
     const missing = missingAccess(g, h);
@@ -186,9 +186,7 @@ const Diagnostics = (() => {
         "家の接続先を「自動」に戻すと、利用できるサンタを選び直します。",
         h,
       );
-    if (parent.kind === "santa")
-      return issue("direct", "直結先の専門が違います", specialty + "のいる網につなぎ替えましょう。", parent);
-    if (!servers.some((n) => g.parent(n) && g.parent(n).kind !== "home"))
+    if (!servers.some((n) => g.parent(n)))
       return issue(
         "lan",
         specialty + "の LAN が未接続",

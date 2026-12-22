@@ -323,7 +323,8 @@ test("research raises demand and a deployed firewall completes coverage", () => 
   const h = g.add("home", 100, 200, "toy", true);
   const fw = g.add("firewall", 300, 200, null, true);
   const santa = g.add("santa", 500, 200, "toy", true);
-  assert.ok(g.connect(h, fw) && g.connect(fw, santa));
+  const gateway = g.add("router", 400, 320, null, true);
+  assert.ok(g.connect(h, fw) && g.connect(fw, gateway) && g.connect(gateway, santa));
   g.s.nextHome = 1e6;
   g.start();
   for (let i = 0; i < 5; i++) {

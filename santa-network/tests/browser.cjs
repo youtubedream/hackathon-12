@@ -179,6 +179,23 @@ async function exercise(width, height, checkpoint) {
       }) && svg.querySelectorAll("#stations .placeLabel").length === 3,
       "both starter stations have their own labels and can be selected",
     );
+    check(
+      [santa, h].every((n) => {
+        const tag = find("#node" + n.id + " .openingLan");
+        const box = tag.getBoundingClientRect();
+        return (
+          box.height >= 15 &&
+          box.left >= 0 &&
+          box.right <= innerWidth &&
+          box.bottom <= innerHeight &&
+          tag.textContent.trim() === "LAN " + (n.lan + 1) &&
+          $("node" + n.id)
+            .getAttribute("aria-label")
+            .includes(tag.textContent.trim())
+        );
+      }) && h.lan !== santa.lan,
+      "the opening labels show two separate LANs",
+    );
     const labels = [santa, r].map((n) => rect("#node" + n.id + " .placeLabel"));
     check(
       labels.every((box) => box.left >= 0 && box.height >= 10) &&
@@ -251,6 +268,22 @@ async function exercise(width, height, checkpoint) {
       board.fit();
     }
     check(JSON.stringify(s) === beforeInfo, "reading all four explanations has no simulation side effects");
+    for (const [from, to] of [
+      [h, santa],
+      [santa, h],
+    ]) {
+      drag(from, to);
+      check(
+        s.opening &&
+          !game.parent(h) &&
+          s.links.length === 1 &&
+          s.points === 0 &&
+          s.time === 0 &&
+          $("notice").textContent.includes("ルーター") &&
+          $("exampleWire"),
+        "a rejected shortcut leaves the free first wire and its guide available",
+      );
+    }
     drag(h, r);
     check(
       game.parent(h) === r && !s.opening && s.points === 0 && !$("exampleWire"),
@@ -933,12 +966,18 @@ async function exercise(width, height, checkpoint) {
     checkIcons();
     changeSpeed(0);
     const [host, gateway, client] = s.nodes;
-    drag(client, host);
-    step(() => s.delivered === 3);
+    tapNode(client);
+    tapNode(host);
     check(
-      game.parent(client) === host && game.parent(host) === gateway,
-      "direct access coexists with the LAN",
+      s.opening && !game.parent(client) && $("notice").textContent.includes("別 LAN"),
+      "tapping the server cannot bypass the gateway",
     );
+    tapNode(gateway);
+    check(
+      game.parent(client) === gateway && game.parent(host) === gateway,
+      "two taps reach the correct gateway",
+    );
+    step(() => s.delivered === 3);
     click("[data-tool=router]");
     check(
       !$("hardware").hidden &&

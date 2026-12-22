@@ -523,8 +523,8 @@ function hud() {
   const instruction =
     s.opening && !pick && !modal
       ? src?.kind === "home"
-        ? "ルーターかサンタを選択"
-        : src?.kind === "router" || src?.kind === "santa"
+        ? "拠点ルーターを選択"
+        : src?.kind === "router"
           ? "子供の家を選択"
           : "子供の家からルーターへドラッグ"
       : "";
@@ -1679,5 +1679,6 @@ Reports.bind($("modal"));
 run();
 if (game.migratedLinks)
   notice("旧配線 " + game.migratedLinks + " 本を外して返金しました。配送テストで接続先を確認できます");
+else if (game.rewiredHomes) notice("直結していた家を拠点ルーターにつなぎ替えました");
 const requestedLesson = new URLSearchParams(location.search).get("lesson");
 if (requestedLesson) beginPractice(requestedLesson, true);

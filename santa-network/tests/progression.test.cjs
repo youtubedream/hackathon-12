@@ -33,9 +33,9 @@ function budget(g) {
   );
 }
 
-test("a paid campaign grows from direct delivery to an optical link and a dual-homed DC", () => {
+test("a paid campaign grows from a single gateway to an optical link and a dual-homed DC", () => {
   let g = fresh();
-  assert.ok(g.wire(g.homes()[0], g.s.nodes[0]));
+  assert.ok(g.wire(g.homes()[0], g.s.nodes[1]));
   const stages = new Set();
   for (let second = 0; second < 600; second++) {
     stages.add(g.stage());

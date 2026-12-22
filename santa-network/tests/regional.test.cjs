@@ -214,7 +214,8 @@ test("a failed change of gateway leaves all connections, money and live orders u
   const far = g.add("router", 1460, 650);
   const same = g.homes()[1];
   g.remove(g.neighbors(same)[0]);
-  assert.ok(g.connect(t, same));
+  assert.equal(g.connect(t, same), null);
+  assert.ok(g.connect(r, same));
   assert.ok(g.connect(local, g.add("home", 220, 180, "toy", true)));
   g.tick();
   const original = JSON.stringify(g.s);

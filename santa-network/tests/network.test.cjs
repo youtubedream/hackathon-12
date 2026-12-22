@@ -29,7 +29,8 @@ function connect(g, ...hops) {
 test("LAN membership survives growth and neither drag direction nor a relay bridges subnets", () => {
   const g = fresh(true);
   const [server, router, first] = g.s.nodes;
-  const direct = g.wire(first, server);
+  assert.equal(g.wire(first, server), null);
+  const access = g.wire(first, router);
   for (let i = 1; i < 17; i++) g.spawn();
   const fourth = g.homes()[3];
   assert.equal(g.stage(), 5);
@@ -38,9 +39,9 @@ test("LAN membership survives growth and neither drag direction nor a relay brid
       .homes()
       .slice(0, 4)
       .map((n) => n.lan),
-    [0, 0, 0, 1],
+    [1, 1, 1, 1],
   );
-  assert.equal(g.route(first).route[0], direct.id);
+  assert.equal(g.route(first).route[0], access.id);
   assert.equal(fourth.region, first.region);
   const second = g.add("santa", 240, 145, fourth.job, true);
   assert.equal(hw.sameLan(second, fourth), false);
@@ -61,11 +62,11 @@ test("LAN membership survives growth and neither drag direction nor a relay brid
   assert.equal(restore(before), null, "an edited LAN number must not authorize a shortcut");
 });
 
-test("a direct client can clear a stale server selection without changing its cable", () => {
+test("a routed client can clear a stale server selection without changing its cable", () => {
   const g = fresh(true);
-  const [server, , home] = g.s.nodes;
+  const [server, router, home] = g.s.nodes;
   const other = g.add("santa", 240, 145, home.job, true);
-  g.wire(home, server);
+  g.wire(home, router);
   home.policy[home.job] = other.id;
   assert.equal(inspect(g, home).problem.code, "pin");
   home.policy[home.job] = 0;
@@ -245,21 +246,22 @@ test("DoS follows the wired path after deployment, removal, and a live bypass", 
   const g = fresh(true);
   const [s, r, h] = g.s.nodes;
   const fw = g.add("firewall", 170, 210, null, true);
-  g.wire(h, s);
-  g.remove(g.neighbors(r)[0]);
-  connect(g, r, fw, s);
+  const bypass = g.add("router", 360, 530, null, true);
+  connect(g, h, bypass, r);
+  const access = g.add("router", 830, 550, null, true);
+  connect(g, access, fw, r);
   const initial = service(fw);
   g.buyTech();
   assert.ok(service(fw) < initial);
   g.badKid(0, h.id);
   assert.equal(g.s.attack.status, "hit");
-  assert.ok(g.wire(h, r));
+  assert.ok(g.wire(h, access));
   assert.equal(g.s.attack.status, "blocked");
   g.setFilter(fw, "limit");
   assert.equal(g.s.attack.status, "limited");
-  assert.ok(g.wire(h, s));
+  assert.ok(g.wire(h, bypass));
   assert.equal(g.s.attack.status, "hit");
-  assert.equal(g.slowdown(g.neighbors(h)[0]), 3);
+  assert.equal(g.slowdown(g.neighbors(s)[0]), 3);
 });
 
 test("legacy direct lines across subnets are refunded once with the same pending request", () => {
@@ -270,12 +272,15 @@ test("legacy direct lines across subnets are refunded once with the same pending
   const h = g.homes()[3];
   g.s.points = 85;
   h.job = s.job;
-  h.lan = s.lan; // construct a pre-LAN v3 snapshot
-  g.wire(h, s);
+  g.wire(h, r);
   g.upgrade(g.neighbors(h)[0]);
   g.tick();
   const id = g.pending(h).requestId;
   const old = snapshot(g);
+  const cable = old.links.find((e) => e.a === h.id);
+  cable.b = s.id;
+  cable.path = [h, s].map(({ x, y }) => ({ x, y }));
+  cable.len = Math.hypot(h.x - s.x, h.y - s.y);
   assert.equal(restore(structuredClone(old)), null);
   delete old.networkModel;
   for (const n of old.nodes) {
@@ -441,4 +446,95 @@ test("an optical home can plug into the ONU directly, and ISP batch wiring canno
   connect(g, home, onu, olt, isp, gateway, server);
   assert.deepEqual(g.stops(home, g.route(home).route), [home, onu, olt, isp, gateway, server]);
   assert.ok(restore(snapshot(g)));
+});
+
+test("a relay, switch or firewall cannot route the first home's LAN", () => {
+  for (const kind of ["relay", "firewall", "switch"]) {
+    const g = fresh(true);
+    const [server, router, home] = g.s.nodes;
+    g.start();
+    g.remove(g.neighbors(server)[0]);
+    const relay = g.add("relay", 875, 565, null, true);
+    const middle = g.add(kind, 590, 655, null, true);
+    connect(g, home, relay, middle, server);
+    assert.equal(g.route(home), null);
+    assert.equal(g.reply(home, server), null);
+    assert.equal(inspect(g, home).problem.code, "router");
+    g.remove(g.neighbors(server)[0]);
+    connect(g, middle, router, server);
+    assert.equal(g.route(home).dst, server.id);
+  }
+});
+
+// Reconstruct the former one-hop path with a real in-flight request and
+// upgraded access cable. Older homes 1..3 shared the server subnet.
+function sharedLanSave(full = false) {
+  const g = fresh();
+  const [server, router, home] = g.s.nodes;
+  g.s.points = 100;
+  const line = g.wire(home, router);
+  g.upgrade(line);
+  // Temporarily allow one extra port until the legacy direct line is in place.
+  if (full) router.level = 1;
+  for (let i = 0; i < (full ? 5 : 3); i++) {
+    g.spawn();
+    assert.ok(g.wire(g.homes().at(-1), router));
+  }
+  g.tick();
+  const state = snapshot(g);
+  state.networkModel = 2;
+  if (full) state.nodes.find((n) => n.id === router.id).level = 0;
+  state.nodes
+    .filter((n) => n.kind === "home")
+    .forEach((h, i) => {
+      h.lan = i < 3 ? 0 : 1;
+      h.host = 128 + (i < 3 ? i : i - 3);
+    });
+  const cable = state.links.find((e) => e.id === line.id);
+  cable.b = server.id;
+  cable.path = [home, server].map(({ x, y }) => ({ x, y }));
+  cable.len = Math.hypot(home.x - server.x, home.y - server.y);
+  const o = state.orders.find((o) => o.home === home.id);
+  o.route = [line.id];
+  o.flight.to = server.id;
+  o.flight.dest = "santa";
+  return { state, home, router, server, cable, order: o };
+}
+test("old shared-LAN clients keep unique addresses, cable investment and the same in-flight order", () => {
+  for (const version of [1, 2]) {
+    const { state, home, router, cable, order } = sharedLanSave();
+    state.networkModel = version;
+    const points = state.points;
+    const g = restore(state);
+    assert.ok(g);
+    assert.equal(g.s.networkModel, 3);
+    assert.equal(g.rewiredHomes, 1);
+    assert.equal(g.parent(home).id, router.id);
+    assert.equal(g.links.get(cable.id).level, 1);
+    assert.equal(g.links.get(cable.id).spent, 15);
+    assert.equal(g.s.points, points);
+    assert.equal(g.s.lost, 0);
+    assert.equal(g.pending(home).requestId, order.requestId);
+    assert.ok(g.homes().every((h) => h.lan === 1));
+    assert.equal(g.address(g.homes()[3]), "10.0.3.128");
+    assert.equal(new Set(g.homes().map((h) => g.address(h))).size, 4);
+    const resumed = restore(snapshot(g));
+    assert.ok(resumed && !resumed.rewiredHomes);
+    until(resumed, () =>
+      resumed.s.traffic.some((e) => e.requestId === order.requestId && e.type === "delivered"),
+    );
+    assert.equal(resumed.s.lost, 0);
+  }
+});
+test("if the old gateway is full only the obsolete cable is refunded, once", () => {
+  const { state, home, cable, order } = sharedLanSave(true);
+  const total = state.points + cable.spent;
+  const g = restore(state);
+  assert.ok(g);
+  assert.equal(g.parent(home), undefined);
+  assert.equal(g.migratedLinks, 1);
+  assert.equal(g.s.points, total);
+  assert.equal(g.pending(home).requestId, order.requestId);
+  assert.equal(g.pending(home).phase, "waiting");
+  assert.equal(restore(snapshot(g)).s.points, total);
 });

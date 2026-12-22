@@ -33,7 +33,7 @@ const Inspection = (() => {
     home: [
       "家（クライアント）",
       "手紙を送る子供がクライアントです。家には家庭用ルーターが1台あり、追加費用はかかりません。",
-      "同じ LAN のサンタへは直結できます。広域網では家から ISP へ、光の地域では家から ONU へつなぎます。",
+      "家とサンタは別の LAN です。最初の町は家から拠点ルーターへ、次の町は ISP へ、光の地域は ONU へつなぎます。",
     ],
     santa: [
       "サンタ（サーバー）",
@@ -392,15 +392,13 @@ const Inspection = (() => {
     const medium = { fiber: "光回線", peer: "IX 接続", transit: "中継AS接続" }[n.medium];
     const type = link
       ? medium ||
-        (ends.some((t) => t.kind === "home") && ends.some((t) => t.kind === "santa")
-          ? "直結回線"
-          : exchange
-            ? "ISP 間接続"
-            : ends.some((t) => t.kind === "santa")
-              ? "LAN 回線"
-              : ends.some((t) => t.kind === "home")
-                ? "アクセス回線"
-                : "中継回線")
+        (exchange
+          ? "ISP 間接続"
+          : ends.some((t) => t.kind === "santa")
+            ? "LAN 回線"
+            : ends.some((t) => t.kind === "home")
+              ? "アクセス回線"
+              : "中継回線")
       : nodeName(n);
     const secondary = link
       ? (exchange
