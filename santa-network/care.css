@@ -1,154 +1,12 @@
-/* One part at a time: next to the map where there is room, as a sheet at the
-   bottom of a narrow screen. */
-#panel {
-  position: absolute;
-  z-index: 3;
-  right: var(--pad);
-  top: calc(var(--top) + 66px);
-  width: 338px;
-  max-height: calc(100% - var(--top) - var(--bottom) - 132px);
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  padding: 0 16px 14px;
-  border-radius: 14px;
-  background: var(--paper);
-  box-shadow: 0 5px 24px #1f303a3d, 0 0 0 1px #1f303a14;
-  font-size: 13px;
-  line-height: 1.5;
-  scrollbar-width: thin;
-  user-select: text;
-}
-.inspecting #trafficLog:not(.expanded) {
-  visibility: hidden;
-}
-#panel > .partHead {
-  position: sticky;
-  z-index: 1;
-  top: 0;
-  display: flex;
-  align-items: center;
-  margin: 0 -16px;
-  padding: 8px 6px 6px 12px;
-  background: var(--paper);
-}
-.identity {
-  flex: 1;
-  min-width: 0;
-  justify-content: flex-start;
-  gap: 10px;
-  padding: 3px 4px;
-  border-radius: 9px;
-  text-align: left;
-}
-.effigy {
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: 40px;
-  height: 40px;
-  border-radius: 11px;
-  background: #e2ebee;
-}
-.effigy .icon {
-  width: 29px;
-  height: 29px;
-}
-.effigy.toy {
-  background: #fbe3e0;
-}
-.effigy.game {
-  background: #dfeafa;
-}
-.identifier {
-  display: grid;
-  min-width: 0;
-}
-.identifier b {
-  font-size: 16.5px;
-  line-height: 1.3;
-}
-.identifier small {
-  overflow: hidden;
-  color: var(--muted);
-  font-size: 12px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-#panel .close,
 #center .close {
   flex: none;
   width: 42px;
   height: 42px;
 }
-#panel .close .icon,
 #center .close .icon {
   width: 21px;
   height: 21px;
 }
-#panel h3 {
-  margin: 15px 0 5px;
-  font-size: 13px;
-  color: var(--muted);
-}
-#panel section > div > p {
-  margin: 0;
-}
-/* The hand tools, when there is no room for them around the part. */
-#commands.docked {
-  position: static;
-  display: flex;
-  width: auto;
-  height: auto;
-  gap: 5px;
-  margin: 4px 0 10px;
-  pointer-events: auto;
-}
-#commands.docked .orbit {
-  display: none;
-}
-#commands.docked button {
-  position: static;
-  flex: 1 1 0;
-  min-width: 0;
-  height: 48px;
-  transform: none;
-  border: 0;
-  border-radius: 9px;
-  box-shadow: none;
-  animation: none;
-}
-#commands.docked button > .icon {
-  width: 20px;
-  height: 20px;
-  transform: none;
-}
-#commands.docked button span {
-  position: static;
-  display: block;
-  transform: none;
-  min-width: 0;
-  padding: 0;
-  background: none;
-  box-shadow: none;
-  color: inherit;
-  font-size: 10.5px;
-}
-#commands.docked button span::after {
-  content: none !important;
-}
-.now {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 2px 0 8px;
-  padding: 8px 11px;
-  border-radius: 9px;
-  background: #dcefe9;
-  color: #06594d;
-  font-size: 14px;
-  font-weight: 700;
-}
-.now > i,
 #center .go > i {
   flex: none;
   width: 11px;
@@ -157,126 +15,13 @@
   background: currentColor;
 }
 /* The shape says the same as the colour. */
-.now[data-tone="bad"] > i,
 #center .bad .go > i {
   clip-path: polygon(50% 0, 100% 100%, 0 100%);
   border-radius: 0;
 }
-.now[data-tone="warn"] > i,
 #center .warn .go > i {
   clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
   border-radius: 0;
-}
-.now[data-tone="bad"] {
-  background: #fbe1de;
-  color: #92231d;
-}
-.now[data-tone="warn"] {
-  background: #fdefd2;
-  color: #6a4a07;
-}
-.now[data-tone="todo"] {
-  background: #e4ebee;
-  color: #38505c;
-}
-.now[data-tone="fake"] {
-  background: #f1e5f8;
-  color: #6a2f8a;
-}
-.fact,
-.load {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 10px;
-  min-height: 28px;
-  padding: 3px 0;
-  border-bottom: 1px solid #dfe8ea;
-}
-.fact span,
-.load span {
-  flex: none;
-  color: var(--muted);
-  font-size: 12px;
-}
-.fact b {
-  text-align: right;
-}
-.fact .state {
-  font-style: normal;
-}
-.fact.off b {
-  color: #b3261e;
-}
-.fact.fake b {
-  color: #7a3a9c;
-}
-.load {
-  display: grid;
-  grid-template-columns: 1fr auto auto;
-  row-gap: 2px;
-  padding-bottom: 6px;
-}
-.load b {
-  grid-area: 1 / 2;
-}
-.load small {
-  grid-area: 1 / 3;
-  min-width: 4.4em;
-  color: var(--muted);
-  font-size: 12px;
-  text-align: right;
-}
-.load u {
-  grid-column: 1 / -1;
-  height: 6px;
-  overflow: hidden;
-  border-radius: 3px;
-  background: #dbe5e8;
-}
-.load u i {
-  display: block;
-  height: 100%;
-  background: #158a77;
-}
-.load.full b,
-.load.full small {
-  color: #a34a00;
-}
-.load.full u i {
-  background: repeating-linear-gradient(115deg, #d9660a 0 6px, #b14e00 6px 9px);
-}
-.chips {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  margin-top: 6px;
-}
-.chip {
-  min-height: 32px;
-  padding: 0 11px;
-  border-radius: 99px;
-  background: #e0e9ec;
-  font-size: 12.5px;
-}
-.trouble {
-  margin-bottom: 9px;
-}
-.trouble > b {
-  display: block;
-  color: #92231d;
-}
-.trouble.warn > b {
-  color: #7a4f00;
-}
-.trouble.todo > b {
-  color: var(--ink);
-}
-#panel section > .trouble > p,
-.trouble p {
-  margin: 0 0 7px;
-  color: #4d646f;
 }
 .offer {
   display: flex;
@@ -330,25 +75,12 @@
 .offer:disabled :is(small, em) {
   color: inherit;
 }
-.setup > div > * + * {
-  margin-top: 8px;
-}
-.setup > div > button,
-.modes button,
-.ask button,
 form.ip button {
   min-height: 40px;
   padding: 0 13px;
   border-radius: 9px;
   background: #dfe9ec;
   font-size: 13px;
-}
-.setup > div > button {
-  width: 100%;
-}
-.setup button .icon {
-  width: 18px;
-  height: 18px;
 }
 form.ip {
   display: flex;
@@ -404,16 +136,6 @@ form.ip button:enabled:not([type]) {
   background: #0b7f6d;
   color: #fff;
 }
-.choose {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.choose > .icon {
-  width: 21px;
-  height: 21px;
-}
-.choose select,
 #center select {
   flex: 1;
   min-width: 0;
@@ -426,74 +148,6 @@ form.ip button:enabled:not([type]) {
   font: inherit;
   font-size: 14px;
 }
-.jobSlots,
-.modes {
-  display: flex;
-  gap: 6px;
-}
-.jobSlots button,
-.modes button {
-  flex: 1;
-  gap: 5px;
-  min-height: 42px;
-  border-radius: 9px;
-  background: #e4ecee;
-}
-.jobSlots button[aria-pressed="true"],
-.modes button[aria-pressed="true"] {
-  background: var(--deep);
-  color: #fff;
-}
-.jobSlots .icon {
-  width: 22px;
-  height: 22px;
-}
-.ask {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 7px;
-}
-.ask p {
-  flex-basis: 100%;
-  margin: 0;
-  font-weight: 700;
-}
-.past ol {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  font-size: 12.5px;
-}
-.past li {
-  display: flex;
-  gap: 9px;
-  padding: 3px 0;
-}
-.past time {
-  flex: none;
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
-}
-.past .bad {
-  color: #a42c24;
-}
-.past .good {
-  color: #0a6656;
-}
-.past .more {
-  min-height: 34px;
-  color: #0a6d8a;
-  font-size: 12.5px;
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-@media (hover: hover) {
-  #panel button:enabled:not(.close):hover,
-  #center button:enabled:not(.close):hover {
-    filter: brightness(0.95);
-  }
-}
-
 /* A raid: what, where, how long, and what helps. */
 #alert {
   position: absolute;
@@ -605,12 +259,6 @@ form.ip button:enabled:not([type]) {
 #alert.brief nav {
   display: none;
 }
-.inspecting #alert {
-  left: auto;
-  right: calc(var(--pad) + 350px);
-  width: min(480px, calc(100vw - var(--pad) - 366px));
-  transform: none;
-}
 #pace.slow {
   color: #b9560a;
 }
@@ -619,7 +267,7 @@ form.ip button:enabled:not([type]) {
   letter-spacing: -0.03em;
 }
 #alert:not([hidden]) ~ #coach,
-:is(#night, #abroad):not([hidden]) ~ #alert:not([hidden]) ~ #coach {
+#night:not([hidden]) ~ #alert:not([hidden]) ~ #coach {
   top: calc(var(--top) + 156px);
 }
 
@@ -642,14 +290,7 @@ form.ip button:enabled:not([type]) {
 #center[hidden] {
   display: none;
 }
-.onCenter.inspecting #center {
-  right: calc(var(--pad) + 350px);
-}
-.onCenter #panel {
-  max-height: none;
-  bottom: 16px;
-}
-.onCenter :is(#abroad, #dock, #growth, .zoom, .help, #trafficLog:not(.expanded), #coach, #hint, #giftWaiting, #townOffer) {
+.onCenter :is(#dock, #growth, .zoom, .help, #trafficLog:not(.expanded), #coach, #hint, #giftWaiting, #townOffer) {
   visibility: hidden;
 }
 .onCenter #balance .wallet {
@@ -987,68 +628,17 @@ form.ip button:enabled:not([type]) {
   color: #ffcf7a;
 }
 
-@media (max-width: 1180px) {
-  .inspecting :is(#dock, #growth) {
-    display: none;
-  }
-}
 @media (max-width: 1080px) {
   #alert,
-  :is(#night, #abroad):not([hidden]) ~ #alert {
+  #night:not([hidden]) ~ #alert {
     top: calc(var(--top) + 112px);
   }
   #alert:not([hidden]) ~ #coach,
-  :is(#night, #abroad):not([hidden]) ~ #alert:not([hidden]) ~ #coach {
+  #night:not([hidden]) ~ #alert:not([hidden]) ~ #coach {
     top: calc(var(--top) + 222px);
   }
 }
 @media (max-width: 760px) {
-  #panel {
-    left: 8px;
-    right: 8px;
-    top: auto;
-    bottom: 8px;
-    width: auto;
-    max-height: 52%;
-    box-shadow: 0 -2px 24px #1f303a40, 0 0 0 1px #1f303a14;
-  }
-  .inspecting :is(#dock, #growth, .help, .zoom) {
-    display: none;
-  }
-  /* A sheet has to say what is wrong and what helps without scrolling. */
-  #panel > .partHead {
-    padding-block: 5px 2px;
-  }
-  #panel h3 {
-    margin: 9px 0 2px;
-  }
-  .now {
-    margin-bottom: 4px;
-    padding: 5px 10px;
-  }
-  #panel .partBody > .facts {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 0 16px;
-  }
-  #panel .fact.wide {
-    grid-column: 1 / -1;
-  }
-  .reach .chips {
-    margin-top: 3px;
-  }
-  #commands.docked {
-    margin: 2px 0 6px;
-  }
-  #commands.docked button {
-    height: 42px;
-  }
-  .inspecting #alert {
-    left: 50%;
-    right: auto;
-    width: calc(100vw - 24px);
-    transform: translateX(-50%);
-  }
   #center,
   .onCenter.inspecting #center {
     left: 6px;
@@ -1056,11 +646,6 @@ form.ip button:enabled:not([type]) {
     top: calc(var(--top) + 98px);
     bottom: 6px;
     padding: 0 12px;
-  }
-  .onCenter #panel {
-    top: auto;
-    max-height: 52%;
-    bottom: 8px;
   }
   #center .centerHead {
     flex-wrap: wrap;
@@ -1123,29 +708,12 @@ form.ip button:enabled:not([type]) {
   }
 }
 @media (max-height: 520px) and (min-width: 561px) {
-  #panel,
-  .onCenter #panel {
-    left: auto;
-    right: 8px;
-    top: calc(var(--top) + 38px);
-    bottom: 8px;
-    width: min(320px, 42vw);
-    max-height: none;
-    height: fit-content;
-    max-height: calc(100% - var(--top) - 46px);
-  }
-  .inspecting :is(#dock, #growth, .help, .zoom) {
-    display: none;
-  }
   #center,
   .onCenter.inspecting #center {
     left: 8px;
     right: 8px;
     top: calc(var(--top) + 38px);
     bottom: 6px;
-  }
-  .onCenter.inspecting #center {
-    right: calc(min(320px, 42vw) + 14px);
   }
   .onCenter #balance {
     visibility: hidden;
@@ -1154,51 +722,11 @@ form.ip button:enabled:not([type]) {
     font-size: 15px;
   }
   #alert,
-  :is(#night, #abroad):not([hidden]) ~ #alert {
+  #night:not([hidden]) ~ #alert {
     top: calc(var(--top) + 34px);
     width: min(400px, 48vw);
     grid-template-columns: 1fr auto;
     padding: 5px 10px 8px;
-  }
-  #panel > .partHead {
-    padding-block: 3px 0;
-  }
-  #panel h3 {
-    margin: 7px 0 1px;
-  }
-  .now {
-    margin-bottom: 3px;
-    padding: 4px 10px;
-  }
-  .effigy {
-    width: 34px;
-    height: 34px;
-  }
-  .identifier b {
-    font-size: 14.5px;
-  }
-  #panel .partBody > .facts {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 0 14px;
-  }
-  #panel .fact.wide {
-    grid-column: 1 / -1;
-  }
-  .reach .chips {
-    margin-top: 2px;
-  }
-  #commands.docked {
-    margin: 1px 0 5px;
-  }
-  #commands.docked button {
-    height: 38px;
-  }
-  .inspecting #alert {
-    left: auto;
-    right: calc(min(320px, 42vw) + 14px);
-    width: min(400px, calc(58vw - 24px));
-    transform: none;
   }
   #alert > .icon {
     display: none;
@@ -1221,3 +749,7 @@ form.ip button:enabled:not([type]) {
     font-size: 18px;
   }
 }
+
+.onCenter.inspecting #center { bottom: var(--selection-height, 152px); }
+.onCenter #panel { z-index: 4; }
+.onCenter.inspecting #alert { display: none; }

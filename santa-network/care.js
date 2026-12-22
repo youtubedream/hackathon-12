@@ -42,19 +42,6 @@ const Care = (() => {
     const price = g.s.sandbox ? 0 : cost;
     return { id, part: part?.id || 0, label: text, cost: price, effect, can: g.canPay(price), ...more };
   }
-  function addressOffer(g, site) {
-    const { take, buy, price } = g.poolPlan();
-    const waiting = g.addressUse(site).waiting.length;
-    return offer(
-      g,
-      "addresses",
-      site,
-      buy ? "IP を調達して増強" : "IP を増強",
-      price,
-      "配布枠 " + site.pool + " → " + (site.pool + take) + (waiting ? "・待っている " + Math.min(waiting, take) + " 軒が開通" : "") +
-        "・予備は残り " + (g.s.reserve + buy - take),
-    );
-  }
   function standbyOffer(g, e) {
     if (e.standby) return offer(g, "resume", e, "この線にもどす", 0, "通常の経路に戻す");
     if (!g.detour(e)) return null;
@@ -87,7 +74,6 @@ const Care = (() => {
 
   // ---- what is wrong
   const TITLES = {
-    address: "IP の空きがありません",
     ports: "差しこみ口がいっぱいです",
     unwired: "まだつながっていません",
     provider: "この町に PoP がありません",
@@ -121,29 +107,12 @@ const Care = (() => {
         offers: (more.offers || []).filter(Boolean),
       });
 
-    for (const site of s.nodes) {
-      if (site.kind !== "isp") continue;
-      const use = g.addressUse(site);
-      if (use.waiting.length)
-        add("address", site, use.waiting, {
-          text: use.waiting.length + " 軒が IP 待ち。ほかの家には届いています",
-          offers: [addressOffer(g, site)],
-        });
-      else if (use.used && !use.free)
-        add("address", site, [], {
-          tone: "warn",
-          title: "IP の空きが 0 です",
-          text: "次に来る家は、待つことになります",
-          offers: [addressOffer(g, site)],
-        });
-    }
-
     const groups = new Map();
     for (const h of g.homes()) {
       const path = g.pathOf(h);
       if (path && !g.needsTLS(h)) continue;
       const issue = diag.blocked(g, h, path);
-      if (!issue || issue.code === "address") continue;
+      if (!issue) continue;
       let { code, target } = issue;
       if (code === "unwired") {
         const near = s.nodes.filter((n) => n.region === h.region && ["router", "isp"].includes(n.kind));
@@ -249,7 +218,6 @@ const Care = (() => {
   function offers(g, n) {
     const all = about(g, n).flatMap((f) => f.offers);
     const own = [
-      n.kind === "isp" && addressOffer(g, n),
       upgradeOffer(g, n),
       n.kind === "link" && n.medium !== "radio" && standbyOffer(g, n),
       n.kind === "home" && !g.parent(n) && hookOffer(g, n),
@@ -263,7 +231,6 @@ const Care = (() => {
   function perform(g, { id, part, spot }) {
     const n = partOf(g, part);
     if (id === "upgrade") return g.upgrade(n) && { clip: "improve", redraw: true };
-    if (id === "addresses") return g.growPool(n) > 0 && { clip: "improve", redraw: true };
     if (id === "standby" || id === "resume") return g.setStandby(n, id === "standby") && { clip: "cable", redraw: true };
     if (id === "block") return g.setFilter(n, "block") && { clip: "improve" };
     if (id === "wall") {
@@ -286,18 +253,12 @@ const Care = (() => {
   // largest first, as long as there is money for it.
   function plan(g) {
     const list = [];
-    let cost = 0,
-      reserve = g.s.reserve;
+    let cost = 0;
     for (const f of faults(g)) {
       if (f.tone === "warn") continue;
-      const o = f.offers.find((v) => ["addresses", "upgrade", "hook", "wall", "block", "automatic"].includes(v.id));
+      const o = f.offers.find((v) => ["upgrade", "hook", "wall", "block", "automatic"].includes(v.id));
       if (!o || list.some((v) => v.id === o.id && v.part === o.part)) continue;
-      let price = o.cost;
-      if (o.id === "addresses" && !g.s.sandbox) {
-        price = reserve > 0 ? 0 : net.BLOCK_PRICE;
-        reserve += (reserve > 0 ? 0 : net.BLOCK) - net.POOL_STEP;
-        if (reserve < 0) reserve = 0;
-      }
+      const price = o.cost;
       if (!g.canPay(cost + price)) continue;
       cost += price;
       list.push(o);
@@ -312,7 +273,7 @@ const Care = (() => {
       now = faults(g).filter((f) => f.tone === "bad" && f.homes.length && !["line", "queue", "air", "flood", "watch"].includes(f.code));
     for (const f of now) {
       let old = s.faults.find((v) => v.code === f.code && v.part === f.part);
-      if (!old) s.faults.push((old = { code: f.code, part: f.part, since: s.time, homes: [], told: f.code === "address" }));
+      if (!old) s.faults.push((old = { code: f.code, part: f.part, since: s.time, homes: [], told: false }));
       old.homes = [...new Set([...old.homes, ...f.homes])].slice(-40);
       if (!old.told && s.time - old.since >= 1) {
         old.told = true;
@@ -329,7 +290,6 @@ const Care = (() => {
     });
   }
   const SHORT = {
-    address: "IP 不足",
     ports: "差しこみ口の不足",
     tls: "TLS 待ち",
     unwired: "未接続",
@@ -350,7 +310,6 @@ const Care = (() => {
     const danger = HAZARDS[row.risk];
     const code = SHORT[row.code] || "経路がない";
     const acts = {
-      addresses: () => "IP の配布枠 " + row.a + " → " + row.b,
       address: () => "IP の末尾 " + row.a + " → " + row.b,
       standby: () => "予備の道へ切り替え",
       resume: () => "ふだんの道にもどす",
@@ -362,8 +321,6 @@ const Care = (() => {
       business: () => "研究 " + BUSINESS[row.a]?.[0],
     };
     const [what, tone] = {
-      lease: () => ["DHCP　" + homes + "に割り当て　使用中 " + row.a + "/" + row.b, "good"],
-      dry: () => ["DHCP　使用中 " + row.a + "/" + row.b + "・空き 0　" + homes + "が IP 待ち", "bad"],
       act: () => ["操作　" + (acts[row.code]?.() || "変更") + (row.cost ? "　" + row.cost + " yen" : ""), "act"],
       jam: () => [(row.b ? "にせの手紙で混雑　" : "混雑　") + row.a + "件待ち", "bad"],
       clear: () => ["混雑が解消　最大 " + row.a + "件・" + row.b + "秒", "good"],

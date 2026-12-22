@@ -193,13 +193,6 @@ const Diagnostics = (() => {
         null,
         "security-1",
       );
-    if (path && !g.hasAddress(h))
-      return issue(
-        "address",
-        "IP の空きがありません",
-        "PoP で「IP を増強」を選ぶと、配布枠が増えて待っていた家がつながります。",
-        g.gatewayOf(h),
-      );
     if (path) return null;
     if (parent.kind === "firewall" && g.neighbors(parent).length === 1)
       return issue(

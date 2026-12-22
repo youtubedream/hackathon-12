@@ -154,7 +154,6 @@ test("a full path over fibre, two providers, an exchange and a data center carri
   assert.ok(g.connectError(olt, wall));
   assert.ok(g.connectError(via, wall));
   assert.ok(g.connectError(r, wall));
-  g.leases();
   const snapshot = JSON.stringify(g.s);
   const testRoute = inspect(g, h);
   assert.equal(testRoute.rows.length, hops.length);

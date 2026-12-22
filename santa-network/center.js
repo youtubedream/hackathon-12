@@ -39,15 +39,14 @@ const Center = (() => {
     let a = "",
       b = "";
     if (n.kind === "isp") {
-      const use = game.addressUse(n);
-      a = `IP の空き <b>${use.free}</b>/${use.pool}`;
+      a = asName(hw.area(n));
       b = `加入者枠 <b>${game.neighbors(n).length}</b>/${portLimit(n)}`;
     } else if (n.kind === "link") {
       a = n.medium === "radio" ? "電波" : `通行中 <b>${game.passengers(n).length}</b>/${capacity(n) * 2}`;
       b = n.standby ? "予備" : "Lv. " + (n.level + 1);
     } else if (n.kind === "home") {
       a = Remedy.states(n, game.pending(n));
-      b = "IP " + (game.hasAddress(n) && game.parent(n) ? game.address(n) : "なし");
+      b = "IP " + (game.parent(n) ? game.address(n) : "なし");
     } else if (n.kind === "santa") {
       a = `待ち <b>${game.queue(n).length}</b>/${queueLimit(n)}`;
       b = jobName(n.job) + "　Lv. " + (n.level + 1);
@@ -89,7 +88,7 @@ const Center = (() => {
     put(
       "sum",
       box.querySelector(".sum"),
-      `<span>対応が必要 <b class="${bad ? "off" : ""}">${bad}</b></span><span>影響 <b>${affected}</b> 軒</span><span>IP の予備 <b>${s.reserve}</b></span><span>家 <b>${game.homes().length}</b> 軒</span>`,
+      `<span>対応が必要 <b class="${bad ? "off" : ""}">${bad}</b></span><span>影響 <b>${affected}</b> 軒</span><span>家 <b>${game.homes().length}</b> 軒</span>`,
     );
     const towns = game.areas();
     put(

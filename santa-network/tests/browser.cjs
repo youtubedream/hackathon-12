@@ -376,7 +376,7 @@ async function exercise(width, height, mode) {
       board.fit();
       tapNode(router);
       const kinds = [...document.querySelectorAll("#commands button")].filter(visible).map((b) => b.dataset.act);
-      check(["info", "move", "remove"].every((k) => kinds.includes(k)), "info, move and remove are all in the circle");
+      check(["info", "move", "remove"].every((k) => kinds.includes(k)), "info, move and remove are all in the bottom toolbar");
       check(reachable('#commands [data-act="move"]'), "move can be pressed");
       click('#commands [data-act="move"]');
       const site = validSite("switch"), links = game.neighbors(router).length, budget = s.points;
@@ -896,7 +896,7 @@ async function exercise(width, height, mode) {
       g.s.nextHome = 0;
       hud();
       const lost = g.unsettled();
-      check($("goaltext").textContent === "この家をつなぐと、次の家へ", "the bar says what the next family waits for");
+      check($("goaltext").textContent === "この家をつなぐと次の家が建ちます", "the bar says what the next family waits for");
       check(inView("#growth") && reachable("#growth"), "and is in reach");
       click("#growth");
       await wait(420);
@@ -975,48 +975,48 @@ async function exercise(width, height, mode) {
       const text = (q) => find(q).textContent.replace(/\s+/g, " ");
       const money = () => [s.points, s.links.length, s.nodes.length].join();
 
-      // 60: read, change the address, and have the shortage mended.
+      // Bottom toolbar, optional host configuration and no finite-IP faults.
       let c = country(4);
       let before = money();
       jump(c.trunk.id);
-      check(obj() === c.trunk && text("#panel .now").includes("問題なく"), "a line without trouble says so");
+      check(obj() === c.trunk && text("#inspectNote").includes("帯域") && rect("#panel").bottom >= height - 40, "a line without trouble says so");
       for (const n of [c.list[0], c.far, c.router, s.nodes[0]]) {
         tapNode(n);
         check(obj() === n && inView("#panel"), "the panel shows " + n.kind + " " + place("#panel"));
         check($("panel").scrollWidth <= $("panel").clientWidth + 1, n.kind + " panel has no horizontal overflow");
         const p = board.screen(n), box = rect("#panel");
+        check(box.bottom > height - 44 && box.height < height * 0.46 && $("panel").contains($("commands")), "commands occupy the lower shelf");
         check(!(p.x > box.left && p.x < box.right && p.y > box.top && p.y < box.bottom), n.kind + " stays in sight beside its panel");
       }
       check(money() === before && !src, "reading four parts in a row changes nothing");
       tapNode(c.list[0]);
-      check(text("#panel").includes("WAN 側") && text("#panel").includes("家の中（LAN）"), "the address outside and the ones at home are told apart");
-      const field = () => find("#panel form.ip input");
+      click('#commands [data-act="info"]');
+      check(text("#panel").includes("IP ") && text("#partInfo").includes("家の中（LAN）"), "the address outside and the ones at home are told apart");
+      const field = () => find("#partInfo form.ip input");
       const enter = (v) => {
         field().value = v;
         field().dispatchEvent(new Event("input", { bubbles: true }));
       };
       enter(c.list[1].host);
-      check(find("#panel form.ip button").disabled && text("#panel form.ip output").includes("家 " + c.list[1].id), "a taken address is refused with its owner");
+      check(find("#partInfo form.ip button").disabled && text("#partInfo form.ip output").includes("家 " + c.list[1].id), "a taken address is refused with its owner");
       enter("300");
-      check(find("#panel form.ip button").disabled && text("#panel form.ip output").length > 3, "and one out of range with the range");
+      check(find("#partInfo form.ip button").disabled && text("#partInfo form.ip output").length > 3, "and one out of range with the range");
       enter("77");
-      check(!find("#panel form.ip button").disabled, "a free one can be used");
-      click("#panel form.ip button");
+      check(!find("#partInfo form.ip button").disabled, "a free one can be used");
+      click("#partInfo form.ip button");
       check(c.list[0].host === 77 && money() === before && obj() === c.list[0], "it is in use, nothing else has changed");
-      click("#panel [data-auto-ip]");
+      click('#commands [data-act="info"]');
+      click("#partInfo [data-auto-ip]");
       check(c.list[0].host !== 77 && !c.list[0].fixed, "and back to automatic");
       c.move();
       c.move();
       pass(4);
       jump(c.far.id);
-      check(text("#panel .now").includes("IP") && text("#panel .cause").includes("2 軒"), "the site says that two houses wait");
-      const offer = find("#panel .offer.main");
-      check(offer.textContent.includes("IP を増強") && offer.textContent.includes("無料") && pressable("#panel .offer.main"), "cost and effect are on the button");
-      offer.click();
-      check(c.list.every((h) => game.served(h)) && !Care.faults(game).some((f) => f.code === "address"), "one press and both are connected");
-      pass(4);
-      check(s.ops.some((o) => Care.say(game, o).what.includes("配送テスト成功")), "the record says that they are back");
-      $("panel").querySelector("[data-log]").click();
+      check(!text("#panel").includes("IP") && !text("#panel").includes("できること"), "PoP selection has no IP inventory or long report");
+      check(c.list.every((h) => game.served(h)) && !Care.faults(game).some((f) => f.code === "address"), "all connected without buying address blocks");
+      jump(c.list[0].id);
+      click('#commands [data-act="info"]');
+      $("partInfo").querySelector("[data-log]").click();
       check(fullLog() && !$("opsLog").hidden && $("opsLog").querySelectorAll("li").length > 0, "the panel leads to its own history");
       check([...$("opsLog").querySelectorAll("li")].every((li) => li.scrollWidth <= li.clientWidth + 1), "every line of it fits");
       $("opsLog").querySelector("li [data-jump], li [data-focus]")?.click();
@@ -1028,32 +1028,32 @@ async function exercise(width, height, mode) {
       s.business = 2;
       hud();
       check(inView("#centerOpen") && reachable("#centerOpen"), "the way to the center can be pressed " + place("#centerOpen"));
-      s.reserve = 0;
+      const lone = game.add("home", 1930, 680, "toy", true);
       while (c.list.length < 12) c.move();
       c.move();
       pass(4);
       click("#centerOpen");
-      check(inView("#center") && text("#center").includes("IP"), "the center lists what is wrong " + place("#center"));
+      check(inView("#center") && text("#center").includes("対応が必要") && !text("#center").includes("IP の予備"), "the center lists what is wrong " + place("#center"));
       check($("center").scrollWidth <= $("center").clientWidth + 1, "the center has no horizontal overflow");
       for (const tab of ["site", "santa", "link", "home"]) {
         click('#center [data-center="' + tab + '"]');
         check($("center").querySelectorAll("li .go").length > 0, "the center lists every " + tab);
       }
       click('#center [data-center="trouble"]');
-      click("#center li .go");
+      click(`#center li [data-focus="${lone.id}"]`);
       check(inView("#panel") && !$("center").hidden && obj(), "a row opens the same panel beside the list " + place("#panel"));
       click("#panel .close");
       check(!$("center").hidden, "closing the panel goes back to the list");
-      const waits = c.list.filter((h) => !game.served(h)).length;
-      click("#center li .offer");
-      check(waits > 0 && c.list.every((h) => game.served(h)), "and it is mended without the map");
+      const waits = !game.served(lone);
+      click(`#center li [data-offer="hook:${lone.id}:"]`);
+      check(waits && game.served(lone), "and it is mended without the map");
       keydown("Escape");
       if (!$("center").hidden) keydown("Escape");
       check($("center").hidden && !document.body.classList.contains("onCenter"), "Escape leaves the center");
 
       // 61: one direction of one line.
       c = country(12);
-      c.far.pool = 20;
+
       for (const n of [...s.links, ...s.nodes]) if (n !== c.trunk && n.kind !== "home") n.level = 3;
       game.revision++;
       pass(60, () => s.jams.some((j) => j.part === c.trunk.id));
@@ -1064,8 +1064,8 @@ async function exercise(width, height, mode) {
       check(sign.textContent.includes(Care.label(from)) && sign.textContent.includes(Care.label(to)) && /\d+件/.test(sign.textContent), "its sign names the direction and the count: " + sign.textContent);
       check(document.querySelectorAll(".track.jammed").length === s.jams.filter((j) => game.links.has(j.part)).length, "no other line is marked");
       jump(c.trunk.id);
-      check(text("#panel .now").includes("→") && text("#panel .cause").includes("回線を増強"), "its panel names the same cause and mends it");
-      $("panel").querySelector(".offer.main").click();
+      check(text("#inspectNote").includes("→") && reachable('#commands [data-act="upgrade"]'), "the bottom strip names the affected direction and offers one upgrade");
+      click('#commands [data-act="upgrade"]');
       while (c.trunk.level < 3) game.upgrade(c.trunk);
       pass(30);
       check(!s.jams.some((j) => j.part === c.trunk.id) && !document.querySelector('#queues [data-id="' + c.trunk.id + '"]'), "the mark goes with the queue");

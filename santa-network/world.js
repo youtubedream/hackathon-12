@@ -191,7 +191,7 @@ const World = (() => {
   };
 
   // ---- a new world
-  const newPop = (level = 0) => ({ pon: level, split: 0, bng: level, pool: level, ports: 6, edge: false, gate: false });
+  const newPop = (level = 0) => ({ pon: level, split: 0, bng: level, ports: 6, edge: false, gate: false });
   const newRack = (id, job, gen = 0) => ({ id, job, gen, q: 0, acc: 0, up: true, seen: true, wake: 0 });
   const newDC = (racks) => ({ racks, grid: 0, cool: 0, ups: 30, gen: 20, fuel: 240, out: 0, battery: 30, start: 0, tank: 240, policy: "least", next: 0 });
   function fresh(seed = 1, options = {}) {
@@ -297,7 +297,7 @@ const World = (() => {
     }
     seats(t) {
       const p = this.pop(t);
-      return p ? { pon: 8 ** p.pon * SPLIT[p.split], bng: 8 ** (p.bng + 1), pool: 8 ** (p.pool + 1) } : null;
+      return p ? { pon: 8 ** p.pon * SPLIT[p.split], bng: 8 ** (p.bng + 1) } : null;
     }
     popPrice(t) {
       const n = this.towns[t].households;
@@ -330,7 +330,7 @@ const World = (() => {
       const p = this.pop(t),
         n = Math.max(64, this.towns[t].households);
       if (part === "split") return p.split ? 0 : round(Math.min(n, 32 * 8 ** p.pon) * 0.7 + 40);
-      const unit = { pon: 2, bng: 1.4, pool: 0.4 }[part],
+      const unit = { pon: 2, bng: 1.4 }[part],
         have = p[part];
       return round((Math.min(n, 8 ** (have + 2)) - Math.min(n * 0.6, 8 ** (have + 1))) * unit + 30);
     }
@@ -352,7 +352,7 @@ const World = (() => {
         if (p.split || !this.pay(this.modulePrice(t, part))) return false;
         p.split = 1;
       } else {
-        if (8 ** (p[part] + 1) >= E.HOUSEHOLDS || !this.pay(this.modulePrice(t, part))) return false;
+        if (!["pon", "bng"].includes(part) || 8 ** (p[part] + 1) >= E.HOUSEHOLDS || !this.pay(this.modulePrice(t, part))) return false;
         p[part]++;
       }
       this.touch();
@@ -364,7 +364,7 @@ const World = (() => {
       let sum = 0;
       const copy = { ...p };
       this.s.pops[t] = copy;
-      for (const part of ["pon", "bng", "pool"])
+      for (const part of ["pon", "bng"])
         while (this.seats(t)[part] < this.towns[t].households) {
           sum += this.modulePrice(t, part);
           copy[part]++;
@@ -376,7 +376,7 @@ const World = (() => {
       const cost = this.fillPrice(t);
       if (!cost || !this.pay(cost)) return false;
       const p = this.pop(t);
-      for (const part of ["pon", "bng", "pool"]) while (this.seats(t)[part] < this.towns[t].households) p[part]++;
+      for (const part of ["pon", "bng"]) while (this.seats(t)[part] < this.towns[t].households) p[part]++;
       this.touch();
       return true;
     }
@@ -850,7 +850,7 @@ const World = (() => {
       const n = this.towns[t].households, seats = this.seats(t);
       if (!this.reachable(t)) return 0;
       const missing = t === 0 ? this.s.near.total - this.s.near.linked : 0;
-      return Math.max(0, (seats ? Math.min(n, seats.pon, seats.bng, seats.pool) : n) - missing);
+      return Math.max(0, (seats ? Math.min(n, seats.pon, seats.bng) : n) - missing);
     }
     serves(t) {
       if (this.dirty) this.compute();
@@ -1028,7 +1028,7 @@ const World = (() => {
         wait = cables.filter((l) => l.phase === "wait" || l.cut?.call).length;
       const crowded = mine.filter((t) => {
         const p = this.seats(t);
-        return Math.min(p.pon, p.bng, p.pool) < this.towns[t].households;
+        return Math.min(p.pon, p.bng) < this.towns[t].households;
       });
       const hot = mine.map((t) => [t, s.load["a" + t] || 0]).sort((a, b) => b[1] - a[1])[0] || [0, 0];
       const rest = this.towns.filter((t) => t.country === 0 && !t.village && !s.pops[t.id]).length;
@@ -1668,7 +1668,7 @@ const World = (() => {
       }
       for (const id of Object.keys(s.pops).map(Number)) {
         const seats = this.seats(id), n = this.towns[id].households;
-        const part = ["pon", "bng", "pool"].sort((a, b) => seats[a] - seats[b])[0];
+        const part = ["pon", "bng"].sort((a, b) => seats[a] - seats[b])[0];
         if (seats[part] < n && this.reachable(id)) {
           if (spare(this.modulePrice(id, part))) this.upgradePop(id, part);
           return;
@@ -1813,9 +1813,9 @@ const World = (() => {
       const stuck = [...route.fwd.lines, ...route.back.lines].map(([id]) => this.lines.get(id)).find((l) => !this.alive(l));
       if (stuck) return say("switching", "回線が切れたため、別の経路を探しています", { line: stuck.id });
       if (seats) {
-        const part = ["pon", "bng", "pool"].sort((a, b) => seats[a] - seats[b])[0];
+        const part = ["pon", "bng"].sort((a, b) => seats[a] - seats[b])[0];
         if (seats[part] < n) {
-          const text = { pon: `光スプリッタに空き口がありません（${seats.pon} 世帯まで）`, bng: `BNG の加入者枠が満員です（${seats.bng} 契約まで）`, pool: `配布用のアドレスが足りません（最大${seats.pool}個）` }[part];
+          const text = { pon: `光スプリッタに空き口がありません（${seats.pon} 世帯まで）`, bng: `BNG の加入者枠が満員です（${seats.bng} 契約まで）` }[part];
           return say(part, text, { node: "p" + t, part });
         }
       }
@@ -1889,8 +1889,8 @@ const World = (() => {
         return does(need.parts.length > 1 ? "受電設備と冷却設備を増強" : need.parts[0]?.part === "cool" ? "冷却設備を増強" : "受電設備を増強", need.price, () => (need.parts.forEach((v) => this.upgradeDC(at, v.part)), true));
       };
       const best = (list) => list.find((v) => this.can(v.price)) || list.at(-1) || null;
-      if (["pon", "bng", "pool"].includes(code)) {
-        const n = Math.min(8 * this.seats(t)[code], this.towns[t].households), one = { pon: "光スプリッタを", bng: "加入者枠を", pool: "アドレスを" }[code];
+      if (["pon", "bng"].includes(code)) {
+        const n = Math.min(8 * this.seats(t)[code], this.towns[t].households), one = { pon: "光スプリッタを", bng: "加入者枠を" }[code];
         const all = does(`町の${this.towns[t].households.toLocaleString("ja-JP")}世帯分を増設`, this.fillPrice(t), () => this.fillPop(t));
         return best(n < this.towns[t].households ? [all, does(one + "8倍に", this.modulePrice(t, code), () => this.upgradePop(t, code))] : [all]);
       }
@@ -2444,7 +2444,7 @@ const World = (() => {
         ids.add(v.id);
       }
       if (!s.pops[0] || !s.dcs[0] || !Object.keys(s.pops).every((t) => net.towns[t])) return null;
-      for (const p of Object.values(s.pops)) if (![p.pon, p.bng, p.pool, p.split, p.ports].every((v) => Number.isSafeInteger(v) && v >= 0 && v < 200) || !SPLIT[p.split]) return null;
+      for (const p of Object.values(s.pops)) if (![p.pon, p.bng, p.split, p.ports].every((v) => Number.isSafeInteger(v) && v >= 0 && v < 200) || !SPLIT[p.split]) return null;
       for (const l of s.lines) if (!node(l.a) || !node(l.b) || !finite(l.km) || l.km < 0 || !(net.lineCapacity(l) > 0) || !Array.isArray(l.pts) || l.pts.length < 2 || !l.pts.every((p) => finite(p.lon) && finite(p.lat))) return null;
       for (const d of s.deals) if (!DEALS[d.kind] || !s.pops[d.at] || !PORT[d.tier]) return null;
       for (const [t, dc] of Object.entries(s.dcs)) {

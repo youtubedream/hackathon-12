@@ -53,7 +53,7 @@ const Network = (() => {
       "管理センター",
       0,
       420,
-      "全地域の設備や IP の空き、警告を1つの画面で確認し、その場で対処できます。家を近くの設備につなぐ操作もワンタップです。",
+      "全地域の設備や空きポート、警告を1つの画面で確認し、その場で対処できます。家を近くの設備につなぐ操作もワンタップです。",
       "chart-no-axes-column",
     ],
   ];
@@ -211,13 +211,6 @@ const Network = (() => {
     TIMEOUT = 62,
     RATE_WINDOW = 30;
   const ISP_FEE = 100;
-  // Addresses for subscribers. A site starts with a few, the company keeps a
-  // reserve for all its sites, and more can be bought by the block.
-  const POOL = 4,
-    POOL_STEP = 8,
-    RESERVE = 16,
-    BLOCK = 16,
-    BLOCK_PRICE = 90;
   // A queue counts as a jam once a real letter has waited this long in it,
   // and is over when nobody has waited for a while.
   const JAM = 3,
@@ -489,8 +482,6 @@ const Network = (() => {
       // The raid during which the player chose a speed of their own.
       brisk: 0,
       leaks: 0,
-      reserve: RESERVE,
-      blocks: 0,
       jams: [],
       faults: [],
       ops: [],
@@ -532,7 +523,7 @@ const Network = (() => {
         this.s[k] ??= 0;
       this.s.guide ??= false;
       // A saved five-minute night keeps its position on the new clock. Do
-      // not change simulation time: leases, warnings and in-flight letters
+      // not change simulation time: warnings and in-flight letters
       // are timestamped against that clock.
       if (this.s.clockOffset === undefined) {
         const elapsed = Math.min(300, Math.max(0, this.s.time - this.s.dusk));
@@ -543,14 +534,9 @@ const Network = (() => {
       this.s.business ??= this.s.discovered.isp ? 1 : 0;
       if (this.s.sandbox) this.s.business = BUSINESS.length;
       this.s.wake ??= null;
-      for (const k of ["brisk", "leaks", "blocks"]) this.s[k] ??= 0;
+      for (const k of ["brisk", "leaks"]) this.s[k] ??= 0;
       this.s.raids ??= (this.s.incidents || 0) + (this.s.blocked || 0);
-      this.s.reserve ??= RESERVE;
       for (const k of ["jams", "faults", "ops"]) this.s[k] ??= [];
-      // A site from before had no limit. It keeps every subscriber it has.
-      for (const n of this.s.nodes)
-        if (n.kind === "isp" && n.pool === undefined)
-          n.pool = Math.max(POOL, this.s.nodes.filter((h) => h.kind === "home" && h.region === n.region).length);
       this.s.autoWire ??= true;
       this.s.gone ??= [];
       this.s.grown ??= this.s.delivered;
@@ -893,9 +879,7 @@ const Network = (() => {
           ? "unwired"
           : needsTLS
             ? "tls"
-            : !this.hasAddress(h)
-              ? "address"
-              : o.lookup
+            : o.lookup
                 ? "dns"
                 : unreachable
                   ? "unreachable"
@@ -914,7 +898,7 @@ const Network = (() => {
           home: h,
           age: o?.age || 0,
           state,
-          urgent: !connected || needsTLS || unreachable || !this.hasAddress(h) || !!o?.late,
+          urgent: !connected || needsTLS || unreachable || !!o?.late,
         });
       }
       return list.sort(
@@ -1018,87 +1002,6 @@ const Network = (() => {
     }
     address(n) {
       return n.lan === undefined ? "—" : hw.subnet(n) + n.host;
-    }
-    // The first router or site that a house reaches inside its town. A site
-    // leases it an address of the provider, a router has plenty of its own.
-    gatewayOf(home) {
-      const seen = new Set([home.id]),
-        queue = [home];
-      for (const n of queue)
-        for (const e of this.neighbors(n)) {
-          const v = this.nodes.get(other(e, n.id));
-          if (seen.has(v.id) || !hw.device(v) || v.kind === "dns" || v.region !== home.region) continue;
-          if (hw.gateway(v)) return v;
-          seen.add(v.id);
-          queue.push(v);
-        }
-      return null;
-    }
-    // Hand out addresses after every change of the network. Whoever has one
-    // keeps it, and only new families wait when a site has none left.
-    leases() {
-      if (this.leased === this.revision) return;
-      const loading = this.leased === undefined;
-      this.leased = this.revision;
-      const used = new Map(),
-        asking = new Map();
-      for (const h of this.homes()) {
-        const site = this.gatewayOf(h);
-        if (site?.kind !== "isp") {
-          delete h.lease;
-          continue;
-        }
-        const n = used.get(site) || 0;
-        if (h.lease === site.id && n < site.pool) used.set(site, n + 1);
-        else if (asking.has(site)) asking.get(site).push(h);
-        else asking.set(site, [h]);
-      }
-      for (const [site, homes] of asking) {
-        const free = Math.max(0, site.pool - (used.get(site) || 0));
-        const lucky = homes.slice(0, free),
-          rest = homes.slice(free),
-          news = rest.filter((h) => h.lease !== 0);
-        for (const h of lucky) h.lease = site.id;
-        for (const h of rest) h.lease = 0;
-        for (const o of this.s.orders) if (o.phase === "waiting" && lucky.some((h) => h.id === o.home)) o.retryAt = 0;
-        const facts = { part: site.id, a: Math.min(site.pool, (used.get(site) || 0) + lucky.length), b: site.pool };
-        if (loading) continue;
-        if (lucky.length) this.op("lease", { ...facts, home: lucky[0].id, homes: lucky.length });
-        if (news.length) this.op("dry", { ...facts, home: news[0].id, homes: news.length });
-      }
-      this.known = null;
-    }
-    hasAddress(home) {
-      this.leases();
-      return home.lease !== 0;
-    }
-    addressUse(site) {
-      this.leases();
-      const homes = this.homes(),
-        used = homes.filter((h) => h.lease === site.id).length;
-      return {
-        used,
-        pool: site.pool,
-        free: Math.max(0, site.pool - used),
-        waiting: homes.filter((h) => h.lease === 0 && this.gatewayOf(h) === site),
-      };
-    }
-    poolPlan() {
-      const buy = this.s.reserve > 0 ? 0 : BLOCK;
-      return { take: Math.min(POOL_STEP, this.s.reserve + buy), buy, price: buy ? BLOCK_PRICE : 0 };
-    }
-    growPool(site) {
-      const { take, buy, price } = this.poolPlan();
-      if (site?.kind !== "isp" || this.nodes.get(site.id) !== site || this.s.ended) return 0;
-      if (site.pool + take > 253 || !this.canPay(price)) return 0;
-      this.pay(price);
-      if (buy && !this.s.sandbox) this.s.blocks++;
-      this.s.reserve += buy - take;
-      site.pool += take;
-      this.op("act", { code: "addresses", part: site.id, a: site.pool - take, b: site.pool, cost: this.s.sandbox ? 0 : price });
-      this.revision++;
-      this.leases();
-      return take;
     }
     // Addresses follow the town, so only the last number can be chosen.
     addressError(n, host) {
@@ -1298,7 +1201,6 @@ const Network = (() => {
       this.s.links = this.s.links.filter((e) => !cut.includes(e) && !air.includes(e));
       this.s.nodes = this.s.nodes.filter((v) => v !== n);
       if (n.starter && !evict) this.s.spares[n.kind]++;
-      if (n.kind === "isp") this.s.reserve += Math.max(0, n.pool - POOL);
       this.nodes.delete(n.id);
       let next = mover;
       if (mover) Object.assign(mover, { x: n.x, y: n.y });
@@ -1410,7 +1312,7 @@ const Network = (() => {
         ready: 0,
       };
       if (!hw.device(n)) assignEndpoint(n, this.s.nodes);
-      if (kind === "isp") Object.assign(n, { asIndex: OWN_AS, pool: POOL });
+      if (kind === "isp") n.asIndex = OWN_AS;
       if (kind === "firewall") Object.assign(n, { filterMode: "block", optimized: this.s.security > 0 });
       if (kind === "dns") n.cache = { toy: 0, game: 0 };
       this.s.nodes.push(n);
@@ -1969,7 +1871,6 @@ const Network = (() => {
       this.s.links = this.s.links.filter((e) => !edges.has(e));
       this.s.nodes = this.s.nodes.filter((v) => v !== n);
       if (n.starter && n.kind !== "link") this.s.spares[n.kind]++;
-      if (n.kind === "isp") this.s.reserve += Math.max(0, n.pool - POOL);
       this.reindex();
       this.dropStrayJunk();
       this.clearPolicies();
@@ -2476,7 +2377,7 @@ const Network = (() => {
         if (s.time < o.retryAt) return;
         if (o.lookup && s.time < o.lookup.until) return;
         const home = this.nodes.get(o.home);
-        const r = this.needsTLS(home) || !this.hasAddress(home) ? null : this.route(home);
+        const r = this.needsTLS(home) ? null : this.route(home);
         if (!r) {
           delete o.lookup;
           o.retryAt = s.time + 0.5;
@@ -2584,7 +2485,7 @@ const Network = (() => {
     // until it is faster.
     held() {
       const home = this.unsettled();
-      if (home) return this.parent(home) && !this.hasAddress(home) ? "address" : "line";
+      if (home) return "line";
       return this.homes().length >= PACE && this.s.orders.some((o) => o.sent && o.age >= SLOW) ? "late" : "";
     }
     // The station or cable where most letters and presents wait their turn.
@@ -2711,7 +2612,7 @@ const Network = (() => {
     // Whether a house can be served at all. Several screens ask this about
     // every house many times a second, and it only changes with the network.
     served(home) {
-      return this.hasAddress(home) && !!this.pathOf(home);
+      return !!this.pathOf(home);
     }
     // The way its letters take now, worked out once for everybody who asks.
     pathOf(home) {
@@ -3388,7 +3289,6 @@ const Network = (() => {
         s.recent.shift();
         s.gains.shift();
       }
-      this.leases();
       for (const n of this.homes()) if (n.ready <= s.time && !this.pending(n)) this.request(n);
       for (const o of s.orders) {
         this.advance(o);
@@ -3605,7 +3505,8 @@ const Network = (() => {
   function validWatch(game) {
     const s = game.s,
       word = (v) => typeof v === "string" && /^[A-Za-z0-9-]{1,24}$/.test(v);
-    if (![s.raids, s.brisk, s.leaks, s.reserve, s.blocks].every(count) || s.reserve > 1e6) return false;
+    if (![s.raids, s.brisk, s.leaks].every(count)) return false;
+    if ([s.reserve, s.blocks].some((v) => v !== undefined && !count(v))) return false;
     if (
       s.wake !== null &&
       (!s.wake || !count(s.wake.risk) || s.wake.risk >= TECH.length || !count(s.wake.home) || !Number.isFinite(s.wake.since))
@@ -3951,6 +3852,22 @@ const Network = (() => {
     const game = new Game(state);
     if (!validNight(state)) return null;
     if (!validWatch(game)) return null;
+    // The old finite DHCP reserve is retired. Keep host choices, assets,
+    // balance and the other operational events, including in-flight orders.
+    delete state.reserve;
+    delete state.blocks;
+    for (const n of state.nodes) {
+      delete n.lease;
+      delete n.pool;
+    }
+    state.faults = state.faults.filter((f) => f.code !== "address");
+    const ops = state.ops.filter((row) =>
+      row.type !== "lease" && row.type !== "dry" && row.code !== "addresses" &&
+      !(row.code === "address" && row.type !== "act"));
+    if (ops.length !== state.ops.length) {
+      const last = state.ops.at(-1).no;
+      state.ops = ops.map((row, i) => ({ ...row, no: last - ops.length + i + 1 }));
+    }
     if (!validOutside(game)) return null;
     if (legacy) game.migratedLinks = obsolete.size;
     for (const n of state.nodes) {
@@ -4208,11 +4125,6 @@ const Network = (() => {
     TIMEOUT,
     WARNING,
     FLOOD_TIME,
-    POOL,
-    POOL_STEP,
-    RESERVE,
-    BLOCK,
-    BLOCK_PRICE,
     RATE_WINDOW,
     X,
     Y,

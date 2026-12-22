@@ -2,7 +2,7 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { fresh, restore, PACE, ALLOWANCE, TECH, ROUTING, BLOCK_PRICE, BUSINESS, DT, region, dist, hw } = require("../engine.js");
+const { fresh, restore, PACE, ALLOWANCE, TECH, ROUTING, BUSINESS, DT, region, dist, hw } = require("../engine.js");
 const { inspect } = require("../diagnostics.js");
 const { expand } = require("./autoplay.cjs");
 
@@ -27,7 +27,7 @@ function budget(g) {
   const s = g.s;
   const hardware = [...s.nodes, ...s.links].reduce((total, n) => total + n.spent, 0);
   const studies = [...TECH.slice(0, s.security), ...ROUTING.slice(0, s.routing), ...BUSINESS.slice(0, s.business)];
-  assert.equal(s.points + hardware + studies.reduce((total, study) => total + study[2], 0) + s.blocks * BLOCK_PRICE, s.earned + ALLOWANCE);
+  assert.equal(s.points + hardware + studies.reduce((total, study) => total + study[2], 0), s.earned + ALLOWANCE);
 }
 
 test("a paid campaign grows from a single router to fibre, a transit provider, an exchange and a data center", () => {

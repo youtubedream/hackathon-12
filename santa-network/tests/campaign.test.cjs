@@ -1,7 +1,7 @@
 "use strict";
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const { fresh, restore, TECH, ROUTING, BLOCK_PRICE, BUSINESS, tariff, ALLOWANCE, DT, portLimit, capacity } = require("../engine.js");
+const { fresh, restore, TECH, ROUTING, BUSINESS, tariff, ALLOWANCE, DT, portLimit, capacity } = require("../engine.js");
 
 const { expand } = require("./autoplay.cjs");
 
@@ -12,7 +12,7 @@ function audit(g) {
     (total, t) => total + t[2],
     0,
   );
-  assert.equal(s.points + investment + research + s.blocks * BLOCK_PRICE, s.earned + ALLOWANCE, "every point is either earned, spent or refunded");
+  assert.equal(s.points + investment + research, s.earned + ALLOWANCE, "every point is either earned, spent or refunded");
   assert.ok(s.earned >= s.delivered * tariff(g.homes().length));
   assert.ok(s.points >= 0);
   assert.equal(s.orders.length, new Set(s.orders.map((o) => o.home)).size);

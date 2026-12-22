@@ -500,7 +500,7 @@ function updateGoal() {
   // The presents are there and still nobody comes: say why, and lead there.
   const held = remaining || delay ? "" : game.held();
   const lone = held && held !== "late" ? game.unsettled() : null;
-  const spot = held === "address" ? game.gatewayOf(lone) || lone : lone || (held && game.bottleneck());
+  const spot = lone || (held && game.bottleneck());
   bar.classList.toggle("full", !!held);
   if (held) {
     // With every late letter on the road there is no single spot to show.
@@ -516,7 +516,6 @@ function updateGoal() {
     bar.classList.remove("scheduled", "achieved");
     const [label, tip] = {
       late: ["混雑を解消すると次の家が建ちます", "混んでいる所を見る"],
-      address: ["IP を増やすと次の家が建ちます", "IP が足りない PoP を見る"],
       line: [n < Network.PACE ? "すべての家をつなぐと次の町に進めます" : "この家をつなぐと次の家が建ちます", "つながっていない家を見る"],
     }[held];
     setText("goaltext", label);
@@ -524,7 +523,7 @@ function updateGoal() {
     bar.setAttribute("aria-label", $("goaltext").textContent + "。" + bar.title);
     return;
   }
-  if (bar.dataset.act !== "stats" || ["line", "late", "address"].includes(goalKey)) {
+  if (bar.dataset.act !== "stats" || ["line", "late"].includes(goalKey)) {
     bar.dataset.act = "stats";
     delete bar.dataset.focus;
     bar.title = "次の家までの配達数";
@@ -848,7 +847,7 @@ function stats(over = false) {
   const next = game.teachingISP()
     ? "町外の初配達後"
     : held
-      ? { late: "混雑が解消したら", address: "IP を増やしたら", line: "家をつないだら" }[held]
+      ? { late: "混雑が解消したら", line: "家をつないだら" }[held]
     : gap && !(s.outside?.phase === "done" && !s.outside.trial)
       ? "あと " + format(gap) + " 件"
       : Math.max(0, Math.ceil(s.nextHome - s.time)) + " 秒後";
@@ -1209,7 +1208,7 @@ document.addEventListener("click", (e) => {
   else if (d.offer) Remedy.press(d.offer);
   else if (d.alarm) Alarm.press(d.alarm);
   else if (d.center) Center.command(d.center);
-  else if (d.log) TrafficLog.open("ops", +d.log);
+  else if (d.log) { Inspection.dismiss(false); TrafficLog.open("ops", +d.log); }
   else if (d.autoIp) Remedy.automatic(+d.autoIp);
   else if (d.about) Inspection.explainKind(d.about, b);
   else if (d.gift) Night.take(d.gift);

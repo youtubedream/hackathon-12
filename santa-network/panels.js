@@ -100,7 +100,6 @@ const Panels = (() => {
       ${seat("光スプリッタ", `PON ${n0(8 ** p.pon)} 口 × ${World.SPLIT[p.split]} 分岐`, seats.pon, "pon")}
       <li><div><b>PON の帯域</b><small>1口を ${World.SPLIT[p.split]} 世帯で共有・${bits(8 ** p.pon * (net.s.tech.xgs ? 10 : 1))}</small></div><span>${pct(load)}</span>${meter(load)}${load > 0.6 && 8 ** (p.pon + 1) < 262144 ? buy(net, "part:pon", "口を8倍に", net.modulePrice(t.id, "pon")) : ""}${!p.split && seats.pon < need ? buy(net, "part:split", "32分岐に", net.modulePrice(t.id, "split")) : ""}</li>
       ${seat("BNG（加入者枠）", "契約を確認して接続する", seats.bng, "bng")}
-      ${seat("配るアドレス", "WAN 側（宅内ネットワークの外）", seats.pool, "pool")}
       <li><div><b>コアルーター</b><small>ほかの拠点や契約へつなぐ口</small></div><span>${net.portsUsed(t.id)} / ${p.ports}</span>${meter(net.portsUsed(t.id) / p.ports)}${buy(net, "part:ports", "口 +4", 800 * (p.ports - 4))}</li>
       <li><div><b>AS 境界ルーター</b><small>他社と BGP で経路を交換する</small></div><span>${p.edge ? "設置ずみ" : "なし"}</span>${p.edge ? "" : buy(net, "part:edge", "設置", 3000)}</li>
       <li><div><b>衛星の地上局</b><small>離島で衛星回線を受信する</small></div><span>${p.gate ? "設置ずみ" : "なし"}</span>${p.gate ? "" : buy(net, "part:gate", "設置", 5000)}</li>
@@ -262,10 +261,10 @@ const Panels = (() => {
   function house(net, sel) {
     const t = net.towns[sel.t], seats = net.seats(t.id), i = sel.house, ok = (v) => (v ? "ok" : "bad"), on = net.connected(t.id);
     const from = (i - 1) * sel.each + 1, name = t.name + "　" + (sel.each > 1 ? `${n0(from)}〜${n0(i * sel.each)} 番の家` : i + " 番の家");
-    const last = i * sel.each, reach = net.reachable(t.id), near = t.id === 0 && last > on && on < t.households && seats && Math.min(seats.pon, seats.bng, seats.pool) >= t.households;
+    const last = i * sel.each, reach = net.reachable(t.id), near = t.id === 0 && last > on && on < t.households && seats && Math.min(seats.pon, seats.bng) >= t.households;
     const row = (good, label, note) => `<li class="${ok(good)}">${icon(good ? "check" : "x")}<span>${label}</span><b>${note}</b></li>`;
     return head("house", name, sel.each > 1 ? `屋根1つが ${sel.each} 世帯を表します` : "") + `<ol class="checks">` +
-      (seats ? row(last <= seats.pon, "光の線（ONU → スプリッタ）", last <= seats.pon ? `PON ${Math.ceil(last / World.SPLIT[net.pop(t.id).split])} 口目` : "接続口に空きがありません") + row(last <= seats.bng, "加入者枠（BNG）", last <= seats.bng ? "契約あり" : "満員") + row(last <= seats.pool, "アドレス", last <= seats.pool ? `100.${64 + (t.id % 60)}.${(last >> 8) & 255}.${last & 255}` : "不足")
+      (seats ? row(last <= seats.pon, "光の線（ONU → スプリッタ）", last <= seats.pon ? `PON ${Math.ceil(last / World.SPLIT[net.pop(t.id).split])} 口目` : "接続口に空きがありません") + row(last <= seats.bng, "加入者枠（BNG）", last <= seats.bng ? "契約あり" : "満員")
         : row(on >= last, "この国の ISP の回線", on >= last ? "加入済み" : "つながらない")) +
       row(reach, "サンタまでの往復", reach ? "届く" : "経路なし") + `</ol>` + (near ? `<p class="why bad"><span>町の中で線がつながっていません</span>${act("near", "家を見にいく")}</p>` : last > on ? act("town:" + t.id, "町の設備を直す", "primary") : "");
   }

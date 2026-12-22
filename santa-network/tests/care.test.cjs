@@ -2,7 +2,7 @@
 // Addresses, jams, raids and what the panels say about them.
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const { Game, COST, DT, FLOOD_TIME, POOL, RESERVE, BLOCK, BLOCK_PRICE, fresh, restore } = require("../engine.js");
+const { Game, COST, DT, FLOOD_TIME, fresh, restore } = require("../engine.js");
 const { night } = require("./autoplay.cjs");
 const Care = require("../care.js");
 
@@ -51,97 +51,31 @@ function country(homes = 3, sandbox = false) {
     return h;
   };
   for (let i = 0; i < homes; i++) move();
-  g.leases();
   return { g, santa, router, first, near, far, trunk, list, move };
 }
 
-test("a site leases addresses, only new families wait when they run out, and one press serves them", () => {
-  const { g, far, list, move } = country(3);
-  // As in the example: eight in use, eight in reserve, two more move in.
-  far.pool = 8;
-  g.s.reserve = 8;
-  for (let i = 0; i < 5; i++) move();
-  g.leases();
-  assert.deepEqual([g.addressUse(far).used, g.addressUse(far).free], [8, 0]);
-  assert.equal(Care.faults(g).find((f) => f.code === "address").tone, "warn", "said before anybody has to wait");
-  const late = [move(), move()];
-  run(g, 12);
-  assert.equal(g.addressUse(far).waiting.length, 2);
-  assert.ok(list.slice(0, 8).every((h) => g.served(h)), "nobody loses what they have");
-  assert.ok(g.s.delivered > 0 && late.every((h) => !g.served(h)));
-
-  const fault = Care.faults(g).find((f) => f.code === "address");
-  assert.deepEqual(fault.homes, late.map((h) => h.id));
-  assert.match(fault.text, /2 軒が IP 待ち/);
-  const [offer] = fault.offers;
-  assert.equal(offer.cost, 0);
-  assert.match(offer.effect, /8 → 16.*2 軒が開通/);
-  const points = g.s.points;
-  assert.ok(Care.perform(g, offer));
-  assert.equal(g.s.points, points);
-  assert.ok(late.every((h) => g.served(h)));
-  run(g, 4);
-  assert.ok(!g.s.faults.length);
-  const said = texts(g).join("\n");
-  assert.match(said, /使用中 8\/8・空き 0　2 軒が IP 待ち|使用中 8\/8・空き 0　1 軒が IP 待ち/);
-  assert.match(said, /IP の配布枠 8 → 16/);
-  assert.match(said, /DHCP　2 軒に割り当て　使用中 10\/16/);
-  assert.match(said, /復旧　2 軒の配送テスト成功/);
-
-  // Nothing is counted twice after a reload.
-  const again = copy(g);
-  again.observer = Care.watch;
-  again.leases();
-  assert.deepEqual([again.s.points, again.s.reserve, again.addressUse(again.nodes.get(far.id)).used], [g.s.points, 0, 10]);
-  assert.equal(again.s.ops.length, g.s.ops.length, "loading writes nothing into the record");
-});
-
-test("nobody else moves in while a family waits for an address", () => {
-  const { g, far } = country(11);
-  far.pool = 10;
-  g.revision++;
-  assert.deepEqual([g.homes().length, g.held()], [12, "address"]);
-  far.pool = 11;
-  g.revision++;
-  assert.equal(g.held(), "");
-});
-
-test("another cause that remains is named, and the houses do not count as mended", () => {
-  const { g, far, trunk, move } = country(4);
-  assert.equal(far.pool, POOL);
-  const late = [move(), move()];
-  run(g, 3);
-  g.remove(trunk);
-  assert.ok(Care.perform(g, Care.faults(g).find((f) => f.code === "address").offers[0]));
-  run(g, 4);
-  assert.ok(late.every((h) => g.hasAddress(h) && !g.served(h)));
-  assert.ok(!texts(g).some((t) => /復旧/.test(t)));
-  const left = Care.about(g, late[0]);
-  assert.ok(left.length && left[0].code !== "address" && left[0].text);
-});
-
-test("an empty reserve is filled by buying a block, once, at the price that was shown", () => {
-  const { g, far, move } = country(4);
+test("a full legacy IP pool never prevents delivery, expansion or reload", () => {
+  const { g, far, list } = country(11);
+  far.pool = 4;
+  for (const h of list.slice(4)) h.lease = 0;
+  assert.ok(list.every((h) => g.served(h)));
+  assert.notEqual(g.held(), "address");
+  assert.ok(!Care.faults(g).some((f) => f.code === "address"));
+  assert.ok(!Care.offers(g, far).some((o) => o.id === "addresses"));
+  g.op("dry", { part: far.id, homes: 7, a: 4, b: 4 });
+  g.op("act", { code: "upgrade", part: far.id });
+  g.op("lease", { part: far.id, home: list[0].id });
+  g.s.faults.push({ code: "address", part: far.id, since: 0, homes: [list[4].id] });
+  g.s.blocks = 1;
   g.s.reserve = 0;
-  move();
-  const fault = Care.faults(g).find((f) => f.code === "address"),
-    points = g.s.points;
-  assert.deepEqual([fault.offers[0].label, fault.offers[0].cost], ["IP を調達して増強", BLOCK_PRICE]);
-  g.s.points = BLOCK_PRICE - 1;
-  assert.equal(g.growPool(far), 0, "not without the money");
-  g.s.points = points;
-  assert.ok(Care.perform(g, fault.offers[0]));
-  assert.equal(g.s.points, points - BLOCK_PRICE);
-  assert.deepEqual([far.pool, g.s.reserve, g.s.blocks], [POOL + 8, BLOCK - 8, 1]);
-  g.remove(far);
-  assert.equal(g.s.reserve, BLOCK, "a site that goes leaves its extra addresses");
-});
-
-test("a home behind a router of its town needs no address from a site", () => {
-  const { g, first } = country(0);
-  assert.equal(g.hasAddress(first), true);
-  assert.equal(first.lease, undefined);
-  assert.equal(g.s.reserve, RESERVE);
+  const again = copy(g);
+  assert.equal(again.s.points, g.s.points);
+  assert.equal(again.s.reserve, undefined);
+  assert.ok(!again.s.nodes.some((n) => "lease" in n || "pool" in n));
+  assert.ok(!again.s.ops.some((o) => o.type === "dry" || o.type === "lease"));
+  assert.equal(again.s.ops.at(-1).code, "upgrade");
+  assert.ok(again.homes().every((h) => again.served(h)));
+  assert.ok(copy(again));
 });
 
 test("an address can be chosen, is refused with a reason, and goes back to automatic", () => {
@@ -166,7 +100,6 @@ test("an address can be chosen, is refused with a reason, and goes back to autom
 
 test("a queue on one side of a line is found with its direction, and is noted until it has gone", () => {
   const { g, near, far, trunk } = country(12);
-  far.pool = 20;
   g.revision++;
   for (const e of g.s.links) if (e !== trunk) e.level = 3;
   for (const n of g.s.nodes) if (["router", "santa", "isp"].includes(n.kind)) n.level = 3;
@@ -191,7 +124,6 @@ test("a queue on one side of a line is found with its direction, and is noted un
 test("letters that wait for Santa point at Santa, never at the empty line in front", () => {
   const { g, santa, trunk } = country(12);
   for (const n of [...g.s.links, ...g.s.nodes]) if (n.kind !== "home" && n !== santa) n.level = 3;
-  g.s.nodes.filter((n) => n.kind === "isp").forEach((n) => (n.pool = 20));
   g.revision++;
   let queue;
   run(g, 60, () => {
@@ -341,7 +273,7 @@ test("the center offers one press for several places and never spends more than 
   assert.ok(lone && !g.parent(lone));
   assert.ok(g.hookPlan(lone));
   const { list, cost } = Care.plan(g);
-  assert.ok(list.some((o) => o.id === "addresses") && list.some((o) => o.id === "hook"));
+  assert.ok(!list.some((o) => o.id === "addresses") && list.some((o) => o.id === "hook"));
   const points = g.s.points;
   for (const o of list) assert.ok(Care.perform(g, o));
   assert.equal(points - g.s.points, cost);
@@ -371,14 +303,12 @@ test("the record survives a reload with the open trouble, and a damaged one is r
   }
 });
 
-test("saves from before keep every subscriber and start with the usual reserve", () => {
+test("saves from before keep every subscriber", () => {
   const { g, list } = country(9);
   const old = JSON.parse(JSON.stringify(g.s));
   for (const k of ["reserve", "blocks", "jams", "faults", "ops", "raids", "brisk", "leaks", "wake"]) delete old[k];
   for (const n of old.nodes) for (const k of ["pool", "lease"]) delete n[k];
   const again = restore(old);
-  again.leases();
-  assert.ok(list.every((h) => again.hasAddress(again.nodes.get(h.id))));
-  assert.equal(again.s.reserve, RESERVE);
+  assert.ok(list.every((h) => again.served(again.nodes.get(h.id))));
   assert.ok(new Game(again.s));
 });

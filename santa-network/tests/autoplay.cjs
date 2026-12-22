@@ -73,15 +73,9 @@ function serveTown(g, job) {
   }
   return false;
 }
-// Sites that ran out of addresses get more.
-function addresses(g) {
-  const dry = g.s.nodes.filter((n) => n.kind === "isp" && g.addressUse(n).waiting.length);
-  return dry.filter((n) => g.growPool(n)).length > 0;
-}
 function expand(g, savings = 0) {
   const s = g.s;
   if (s.gift) g.takeGift(s.gift[0]);
-  addresses(g);
   for (const h of g.homes().filter((h) => !g.parent(h))) {
     const r = connectArea(g, h);
     if (r && join(g, h, r)) continue;
@@ -146,4 +140,4 @@ function addSanta(g, job) {
   const server = buildNear(g, "santa", core, job);
   return !!server && (join(g, server, core) || elsewhere(g, server));
 }
-module.exports = { night, addresses, expand, connectOne, improveOne, addSanta, elsewhere };
+module.exports = { night, expand, connectOne, improveOne, addSanta, elsewhere };

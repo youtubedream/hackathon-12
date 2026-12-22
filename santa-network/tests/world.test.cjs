@@ -154,7 +154,7 @@ test("#42 a splitter has eight places, and one port has one gigabit", () => {
   const net = rich(), t = home(net)[0].id;
   pop(net, t, false);
   line(net, "p0", "p" + t);
-  net.pop(t).bng = net.pop(t).pool = 5;
+  net.pop(t).bng = 5;
   assert.equal(net.seats(t).pon, 8);
   assert.equal(net.connected(t), 8);
   assert.match(net.diagnose(t).text, /空き口がありません（8 世帯/);
@@ -188,21 +188,20 @@ test("#43 another network in the same city shares nothing without a contract", (
   assert.equal(net.reachable(other), false);
   assert.equal(net.diagnose(other).code, "deal");
 });
-test("#44 the ninth family finds the register full, or no address left", () => {
+test("#44 only the contract limit and access links constrain the ninth family", () => {
   const net = rich(), t = home(net)[0].id;
   pop(net, t, false);
   line(net, "p0", "p" + t);
   const p = net.pop(t);
   p.pon = 3;
-  p.pool = 3;
   assert.equal(net.diagnose(t).code, "bng");
   assert.match(net.diagnose(t).text, /加入者枠が満員です（8 契約/);
   net.upgradePop(t, "bng");
   assert.equal(net.connected(t), 64);
   p.bng = 4;
   p.pool = 0;
-  assert.equal(net.diagnose(t).code, "pool");
-  assert.match(net.diagnose(t).text, /アドレスが足りません/);
+  assert.equal(net.connected(t), net.towns[t].households, "a legacy IP field no longer caps service");
+  assert.equal(net.upgradePop(t, "pool"), false);
   assert.equal(copy(net).connected(t), net.connected(t), "a save does not take a place twice");
 });
 
@@ -741,7 +740,7 @@ test("#39 a town of hundreds is opened with one press, not house by house", () =
   while (net.goal().town === t && presses < 9) presses += net.advance(net.goal().way, t.id) ? 1 : 9;
   while (net.seats(t.id).bng < t.households && presses < 9) presses += net.remedy({ ok: false, t: t.id, code: "pon", fix: { node: "p" + t.id } }).go() ? 1 : 9;
   assert.ok(presses <= 5, "took " + presses);
-  assert.ok(Math.min(net.seats(t.id).pon, net.seats(t.id).bng, net.seats(t.id).pool) >= t.households);
+  assert.ok(Math.min(net.seats(t.id).pon, net.seats(t.id).bng) >= t.households);
 });
 test("#53 the cure for a slow workshop brings its own power and cooling", () => {
   const net = rich();

@@ -5,7 +5,6 @@ const Reports = (() => {
   const status = {
     unwired: "未接続",
     tls: "TLS 待ち",
-    address: "IP 待ち",
     dns: "名前解決中",
     unreachable: "経路なし",
     late: "遅延",

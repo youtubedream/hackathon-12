@@ -66,7 +66,7 @@ const TrafficLog = (() => {
     lastOp = $("lastOp");
   const GROUPS = [
     ["all", "すべて", () => true],
-    ["bad", "障害と攻撃", (o) => !["lease", "act"].includes(o.type)],
+    ["bad", "障害と攻撃", (o) => o.type !== "act"],
     ["act", "操作", (o) => o.type === "act"],
   ];
   let mode = "mail",
@@ -75,7 +75,7 @@ const TrafficLog = (() => {
     opsKey = "";
   function renderOps() {
     // Good or bad news stays in the small view for a while, letters rush by.
-    const last = s.ops.findLast((o) => !["lease", "act"].includes(o.type));
+    const last = s.ops.findLast((o) => o.type !== "act");
     const news = !expanded && last && s.time - last.time < 14 ? last : null;
     lastOp.hidden = !news;
     if (news && lastOp.dataset.no !== String(news.no)) {
