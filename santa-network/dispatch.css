@@ -210,7 +210,15 @@ body .zoom {right:var(--pad);bottom:var(--bottom);gap:1px}
   .guided #coach p br {display:none}
   #coach .taskStep {font-size:15px}
   #coach > button[data-act] {width:22px}
-  #alert {top:calc(var(--top) + 41px)}
+  #alert,#night:not([hidden]) ~ #alert { top:calc(var(--top) + 56px); }
+  body.inspecting #alert:not([hidden]), body.inspecting #night:not([hidden]) ~ #alert:not([hidden]) {
+    padding:5px 8px 7px; display:grid; grid-template-columns:minmax(140px,1fr) auto auto;
+    width:max-content; max-width:calc(100vw - 2 * var(--pad)); gap:4px 9px;
+  }
+  body.inspecting #alert > .icon { display:none; }
+  body.inspecting #alert nav { margin:0; grid-column:auto; }
+  body.inspecting #alert nav button { font-size:11px; padding-inline:6px; }
+  #alert:not([hidden]) ~ #notice { top:calc(var(--top) + 152px); }
   #night {width:31vw;left:54%;top:var(--top)}
   #night .dial {display:none}
   #tools .tool .label,#worldDock .tool .label {font-size:11px}
@@ -245,4 +253,7 @@ body.onGlobe #eve { border-radius:6px; }
   #eve .score small { display:none; }
   #eve .track { height:6px; }
   body.onGlobe #coach { top:calc(var(--top) + 54px); }
+  body.onGlobe.reading .controls { right:calc(min(330px, 44vw) + 16px); }
+  body.onGlobe.reading #modeTag { right:calc(min(330px, 44vw) + 16px); }
+  body.onGlobe.reading #eve { top:calc(var(--top) + 76px); left:170px; width:calc(100vw - min(330px, 44vw) - 185px); }
 }

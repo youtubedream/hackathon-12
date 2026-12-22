@@ -780,7 +780,7 @@ const Handbook = (() => {
     return `<button data-act="close" aria-label="閉じる" class="close">${icon("x")}</button>
       <div class="handbook">
        <div class="chapters"><h2 id="modal-title">${label}</h2><nav aria-label="${label}の項目">${list}</nav></div>
-       <div class="reading" tabindex="0" aria-live="polite">${chapters}</div>
+       <div class="lessonBody" tabindex="0" aria-live="polite">${chapters}</div>
       </div>`;
   }
   function choose(b) {
@@ -790,7 +790,7 @@ const Handbook = (() => {
     $(current.getAttribute("aria-controls")).hidden = true;
     b.setAttribute("aria-pressed", "true");
     $(b.getAttribute("aria-controls")).hidden = false;
-    $("modal").querySelector(".reading").scrollTop = 0;
+    $("modal").querySelector(".lessonBody").scrollTop = 0;
   }
   $("modal").addEventListener("click", (e) => choose(e.target.closest("[data-topic]")));
   $("modal").addEventListener("keydown", (e) => {

@@ -220,6 +220,12 @@ const Guide = (() => {
       }
       return pops.length > 2 ? { say: "IX を使えば、会社どうしが1か所で直接つながります。", ...device("ix") } : { wait: true };
     },
+    expansion(g) {
+      if (g.s.regions < 4 || g.s.market?.built?.length) return null;
+      if (!g.s.business) return { say: "「通信事業」で「ISPになる」を研究すると、隣の村にも自社の回線を延ばせます。", tool: '[data-tool="security"]' };
+      if (!g.market.sites().length) return { say: "自社の PoP をサンタ側につなぐと、隣の村へ進出できます。", ...device("isp") };
+      return { say: "地図を引いて隣の村を選ぼう。今の町が満員になる前でも進出できます。", tool: "#areaMap" };
+    },
     outside(g) {
       const t = g.s.outside;
       return t?.phase === "offer" && !t.seen ? { say: "町の外に家ができた。線を引いてみよう。", look: g.nodes.get(t.home) } : null;

@@ -1081,6 +1081,10 @@ body:not(.taking) #salvage.away {
 #inspectNote:not(:has(button)) {
   max-width: 100%;
   text-wrap: balance;
+  background: #f6f9f8ef;
+  border-radius: 4px;
+  padding: 4px 9px;
+  line-height: 1.45;
 }
 #inspectNote .deviceRole {
   background: #f6f9f8ef;
@@ -1162,7 +1166,12 @@ body:not(.taking) #salvage.away {
 #partInfo .fact { display: flex; flex-wrap: wrap; gap: 3px 8px; justify-content: space-between; font-size: 12px; border-top: 1px solid #d8e3e5; padding-top: 4px; }
 #partInfo form { margin-top: 12px; font-size: 13px; }
 #partInfo .more { width: 100%; margin-top: 10px; padding: 6px; font-size: 13px; background: #e5eef0; border-radius: 4px; }
-.inspecting #coach { visibility: hidden; }
+.inspecting #coach, .inspecting .zoom.behindSelection { visibility: hidden; }
+@media(max-height:520px) and (orientation:landscape), (max-height:680px) and (max-width:480px) {
+  .inspecting #trafficLog:not(.expanded) #trafficBody { display: none; }
+  .inspecting #trafficLog:not(.expanded) { right: 8px; width: 34px; }
+  .inspecting #trafficLog:not(.expanded) #resizeLog { background: #fffef3df; }
+}
 @media (max-width: 950px) {
   .inspecting .zoom { display: none; }
 }

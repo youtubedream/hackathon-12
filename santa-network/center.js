@@ -126,6 +126,9 @@ const Center = (() => {
     if (modal) closeModal();
     setTool("select");
     open = true;
+    if (town >= game.areas().length) town = -1;
+    if (troubles().length) view = "trouble";
+    else if (view === "trouble") view = "site";
     painted = {};
     box.hidden = false;
     document.body.classList.add("onCenter");
@@ -135,7 +138,7 @@ const Center = (() => {
         <button data-center="close" class="close" aria-label="管理センターを閉じる">${icon("x")}</button></div>
       <p class="sum"></p><div class="tools"><nav class="tabs" role="tablist"></nav><div class="all"></div></div><ul class="scrolls"></ul>`;
     refresh();
-    box.querySelector(".tabs button").focus({ preventScroll: true });
+    box.querySelector('.tabs [aria-selected="true"]').focus({ preventScroll: true });
   }
   function close() {
     if (!open) return false;

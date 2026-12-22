@@ -481,12 +481,15 @@ async function exercise(width, height, mode) {
       const holdOnce = async (id, ms, end) => {
         const el = node(id), b = el.getBoundingClientRect(), at = { x: b.x + b.width / 2, y: b.y + b.height / 2 };
         pointer("down", at, el);
-        // Read it now: a busy machine can finish the whole charge in one frame.
         const ring = el.classList.contains("charging");
-        // The ring counts what was drawn, at most 60 ms a frame.
-        const start = performance.now();
-        for (let frames = 0; performance.now() - start < ms || (ms > 620 && frames * 60 < ms); frames++)
-          await new Promise(requestAnimationFrame);
+        // Charge counts visible time, capped at 60 ms per frame. A sum of
+        // actual deltas also covers machines alternating long and short frames.
+        let last = performance.now(), visible = 0;
+        while (visible < ms) {
+          const frame = await new Promise(requestAnimationFrame);
+          visible += Math.min(60, Math.max(0, frame - last));
+          last = frame;
+        }
         if (end) end(at);
         else pointer("up", at, el);
         return ring;
@@ -502,7 +505,7 @@ async function exercise(width, height, mode) {
       await hold("security-1", 1100);
       check(s.points === 165 && s.routing === 0 && s.security === 0, "locked technologies cannot be bought");
       await hold("security-0", 1500);
-      check(s.security === 1 && s.routing === 0 && s.points === 165 - price && price === 80, "holding buys the firewall once: 165 to 85");
+      check(s.security === 1 && s.routing === 0 && s.points === 165 - price && price === 80, `a single hold buys one firewall (funds ${s.points}, cost ${price}, security ${s.security}, routing ${s.routing})`);
       check(document.querySelector("#modal").textContent.includes("1 / 5") || document.querySelector("#modal").textContent.includes("1/5"), "coverage shows 1 of 5");
       await hold("security-0", 1100);
       check(s.points === 165 - price, "a known technology is not bought again");
@@ -925,7 +928,10 @@ async function exercise(width, height, mode) {
       const home = game.homes().at(-1);
       tapNode(home);
       check(pick === home.id && !document.querySelector("#panel").hidden, "the house at the far edge can be inspected");
-      check(rect("#panel").bottom > height / 2, "inspection stays on the bottom rail");
+      const bar = rect("#panel");
+      check(bar.bottom > height * 0.88 && inView("#panel") && find("#panel").contains(find("#commands")), "inspection and actions stay on the bottom rail");
+      check(!/配布枠|IP.{0,4}(不足|増強|配布中|予備)/.test(find("#panel").textContent), "retired address-pool notices do not return");
+      check(!visible(find(".zoom")) || rect(".zoom").left >= bar.right || rect(".zoom").bottom <= bar.top, "the lower rail leaves the map switch reachable");
       setTool("select");
       const before = board.screen(home);
       for (let i=0; i<5; i++) rollAt(svg, before, -100);

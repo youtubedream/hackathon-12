@@ -1543,7 +1543,18 @@ dialog[data-view="world-result"] .rank b {
   .reading #worldDock {
     left: var(--pad);
     transform: none;
+    width: max-content;
+    max-width: calc(56vw - var(--pad) - 16px);
   }
+  .reading #worldDock .tool {
+    width: clamp(44px, 8vw, 70px);
+    min-width: 0;
+    flex: 1 1 auto;
+  }
+  .reading #worldDock .tool kbd { display: none; }
+  .reading #worldDock .tool .label { font-size: 10px; }
+  .onGlobe.reading :is(#coach,#worldHint,#practice) { visibility: hidden; }
+  .reading #site .facts { grid-template-columns: 1fr 1fr; column-gap: 9px; }
   .onGlobe #coach {
     top: calc(var(--top) + 46px);
     left: 194px;

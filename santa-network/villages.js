@@ -65,6 +65,7 @@ const Villages = (() => {
     layer.style.setProperty("--pin", clamp(1 / b.scale, 0.8, 8.5));
     layer.classList.toggle("closeUp", b.scale > 0.50 && g.s.regions > 1);
     layer.classList.toggle("wideArea", b.scale < 0.18);
+    layer.classList.toggle("tinyArea", b.scale < (b.tall ? 0.136 : 0.108));
     if (session === g && stamp === key) return;
     session = g;
     stamp = key;
@@ -96,8 +97,11 @@ const Villages = (() => {
         v.firm ? v.firm.name + "　" + v.households + " 戸" : plotName(a.tile) + "　" + v.households + " 戸";
       signs += `<g class="villageFlag ${a.owned?"served":a.edge?"next":"distant"}" transform="${tr(where)}" data-village="${a.tile}" role="button" tabindex="0" aria-label="${plotName(a.tile)} ${v.sizeName}の需要 ${v.households}世帯 ${v.firm?.name||""}" color="${color}">
         <g class="nameplate"><path d="M0 0V-23" stroke="currentColor" stroke-width="1.75"/><circle r="4.5" fill="currentColor" stroke="white" stroke-width="1.5"/>
-        <rect x="-57" y="-39" width="114" height="24" rx="4" fill="#fffef9" stroke="currentColor" stroke-width="1.3"/>
-        <text y="-23" text-anchor="middle" font-size="11.5" font-weight="750" fill="currentColor">${label}</text></g></g>`;
+        <g class="fullName"><rect x="-57" y="-39" width="114" height="24" rx="4" fill="#fffef9" stroke="currentColor" stroke-width="1.3"/>
+        <text y="-23" text-anchor="middle" font-size="11.5" font-weight="750" fill="currentColor">${label}</text></g>
+        <g class="briefName"><rect x="-23" y="-38" width="46" height="23" rx="4" fill="#fffef9" stroke="currentColor" stroke-width="1.3"/>
+        <text y="-22" text-anchor="middle" font-size="12" font-weight="750" fill="currentColor">${a.owned ? v.index + 1 : v.firm?.name || "+" + v.households}</text></g>
+        </g></g>`;
     }
     layer.innerHTML = terrain + relief + '<g fill="none" stroke-linejoin="round" opacity=".78">' + wires + '</g>' + blocks + signs;
   }
@@ -117,6 +121,7 @@ const Villages = (() => {
     selected = tile;
     document.body.classList.add("viewVillage");
     panel.hidden = false;
+    confirm = null;
     paint();
   }
   const amount = (n) => Number(n).toLocaleString("ja-JP");
@@ -151,14 +156,14 @@ const Villages = (() => {
         f.ix && s.business && (s.sandbox || s.routing >= 2)
           ? `<button data-local="peer">IX ${f.ix.id} で相互接続　＋${amount(Math.min(f.customers, 4096 - c.total - c.missing))} 世帯</button>`
           : "<p>相互接続にはBGP-4を研究し、境界の町で自社のPoPとIXをつなぎます。</p>";
-      trade = `<div class="firm" style="--firm:${f.color}"><b>${f.name}</b>　AS${f.as}　${f.tiles.length} マス ・ ${amount(f.customers)} 世帯
+      trade = `<div class="firm" style="--firm:${f.color}"><div class="firmTitle"><b>${f.name}</b>　AS${f.as}　${f.tiles.length} マス ・ ${amount(f.customers)} 世帯</div>
         ${linked}${order("take", confirm ? "設備・幹線・顧客を引き継ぐ" : f.name + " を買収", terms)}
         ${confirm ? '<button data-local="cancel" class="refuse">やめる</button>' : ""}</div>`;
     }
     const html = `<div class="villageTitle"><h2>${plotName(tile)}</h2><span>${v.sizeName}　${carrier}</span><button data-local="close" aria-label="地域の詳細を閉じる">${icon("x")}</button></div>
       <div class="districtSheet"><dl>
         ${fact("人口",amount(v.population) + " 人")}${fact("未接続",amount(v.unserved) + " / " + amount(v.households) + " 世帯")}
-        ${fact("通信需要",v.demand + " Mbps")}${fact("自社直収",amount(v.local) + " 世帯")}
+        ${fact("通信需要",v.demand + " Mbps")}${fact("自社で接続",amount(v.local) + " 世帯")}
       </dl><div class="localActions">${actions}</div>${trade}
       <footer>国内　自社 <b>${amount(c.direct)}</b> ＋ IX <b>${amount(c.via)}</b>　計 <b>${amount(c.total)}</b> / 4,096 世帯</footer></div>`;
     if (report !== html && !Hand.holds(panel)) {
@@ -181,11 +186,11 @@ const Villages = (() => {
     const name = plotName(tile);
     if (action === "close") return close();
     if (action === "visit") return visit(v.index);
-    if (action === "cancel") { confirm = null; report = ""; return; }
+    if (action === "cancel") { confirm = null; report = ""; paint(); return; }
     if (action === "take") {
       const bid = m.takeover(v.firm.id);
       if (!bid.ok) return;
-      if (confirm !== bid.price) { confirm = bid.price; report = ""; return; }
+      if (confirm !== bid.price) { confirm = bid.price; report = ""; paint(); return; }
       if (!m.acquire(v.firm.id)) return;
       const owner = v.firm.name;
       close();

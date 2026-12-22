@@ -689,6 +689,7 @@ function handleEvents() {
       notice("サンタの専門を変更しました");
       if (pick && obj()) Inspection.open(obj());
     } else if (e.type === "home") {
+      if (s.regions === 4 && game.homes().filter((v) => v.region === 3).length === 1) Coach.tell("expansion");
       board.redraw(e.id);
       if (game.parent(game.nodes.get(e.id))?.kind === "radio") board.float(e.id, "電波で接続");
       if (!gesture && !src && !pick && !shelf && !paletteDrag && tool === "select") board.follow();
@@ -884,12 +885,16 @@ function settings() {
   const mode = s.sandbox ? "通常モード" : "サンドボックス";
   return `<h2 class="sr" id="modal-title">メニュー</h2><button data-act="close" aria-label="閉じる" class="close">${icon("x")}</button>
     <div class="pauseMenu">
-      ${button("close", "ゲームに戻る", "continue")}
-      ${button("switch", mode + (alt ? "に戻る" : ""))}
-      ${button("stats", "配送状況")}
-      ${button("help", "遊び方")}
-      ${button("new", "最初から")}
-      ${read(".old" + bank(s.sandbox), null) ? button("swap-town", s.perTown === undefined ? "今の町に戻る" : "前の町をひらく") : ""}
+      <div class="pauseBrand">${icon("postmark")}<strong>Stanter net</strong></div>
+      <div class="pauseNav">
+        ${button("close", "ゲームに戻る<kbd>Esc</kbd>", "continue")}
+        ${button("stats", "配送状況<kbd>P</kbd>")}
+        ${button("help", "遊び方<kbd>H</kbd>")}
+        ${button("switch", mode + (alt ? "に戻る" : ""))}
+        ${read(".old" + bank(s.sandbox), null) ? button("swap-town", s.perTown === undefined ? "今の町に戻る" : "前の町をひらく") : ""}
+        ${button("new", "最初から")}
+      </div>
+      <div class="pauseOptions">
       <div class="soundLine">
         <button id="sound" data-act="sound" aria-label="${sound && volume ? "消音" : "消音を解除"}">${icon(sound && volume ? "volume-2" : "volume-x")}</button>
         <label for="volume">効果音</label><input id="volume" type="range" min="0" max="100" step="1" value="${Math.round((sound ? volume : 0) * 100)}"><output id="loudness" for="volume">${Math.round((sound ? volume : 0) * 100)}%</output>
@@ -902,6 +907,7 @@ function settings() {
         </span>
       </div>
       ${button("credits", "参考作品・素材", "creditLink")}
+      </div>
       ${storageReady ? "" : '<p class="problem">保存できません。画面を閉じると進行状況が失われます。</p>'}
     </div>`;
 }
@@ -1827,6 +1833,10 @@ document.addEventListener("keydown", (e) => {
     return;
   }
   if (modal) {
+    if (modal === "settings" && (e.key === "p" || e.key === "h") && !e.repeat) {
+      show(e.key === "p" ? "stats" : "help");
+      return e.preventDefault();
+    }
     if (modal === "stats" && e.key === "p" && !e.repeat) {
       closeModal();
       return;

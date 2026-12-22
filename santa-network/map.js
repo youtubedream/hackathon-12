@@ -197,7 +197,10 @@ class Board {
       span = (k) => Math.max(...centers.map((p) => p[k])) - Math.min(...centers.map((p) => p[k]));
     const wide = span("x") + (this.tall ? Network.AREA_H : Network.AREA_W),
       high = span("y") + (this.tall ? Network.AREA_W : Network.AREA_H);
-    return Math.min(0.62, (0.4 * Math.min(this.w / wide, this.h / high)) / this.base);
+    // On the very first zoom-out leave enough room for the four neighbours
+    // and their labels, including the one below the construction tools.
+    const margin = this.g.s.regions === 1 ? 0.27 : 0.4;
+    return Math.min(0.62, (margin * Math.min(this.w / wide, this.h / high)) / this.base);
   }
   get lowest() {
     return this.zoom <= this.minZoom * 1.001;

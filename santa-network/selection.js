@@ -183,6 +183,9 @@ const Inspection = (() => {
     const w = board.w,
       h = board.h;
     if (!panel.contains(commands)) dockActions();
+    // Long device names and the length of the action row vary by selection.
+    const zoom = document.querySelector(".zoom");
+    zoom.classList.toggle("behindSelection", panel.getBoundingClientRect().right + 8 > zoom.getBoundingClientRect().left);
     const selected = $("node" + n.id);
     if (selected) {
       // Preserve a readable symbol inside the commands on a map with many ASes.

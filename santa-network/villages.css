@@ -8,12 +8,14 @@
 #villages .hamlet.established { opacity: .45; }
 #villages.closeUp .hamlet.established { opacity: .30; }
 #map.villageNames #regions .region-label, #villages.closeUp .served, #villages .distant { display:none; }
+#villages .briefName, #villages.tinyArea .fullName { display:none; }
+#villages.tinyArea .briefName { display:inline; }
 #villages.wideArea .nameplate { transform: scale(calc(var(--pin) * .82)); }
 #map[data-tool="select"] #regions .region-label { pointer-events:auto; cursor:pointer; }
 #map[data-tool="select"] #regions .region-label:is(:hover, :focus-visible) { fill:#087264; text-decoration:underline; }
 #settlement {
-  position:absolute; z-index:7; right:var(--pad); bottom:var(--bottom); width:min(348px,calc(100vw - 2 * var(--pad)));
-  max-height:calc(100dvh - var(--top) - 100px); display:flex; flex-direction:column; overflow:hidden;
+  position:absolute; z-index:7; left:50%; transform:translateX(-50%); bottom:var(--bottom); width:min(958px,calc(100vw - 2 * var(--pad)));
+  max-height:min(57dvh,calc(100dvh - var(--top) - 85px)); display:flex; flex-direction:column; overflow:hidden;
   border-radius:7px; background:#fffef9; color:#253c46; font-size:13px; border-bottom:3px solid #adbfc4; box-shadow:0 5px 24px #1f303a36;
 }
 #settlement[hidden] { display:none; }
@@ -31,21 +33,41 @@
 #settlement :is(.localActions,.firm) button { background:#087564; width:100%; margin-block:4px; }
 #settlement .localBid button { justify-content:space-between; padding-inline:11px; }
 #settlement .localBid button b { color:#ffe397; }
-#settlement .localBid button:disabled { color:#465963; background:#dce6e8; }
+#settlement .localBid button:disabled { opacity:1; color:#465963; background:#dce6e8; }
 #settlement .localBid button:disabled b { color:#67490a; }
 #settlement .firm { margin:10px 0 4px; padding-top:8px; border-top:3px solid var(--firm); }
-#settlement .firm > b { color:var(--firm); font-size:16px; }
+#settlement .firmTitle b { color:var(--firm); font-size:16px; }
 #settlement .firm button { background:var(--firm); }
 #settlement .firm .refuse { background:#e2e9eb; color:var(--ink); }
 #settlement p { margin:3px 1px 5px; font-size:12px; line-height:1.5; color:#6a513b; }
 #settlement .settled { color:#00725a; }
 #settlement footer { border-top:1px solid #ccd9dc; margin-top:10px; padding-top:9px; color:#46636c; font-size:12px; }
-.viewVillage :is(#fleet,#trafficLog:not(.expanded),#coach,.zoom,#growth) { visibility:hidden; pointer-events:none; }
-@media(max-width:740px), (max-height:500px) {
-  #settlement { right:8px; bottom:7px; max-height:min(64dvh,510px); width:min(348px,calc(100vw - 16px)); }
-  .viewVillage #dock { visibility:hidden; }
+.viewVillage :is(#fleet,#dock,#trafficLog:not(.expanded),#coach,.zoom,#growth,#atlas .atlasBar) { visibility:hidden; pointer-events:none; }
+@media(min-width:741px) {
+  #settlement:not(:has(.firm)) { width:min(752px,calc(100vw - 2 * var(--pad))); }
+  #settlement .districtSheet { display:grid; grid-template-columns:minmax(270px,1fr) minmax(265px,1fr); gap:4px 22px; padding:10px 18px 11px; }
+  #settlement dl { margin:0 0 10px; }
+  #settlement .districtSheet:has(.firm) { grid-template-columns:minmax(318px,1.05fr) minmax(290px,1fr); }
+  #settlement .firm { grid-column:2; grid-row:1 / 3; margin:0; padding:0 0 0 19px; border:0; border-left:3px solid var(--firm); }
+  #settlement .firmTitle { font-size:12px; }
+  #settlement .districtSheet:has(.firm) dl { margin-bottom:0; }
+  #settlement footer { grid-column:1/-1; margin:3px 0 0; padding-top:5px; }
+  #settlement .localActions { align-self:center; }
+  #settlement dd { text-align:right; }
+  #settlement dt { flex:none; }
 }
-@media(max-height:500px) { #settlement { max-height:calc(100dvh - 18px); } }
+@media(max-width:740px) {
+  #settlement { bottom:7px; max-height:min(62dvh,510px); width:min(430px,calc(100vw - 16px)); }
+  #settlement dl div { flex-wrap:wrap; }
+  #settlement dl { column-gap:10px; }
+  #settlement dd { font-size:12px; }
+  #settlement .firmTitle { font-size:12px; }
+}
+@media(max-height:520px) {
+  #settlement { max-height:68dvh; }
+  #settlement .villageTitle { padding-block:1px; }
+  #settlement .districtSheet { padding-bottom:6px; }
+}
 #atlas .signs .frontier { min-height:31px; gap:6px; font-size:12px; padding:4px 9px; border:1px solid var(--company); border-radius:6px; background:#fffef9ed; color:var(--company); box-shadow:0 2px 5px #19353e23; }
 #atlas .signs .frontier b { font-size:13px; }
 #atlas .signs .frontier small { font-size:12px; }
