@@ -26,6 +26,7 @@
 #trafficLog .success { --tone: #6fe2aa; }
 #trafficLog .delay { --tone: #ffcb68; }
 #trafficLog .error { --tone: #ff9393; }
+#trafficLog .dropped { --tone: #d7a8f5; }
 .trafficBar, .detailBar, .eventHeading, .trailTitle {
   display: flex;
   align-items: center;
@@ -236,7 +237,7 @@
 #trafficHistory tr:has(button:focus-visible) { outline: 2px solid #80d1ff; outline-offset: -2px; }
 #trafficHistory button:focus-visible { outline: none; }
 @container (min-width: 681px) {
-  #trafficHistory tr.http { grid-template-columns: 10em 1fr 1fr 1.5fr 1.5fr 1fr .85fr; }
+  #trafficHistory tr { grid-template-columns: 10em 1fr 1fr 1.5fr 1.5fr 1fr .85fr; }
 }
 /* Keep the map visible between glyphs. The light outline survives dark tracks. */
 #trafficLog:not(.expanded) {
@@ -252,6 +253,7 @@
 #trafficLog:not(.expanded) .success { --tone: #00644f; }
 #trafficLog:not(.expanded) .delay { --tone: #905000; }
 #trafficLog:not(.expanded) .error { --tone: #ae2532; }
+#trafficLog:not(.expanded) .dropped { --tone: #713f87; }
 #trafficLog:not(.expanded) .trafficBar { padding: 0; background: transparent; border: 0; }
 #trafficLog:not(.expanded) :is(#trafficTitle, thead) { display: none; }
 #trafficLog:not(.expanded) #resizeLog {
@@ -278,22 +280,27 @@
   outline-color: #007565;
 }
 @container (max-width: 680px) {
-  #trafficHistory tr { grid-template-columns: 1fr 1fr 1.1fr 1.55fr 1.55fr; }
-  #trafficHistory tr.http { grid-template-columns: 10em 1fr 1fr 1.45fr 1.45fr; }
+  #trafficHistory tr { grid-template-columns: 10em 1fr 1fr 1.45fr 1.45fr; }
   #trafficHistory tr > :nth-child(n+6) { display: none; }
 }
 @container (max-width: 440px) {
   #trafficHistory tr {
     padding: 0 19px 0 10px;
-    grid-template-columns: .88fr 1fr .84fr 1.66fr 1.35fr;
+    /* Every result fits, down to 400 Bad Request, so columns stay in line. */
+    grid-template-columns: 9.4em 4.6em 1fr 1fr;
     font-size: clamp(10px, 3.8cqw, 12px);
   }
   #trafficHistory td:nth-child(4)::after { right: .15em; }
   #trafficHistory tbody tr::after { right: 9px; }
   #trafficHistory th + th::before { display: none; }
-  #trafficHistory tr.http { grid-template-columns: 9.5em 4em 1fr 1fr; }
-  #trafficHistory tr.http td:nth-child(3) { display: none; }
+  #trafficHistory tr > :nth-child(3) { display: none; }
 }
+@container (max-width: 440px) {
+  /* Four lines at a glance: a short result leaves both ends their full names. */
+  #trafficLog:not(.expanded) #trafficHistory tr { grid-template-columns: 6.2em 4em 1fr 1fr; }
+}
+/* Leave room for the globe button and the number on it. */
+.advanced #trafficLog { bottom: calc(var(--bottom) + 74px); }
 @media (max-width: 1200px) {
   .advanced #trafficLog { bottom: calc(var(--bottom) + var(--height) + 10px); }
   .opening #trafficLog { bottom: calc(var(--bottom) + clamp(55px, 8.9vh, 98px) + 38px); }
@@ -303,6 +310,9 @@
   .advanced #trafficLog { bottom: calc(var(--bottom) + var(--height) + 43px); }
   .opening #trafficLog { right: var(--pad); width: min(320px, 100vw - 2 * var(--pad)); }
 }
+@media (min-width: 651px) and (max-width: 960px) {
+  .advanced #trafficLog { right: calc(var(--pad) + 68px); }
+}
 @media (max-width: 1620px) {
   .inspecting #trafficLog { bottom: var(--inspection-inset); }
 }
@@ -311,6 +321,7 @@
 }
 @media (max-height: 520px) and (max-width: 960px) and (orientation: landscape) {
   #trafficLog:not(.expanded) { width: 254px; right: calc(var(--pad) + 36px); }
+  .advanced #trafficLog:not(.expanded) { right: calc(var(--pad) + 64px); }
   #trafficLog:not(.expanded) tbody tr { height: 20px; }
   .opening:not(.inspecting) #trafficLog:not(.expanded) { bottom: calc(var(--bottom) + 62px); }
   .advanced:not(.inspecting) #trafficLog:not(.expanded) { bottom: calc(var(--bottom) + var(--height) + 32px); }
@@ -482,7 +493,6 @@ main:has(> #trafficLog.expanded) > :not(#map, #trafficLog) { visibility: hidden;
   #trafficLog.expanded .terminalMark { display: none; }
   #trafficLog.expanded #trafficFilter { padding-inline: 3px; }
   #trafficLog.expanded #trafficNew { display: none; }
-  #trafficLog.expanded tbody tr:not(.http) { grid-template-columns: 1.1fr 1fr .95fr 1.45fr 1.35fr; }
   #trafficSummary { padding: 10px 0; }
   #trafficTrail button { min-height: 38px; }
   .trailTitle { padding-top: 10px; }

@@ -9,12 +9,17 @@ const {
   capacity,
   other,
   TECH,
-  goal,
   pathDistance,
   pathLength,
   bends,
   restore,
+  HOME_GAP,
+  MAX_HOMES,
+  REWARD,
+  FIRST_HOMES,
+  ALLOWANCE,
 } = require("../engine.js");
+const { night } = require("./autoplay.cjs");
 function pass(g, seconds) {
   for (let i = 0; i < Math.round(seconds / DT); i++) g.tick();
 }
@@ -37,7 +42,7 @@ function until(g, predicate, seconds = 80) {
   for (let i = 0; i < seconds / DT && !predicate(); i++) g.tick();
   assert.ok(predicate(), "simulation condition timed out at " + g.s.time.toFixed(2) + "s");
 }
-function first(g = fresh(), reverse = false) {
+function first(g = night(fresh()), reverse = false) {
   const [santa, router, home] = g.s.nodes;
   const access = reverse ? g.connect(home, router) : g.connect(router, home);
   assert.ok(access);
@@ -51,14 +56,15 @@ test("the initial map waits indefinitely with one child, one router and just the
       s.nodes.map((n) => n.kind),
       ["santa", "router", "home"],
     );
-    assert.equal(s.points, 0);
+    assert.equal(s.points, sandbox ? 0 : ALLOWANCE);
+    assert.equal(s.guide, !sandbox);
     assert.equal(s.links.length, 1);
     assert.equal(g.parent(s.nodes[0]), s.nodes[1]);
     const [santa, router] = s.nodes;
     assert.equal(s.links[0].mounted, undefined);
     assert.ok(router.x - santa.x > 120 && s.links[0].len > 120);
     assert.equal(s.links[0].spent, 0);
-    assert.equal(g.address(s.nodes[0]), "10.0.2.2");
+    assert.equal(g.address(s.nodes[0]), "198.18.2.2");
     assert.equal(g.parent(s.nodes[2]), undefined);
     assert.ok(s.opening && !s.started);
     assert.equal(g.unlocked("build"), false);
@@ -100,7 +106,7 @@ test("old joints become separate stations without resetting in-flight deliveries
 });
 test("first drag works either way at zero points and reverses into the same guide shape", () => {
   const a = first(),
-    b = first(fresh(), true);
+    b = first(night(fresh()), true);
   assert.deepEqual(a.g.path(a.access), b.g.path(b.access).slice().reverse());
   const start = fresh();
   assert.deepEqual(a.g.path(a.access), start.plan(...start.s.nodes.slice(1)));
@@ -117,53 +123,96 @@ test("first drag works either way at zero points and reverses into the same guid
     until(g, () => g.pending(home)?.gift, 6);
     assert.equal(s.points, 0);
     until(g, () => s.delivered === 1, 4);
-    assert.ok(s.time >= 4.5 && s.time <= 6);
-    assert.equal(s.points, 10);
+    assert.ok(s.time >= 3 && s.time <= 5, "a round trip at " + s.time);
+    assert.equal(s.points, REWARD);
     assert.equal(s.requests, 1);
-    assert.equal(g.homes().length, 1);
+    assert.equal(g.homes().length, 2, "the first present brings the next family");
     assert.equal(g.growth().remaining, 2);
   }
 });
-test("delivery milestones grow the map at 3, 6, 10 and unlock the matching construction tools", () => {
-  const { g, router } = first();
-  const expected = [
-    [3, "toy"],
-    [6, "toy"],
-    [10, "game"],
-  ];
-  for (const [threshold, job] of expected) {
-    const count = g.homes().length;
-    until(g, () => g.s.delivered === threshold - 1);
-    assert.equal(g.homes().length, count);
-    assert.equal(g.growth().remaining, 1);
-    assert.equal(g.unlocked("build"), threshold > 3);
-    assert.equal(g.unlocked("specialization"), false);
-    until(g, () => g.s.delivered >= threshold, 15);
-    const home = g.homes().at(-1);
-    assert.equal(g.homes().length, count + 1);
-    assert.equal(home.job, job);
-    assert.ok(!g.parent(home));
-    assert.equal(g.unlocked("build"), true);
-    assert.equal(g.unlocked("specialization"), threshold >= 10);
-    assert.equal(g.growth().done, 0);
-    assert.ok(g.connect(home, router));
-  }
-  assert.equal(g.s.points, 85);
-  assert.equal(g.s.rep, 100);
-  assert.ok(g.s.time < 50);
-  assert.equal(g.route(g.homes().at(-1)), null);
-  const gameSanta = g.add("santa", 590, 160, "game");
-  assert.ok(gameSanta && g.connect(gameSanta, router));
-  assert.equal(g.s.points, 20);
-  assert.equal(g.route(g.homes().at(-1)).dst, gameSanta.id);
-  const gameHome = g.homes().at(-1);
-  until(g, () => g.s.events.some((e) => e.type === "delivered" && e.id === gameHome.id), 20);
+test("the first network is built with help, and the night begins in that same town", () => {
+  const { g } = first(fresh());
+  const s = g.s,
+    router = g.nodes.get(2);
+  const waits = () => {
+    const before = s.time;
+    pass(g, 40);
+    assert.ok(s.time > before && s.guide && s.rep === 100 && !s.incidents && !s.late);
+    assert.equal(g.clock, 0, "no night, no loss and no attack while the player learns");
+  };
+  g.tick();
+  assert.equal(g.homes().length, 2, "the next house is there at once");
+  waits();
+  assert.equal(g.homes().length, 2);
+  assert.ok(g.connect(g.homes()[1], router));
+  g.tick();
+  const blue = g.homes()[2];
+  assert.equal(blue.job, "game");
+  assert.ok(g.unlocked("specialization") && g.unlocked("build"), "a console wish introduces the second Santa");
+  waits();
+  assert.ok(g.connect(blue, router));
+  assert.equal(g.route(blue), null);
+  assert.ok(g.canPay(65), "the allowance and the first presents pay for the helper");
+  const santa = g.add("santa", 540, 560, "game");
+  assert.ok(santa && g.connect(santa, router));
+  const { nodes, links } = structuredClone({ nodes: s.nodes, links: s.links });
+  s.events.length = 0;
+  g.tick();
+  assert.equal(s.guide, false);
+  assert.ok(s.events.some((e) => e.type === "night"));
+  assert.deepEqual(s.nodes.slice(0, nodes.length).map((n) => [n.id, n.x, n.y]), nodes.map((n) => [n.id, n.x, n.y]));
+  assert.deepEqual(s.links.map((e) => e.id), links.map((e) => e.id));
+  assert.equal(g.homes().length, FIRST_HOMES);
+  assert.ok(restore(structuredClone(s)));
+  pass(g, 1);
+  assert.ok(g.clock > 0.9 && g.hour() === "18:00");
 });
-test("the first two cables can be restored at zero cost, even after a lost letter", () => {
+test("houses arrive one at a time, a new town waits for the last line, and they stop at twelve", () => {
+  const { g } = first();
+  const wire = () => {
+    for (const h of g.homes()) if (!g.parent(h)) assert.ok(g.connect(h, g.nodes.get(2)));
+  };
+  g.s.points = 1000;
+  assert.ok(g.connect(g.add("santa", 540, 560, "game"), g.nodes.get(2)));
+  until(g, () => g.homes().length === 2);
+  let moved = g.s.time;
+  for (const n of [3, 4]) {
+    wire();
+    until(g, () => g.homes().length === n, 60);
+    assert.ok(g.s.time - moved >= HOME_GAP - 0.1, "never two arrivals at once");
+    moved = g.s.time;
+  }
+  assert.deepEqual(g.homes().map((h) => h.job), ["toy", "toy", "game", "toy"]);
+  pass(g, 25);
+  assert.equal(g.growth().remaining, 0);
+  assert.equal(g.homes().length, 4, "nobody moves to a new town while this one is unfinished");
+  assert.equal(g.unsettled(), g.homes()[3]);
+  wire();
+  until(g, () => g.homes().length === 5, 5);
+  assert.equal(g.homes()[4].region, 1);
+  assert.equal(MAX_HOMES, 12);
+  const sand = fresh(true);
+  sand.start();
+  while (sand.spawn());
+  assert.equal(sand.homes().length, MAX_HOMES);
+  assert.equal(sand.s.regions, 3);
+  assert.ok(sand.growth().full);
+});
+test("the first Santa, router and cables can all be taken down and restored at zero cost", () => {
+  const spare = first();
+  assert.ok(spare.g.canRemove(spare.router) && spare.g.canRemove(spare.santa));
+  assert.ok(spare.g.remove(spare.router));
+  assert.ok(spare.g.remove(spare.santa));
+  assert.equal(spare.g.s.links.length, 0);
+  assert.equal(spare.g.price("router"), 0);
+  assert.equal(spare.g.price("santa"), 0);
+  const newRouter = spare.g.add("router", 610, 520),
+    newSanta = spare.g.add("santa", 230, 300, "toy");
+  assert.ok(newRouter && newSanta && spare.g.s.points === 0);
+  assert.ok(spare.g.price("router") > 0 && spare.g.price("santa") > 0, "only one replacement is free");
+  assert.ok(restore(structuredClone(spare.g.s)));
   const { g, router, home, santa, access } = first();
   g.tick();
-  assert.equal(g.remove(router), false);
-  assert.equal(g.remove(santa), false);
   assert.equal(g.remove(home), false);
   assert.ok(g.remove(access));
   assert.ok(g.remove(g.s.links[0]));
@@ -174,7 +223,7 @@ test("the first two cables can be restored at zero cost, even after a lost lette
   assert.ok(g.connect(santa, router));
   assert.ok(g.connect(router, home));
   until(g, () => g.s.delivered === 1, 15);
-  assert.equal(g.s.points, 10);
+  assert.ok(g.s.points >= REWARD);
   assert.equal(g.s.requests, 1);
 });
 test("a waiting letter is not sent or counted until a path exists; retries do not produce income", () => {
@@ -190,7 +239,7 @@ test("a waiting letter is not sent or counted until a path exists; retries do no
   assert.equal(g.request(home), g.pending(home));
   const newEdge = g.connect(home, router);
   until(g, () => g.s.delivered === 1);
-  assert.equal(g.rate(), 10 / 30);
+  assert.ok(g.rate() > 0 && g.rate() <= 0.5);
   assert.ok(g.remove(newEdge));
   pass(g, 31);
   assert.equal(g.rate(), 0);
@@ -210,7 +259,7 @@ test("one request per child returns over the only available route, credited exac
     }
   }
   assert.ok(returning);
-  assert.equal(g.s.points, before + 10);
+  assert.equal(g.s.points, before + REWARD);
   assert.equal(g.s.delivered, 1);
   assert.equal(g.pending(h), undefined);
 });
@@ -226,7 +275,7 @@ test("a link cut during a trip cancels the outstanding path and retries without 
   assert.equal(g.pending(h).phase, "waiting");
   g.connect(a, b);
   until(g, () => g.s.delivered === 1, 10);
-  assert.equal(g.s.points, points + 5);
+  assert.equal(g.s.points, points - 5 + REWARD);
 });
 test("home/santa are endpoints only, duplicate connections fail, ports and costs are enforced", () => {
   const { g, a, h, santa, wrong, b } = simple();
@@ -251,7 +300,7 @@ test("LAN addresses are unique and unaffected by unrelated cable removal", () =>
   const newSanta = g.add("santa", 350, 451, "game", true);
   g.connect(newSanta, b);
   const ip = g.address(newSanta);
-  assert.match(ip, /^10\.0\.\d+\.\d+$/);
+  assert.match(ip, /^198\.18\.\d+\.\d+$/);
   assert.notEqual(g.address(santa), ip);
   g.remove(trunk);
   assert.equal(g.address(newSanta), ip);
@@ -300,15 +349,15 @@ test("costs, upgrades and refunds balance including any attached links", () => {
   g.upgrade(b);
   g.remove(a);
   assert.equal(g.s.links.length, 0);
-  assert.equal(g.s.points, 905);
+  assert.equal(g.s.points, 1000 - b.spent);
   g.remove(b);
   assert.equal(g.s.points, 1000);
 });
-test("research raises demand and a deployed firewall completes coverage", () => {
+test("research shortens the pause between letters and a deployed firewall completes coverage", () => {
   const g = new Game(empty());
   g.s.points = 1000;
   g.s.delivered = 180;
-  let total = g.targetCount();
+  let pause = g.pause();
   assert.deepEqual(
     TECH.map((t) => t[1]),
     [1994, 1999, 2002, 2005, 2006],
@@ -316,8 +365,8 @@ test("research raises demand and a deployed firewall completes coverage", () => 
   for (let i = 1; i <= 5; i++) {
     assert.ok(g.buyTech());
     assert.equal(g.s.security, i);
-    assert.ok(g.targetCount() > total);
-    total = g.targetCount();
+    assert.ok(g.pause() < pause, "a trusted network is used more");
+    pause = g.pause();
   }
   assert.equal(g.buyTech(), false);
   const h = g.add("home", 100, 200, "toy", true);
@@ -342,12 +391,13 @@ test("unprotected incident warning, damage, delayed request, timeout and termina
   pass(g, 36);
   assert.equal(g.s.late, 1);
   assert.equal(g.s.rep, 96);
-  pass(g, 50);
-  assert.equal(g.s.announced, true);
-  pass(g, 17);
+  pass(g, 60);
+  assert.equal(g.s.announced, true, "a warning comes before the first attack");
+  assert.equal(g.s.incidents, 0);
+  pass(g, 14);
   assert.equal(g.s.incidents, 1);
-  assert.equal(g.s.lost, 1);
-  pass(g, 500);
+  assert.ok(g.s.lost >= 1);
+  pass(g, 700);
   assert.equal(g.s.rep, 0);
   assert.equal(g.s.ended, true);
   const time = g.s.time;
@@ -359,9 +409,9 @@ test("sandbox ignores money and does not end; suburbs grow past the starting dis
   g.s.points = 0;
   assert.ok(g.buyTech());
   assert.ok(g.upgrade(g.nodes.get(1)));
-  for (let i = 0; i < 40; i++) assert.ok(g.spawn());
-  assert.ok(g.s.rings > 0);
-  assert.equal(g.homes().length, 41);
+  while (g.spawn());
+  assert.equal(g.s.regions, 3);
+  assert.equal(g.homes().length, MAX_HOMES);
   pass(g, 90);
   assert.equal(g.s.rep, 100);
   assert.equal(g.s.ended, false);
@@ -483,29 +533,32 @@ test("two diagonal destinations on the same bearing do not share an invisible st
   const e = g.connect(r, far);
   assert.ok(pathDistance(near, g.path(e)) >= 38);
 });
-test("multiple upgrades keep the three tutorial targets fixed and later demand strictly increasing", () => {
-  for (let lv = 0; lv <= 5; lv++) {
-    assert.deepEqual([goal(1, lv), goal(2, lv), goal(3, lv)], [3, 6, 10]);
-    for (let n = 4; n <= 300; n++) {
-      assert.ok(goal(n, lv) > goal(n - 1, lv));
-      if (lv) assert.ok(goal(n, lv) <= goal(n, lv - 1));
-    }
+test("the next family needs one present for every house so far", () => {
+  const { g } = first(fresh(true));
+  for (let n = 1; n < 4; n++) {
+    assert.equal(g.homes().length, n);
+    assert.deepEqual(g.growth(), { n, full: false, done: 0, total: n, remaining: n });
+    g.s.delivered += n;
+    g.s.nextHome = 0;
+    for (const h of g.homes()) if (!g.parent(h)) g.connect(h, g.nodes.get(2));
+    g.tick();
   }
 });
-test("a waiting time for the next suburb prevents simultaneous spawns after a security purchase", () => {
+test("a large backlog of deliveries still brings one house at a time", () => {
   const { g } = first(fresh(true));
   g.s.delivered = 100;
   g.tick();
   assert.equal(g.homes().length, 2);
-  assert.equal(g.growth().remaining, 0);
-  pass(g, 5.8);
+  assert.equal(g.growth().remaining, 2);
+  g.s.delivered = 200;
+  pass(g, HOME_GAP - 0.2);
   assert.equal(g.homes().length, 2);
   pass(g, 0.4);
   assert.equal(g.homes().length, 3);
 });
 test("reputation, queue limits and terminal state survive a complete unattended session", () => {
   const { g } = first();
-  until(g, () => g.s.ended, 300);
+  until(g, () => g.s.ended, 500);
   assert.ok(g.s.lastPenalty);
   assert.equal(g.s.rep, 0);
   const resumed = restore(JSON.parse(JSON.stringify(g.s)));

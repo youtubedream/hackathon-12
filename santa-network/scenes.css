@@ -417,6 +417,9 @@ dialog[data-view="security"] {
 #modal .security {
   --tone: var(--guard);
 }
+#modal .works {
+  --tone: #a66a00;
+}
 .techRails path {
   fill: none;
   vector-effect: non-scaling-stroke;
@@ -466,7 +469,7 @@ dialog[data-view="security"] {
   align-items: center;
   justify-content: center;
   gap: 0.42em;
-  top: 11%;
+  top: 95.5%;
   font-size: clamp(14px, min(1.35vw, 2.55dvh), 21px);
   font-weight: 735;
   white-space: nowrap;
@@ -474,10 +477,14 @@ dialog[data-view="security"] {
   transform: translate(-50%, -50%);
 }
 .arm.routing {
-  left: 38.7%;
+  left: 39%;
 }
 .arm.security {
-  left: 60.5%;
+  left: 61%;
+}
+.arm.works {
+  left: 50%;
+  top: 1.5%;
 }
 .arm .icon {
   width: 1.24em;
@@ -622,6 +629,17 @@ dialog[data-view="security"] {
   align-items: flex-end;
   left: auto;
   right: calc(100% + 0.96em);
+}
+.techNode.works .medal {
+  border-radius: 34% 34% 26% 26%;
+}
+.techNode[data-tech="works-0"] .techName {
+  align-items: flex-end;
+  left: auto;
+  right: calc(100% + 0.7em);
+}
+.techNode[data-tech="works-1"] .techName {
+  left: calc(100% + 0.7em);
 }
 .techNode.origin .techName {
   left: 50%;
@@ -817,12 +835,6 @@ dialog[data-view="security"] {
   .arm .icon {
     display: none;
   }
-  .arm.routing {
-    left: 39.2%;
-  }
-  .arm.security {
-    left: 60%;
-  }
   .arm {
     font-size: clamp(11px, 1.52vw, 15px);
   }
@@ -908,6 +920,9 @@ dialog[data-view="security"] {
     top: calc(100% + 0.16em);
     font-size: 11px;
   }
+  #techInfo .holdHint {
+    display: none;
+  }
   .techRails .conduit {
     stroke-width: 4px;
   }
@@ -986,6 +1001,23 @@ dialog[data-view="security"] {
   }
   .arm.security {
     left: 76%;
+  }
+  .arm.works {
+    left: 48.4%;
+    top: 9%;
+  }
+  .techNode.works {
+    transform: translate(-50%, -50%) scale(0.86);
+  }
+  .techNode.works .techName {
+    left: 50% !important;
+    right: auto !important;
+    top: calc(100% + 8px);
+    transform: translateX(-50%);
+    align-items: center !important;
+    min-height: 0;
+    padding: 0 2px 3px;
+    background: var(--paper);
   }
   .arm > span {
     font-size: 0.86em;
@@ -1409,18 +1441,7 @@ body:has(dialog[data-view="settings"][open]) main > :not(#map) {
   }
 }
 
-/* Exercises are opt-in, and reuse the campaign map and tools. */
-.tryMap {
-  margin-top: 1.35em;
-  padding: 0.72em 1em;
-  max-width: 100%;
-  text-align: left;
-  font-size: 0.9em;
-  color: #fff;
-  background: var(--safe);
-}
-.tryMap .icon { flex: none; width: 1.2em; height: 1.2em; }
-#growth:is([data-act="mission"],[data-act="town"]) {
+#growth[data-act="town"] {
   color: var(--ink);
   font-weight: 760;
   gap: 5px;
@@ -1429,19 +1450,9 @@ body:has(dialog[data-view="settings"][open]) main > :not(#map) {
   background: #f6f9f8eb;
   max-width: calc(100vw - 95px);
 }
-#growth:is([data-act="mission"],[data-act="town"]) :is(#ticks,.goalcount,[data-icon="addhome"]) { display: none; }
-#growth:is([data-act="mission"],[data-act="town"])::after { content: "›"; font-size: 20px; line-height: 1; color: var(--safe); }
-#growth:is([data-act="mission"],[data-act="town"]).achieved { color: var(--safe); }
-#growth:is([data-act="mission"],[data-act="town"]).achieved::before { content: "✓"; }
-#modal[data-view="mission"] h3 { font-size: 17px; color: var(--safe); }
-#modal[data-view="mission"] p { margin-top: 10px; font-size: 14px; }
-#modal[data-view="mission"]::backdrop { background: #142b3824; }
-.exerciseActions { margin-top: 18px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.exerciseActions button { padding: 0 10px; height: 40px; flex: auto; white-space: nowrap; font-size: 13px; }
-.exerciseActions button.primary { background: var(--safe); color: white; }
-.exerciseActions button.secondary { background: #e3ebed; }
-.exerciseActions button .icon { width: 18px; height: 18px; }
-
+#growth[data-act="town"] :is(#ticks,.goalcount,[data-icon="addhome"]) { display: none; }
+#growth[data-act="town"]::after { content: "›"; font-size: 20px; line-height: 1; color: var(--safe); }
+#growth.achieved { color: var(--safe); }
 /* The offer sits above the live map so income continues while the player reads. */
 #townGuide { fill: none; stroke-linecap: round; }
 #townGuide path { vector-effect: non-scaling-stroke; }
@@ -1502,4 +1513,22 @@ body:has(dialog[data-view="settings"][open]) main > :not(#map) {
   #townOffer ol { grid-column: 1; grid-row: 3; margin: 0; padding: 6px 4px 6px 26px; }
   #townOffer .townPrices { grid-column: 2; grid-row: 2; }
   #townOffer .townSign { grid-column: 2; grid-row: 3; align-self: center; margin-top: 0; }
+}
+
+/* The two small pictures of the building branch. */
+.demoLeaves {
+  animation: demoLeave 3.2s ease-in-out infinite;
+}
+.demoArrives {
+  animation: demoLeave 3.2s ease-in-out infinite reverse;
+}
+@keyframes demoLeave {
+  0%,
+  22% {
+    opacity: 1;
+  }
+  42%,
+  100% {
+    opacity: 0;
+  }
 }

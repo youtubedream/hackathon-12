@@ -11,17 +11,17 @@ function until(g, check, seconds = 60) {
 function playToBorder() {
   const g = fresh();
   g.wire(g.homes()[0], g.s.nodes[1]);
-  for (let i = 0; i < 240 / DT && !g.s.outside; i++) {
+  for (let i = 0; i < 300 / DT && !g.s.outside; i++) {
     if (i % (3 / DT) === 0) expand(g);
     g.tick();
     g.s.events.length = 0;
   }
-  assert.equal(g.homes().length, 9);
+  assert.equal(g.homes().length, 5, "the fifth house opens the second town");
   assert.equal(g.s.outside.phase, "offer");
   assert.ok(
     g
       .homes()
-      .slice(0, 8)
+      .slice(0, 4)
       .every((h) => h.region === 0 && g.parent(h)),
   );
   return g;
@@ -41,7 +41,7 @@ test("a low balance can recover without adding homes, lateness or attacks", () =
   until(g, () => s.time >= end);
   assert.equal(s.incidents, incidents);
   assert.ok(!s.announced && !s.events.some((e) => e.type === "warning"));
-  assert.equal(g.homes().length, 9);
+  assert.equal(g.homes().length, 5);
   assert.equal(g.pending(g.nodes.get(t.home)).age, 0);
   assert.ok(s.points >= 50 && !s.ended);
   assert.equal(g.spawn(), false);
@@ -85,12 +85,12 @@ for (const reverse of [false, true]) {
       );
       until(g, () => t.phase === "done");
       ctx.diagnostic("initial delivery after " + t.delivered.toFixed(1) + " seconds");
-      assert.equal(g.homes().length, 9);
-      assert.ok(!g.s.announced && g.s.nextRisk >= g.s.time + 30);
+      assert.equal(g.homes().length, 5);
+      assert.ok(!g.s.announced && g.s.nextRisk >= g.s.time + 20);
       assert.ok(!g.s.events.some((e) => e.type === "late" && e.id === h.id));
-      const end = g.s.time + 5.8;
+      const end = g.s.time + 3.8;
       until(g, () => g.s.time >= end);
-      assert.equal(g.homes().length, 9);
+      assert.equal(g.homes().length, 5);
       until(g, () => !!t.trial);
       const next = g.nodes.get(t.trial.id);
       assert.equal(next.region, h.region);
@@ -103,7 +103,7 @@ for (const reverse of [false, true]) {
       assert.equal(paid - g.s.points, 5);
       assert.equal(t.trial.attempts[1].dest, t.local);
       until(g, () => t.trial.delivered !== undefined);
-      assert.ok(g.s.discovered.border && !t.trial.hint);
+      assert.ok(g.unlocked("research") && !t.trial.hint);
       assert.deepEqual(reload(g).s.outside, t);
       const invalid = structuredClone(g.s);
       invalid.outside.trial.attempts[0].dest = "bad";
@@ -116,9 +116,9 @@ test("a saturated gateway, a reload and an exact budget still allow both cables"
   let g = playToBorder();
   const t = g.s.outside,
     core = g.nodes.get(t.router);
-  while (g.neighbors(core).length < portLimit(core)) {
-    const node = g.add("router", 168, 85, null, true);
-    assert.ok(g.connect(core, node, undefined, true));
+  for (let x = 110; g.neighbors(core).length < portLimit(core); x += 40) {
+    const node = g.add("switch", x, 85, null, true);
+    if (node) assert.ok(g.connect(core, node, undefined, true));
   }
   g.s.points = 50;
   assert.ok(g.signISP());
@@ -136,8 +136,8 @@ test("a saturated gateway, a reload and an exact budget still allow both cables"
 test("sandbox maps never start the guided contract or hold growth", () => {
   const g = fresh(true);
   g.start();
-  for (let i = 0; i < 9; i++) assert.ok(g.spawn());
-  assert.equal(g.homes().length, 10);
+  while (g.spawn());
+  assert.equal(g.homes().length, 12);
   assert.equal(g.s.outside, null);
-  assert.ok(Object.keys(hw.devices).every((k) => hw.allowed(g.s, k)));
+  for (const [kind, spec] of Object.entries(hw.devices)) assert.equal(hw.allowed(g.s, kind), !spec.retired, kind);
 });

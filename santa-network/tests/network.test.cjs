@@ -13,6 +13,7 @@ const {
   hw,
 } = require("../engine.js");
 const { inspect } = require("../diagnostics.js");
+const { night } = require("./autoplay.cjs");
 
 function until(g, condition, limit = 35) {
   for (let i = 0; i < limit / DT && !condition(); i++) g.tick();
@@ -31,9 +32,8 @@ test("LAN membership survives growth and neither drag direction nor a relay brid
   const [server, router, first] = g.s.nodes;
   assert.equal(g.wire(first, server), null);
   const access = g.wire(first, router);
-  for (let i = 1; i < 17; i++) g.spawn();
-  const fourth = g.homes()[3];
-  assert.equal(g.stage(), 5);
+  while (g.spawn());
+  const fourth = g.homes().find((h) => h.job === "game");
   assert.deepEqual(
     g
       .homes()
@@ -45,7 +45,7 @@ test("LAN membership survives growth and neither drag direction nor a relay brid
   assert.equal(fourth.region, first.region);
   const second = g.add("santa", 240, 145, fourth.job, true);
   assert.equal(hw.sameLan(second, fourth), false);
-  assert.match(g.wireError(second, fourth), /別 LAN/);
+  assert.match(g.wireError(second, fourth), /別々のネットワーク/);
   assert.equal(g.wire(fourth, second), null);
   const relay = g.add("relay", 830, 515, null, true);
   connect(g, fourth, relay, second);
@@ -73,57 +73,50 @@ test("a routed client can clear a stale server selection without changing its ca
   assert.equal(g.route(home).dst, server.id);
 });
 
-test("a subscriber cannot avoid its ISP by installing a local server or adding a second router", () => {
+test("a second town reaches the Santa through its own provider", () => {
   const g = fresh(true);
   g.openRegion();
   const h = g.add("home", 1430, 435, "toy", true);
   const local = g.add("santa", 1810, 240, "toy", true);
-  const r = g.add("router", 1530, 300, null, true);
-  const dc = g.add("router", 1600, 520, null, true);
+  const r = g.add("router", 1600, 520, null, true);
   const isp = g.add("isp", 1670, 145, null, true);
   assert.equal(g.connect(h, local), null);
-  const subscription = g.connect(h, isp);
-  assert.ok(subscription);
-  assert.equal(g.route(h), null, "an ISP needs a gateway on the server side");
-  assert.ok(g.remove(subscription));
+  assert.equal(g.connect(h, g.nodes.get(2)), null, "only providers dig between towns");
   assert.equal(g.connect(r, g.nodes.get(2)), null);
   assert.equal(g.connect(r, g.add("ix", 1600, 200, null, true)), null);
-  connect(g, h, r, dc, local);
-  assert.equal(g.route(h), null);
-  assert.equal(inspect(g, h).problem.code, "isp");
-  connect(g, r, isp, dc);
-  assert.deepEqual(g.stops(h, g.route(h).route), [h, r, isp, dc, local]);
+  assert.ok(g.connect(h, isp));
+  assert.equal(g.route(h), null, "an ISP needs a router in front of the servers");
+  assert.equal(inspect(g, h).problem.code, "site");
+  connect(g, isp, r, local);
+  assert.deepEqual(g.stops(h, g.route(h).route), [h, isp, r, local]);
   g.remove(isp);
   assert.equal(g.route(h), null);
 });
 
-test("a fiber customer needs an actual ONU–OLT path, even with a copper shortcut", () => {
+test("a house on fibre needs the terminal and the provider behind it", () => {
   const g = fresh(true);
   g.openRegion();
   const area = g.openRegion();
   const add = (kind, dx) =>
     g.add(kind, area.x + dx, area.y, kind === "home" || kind === "santa" ? "toy" : null, true);
   const h = add("home", -440),
-    r = add("router", -320),
-    onu = add("onu", -160),
-    olt = add("olt", 0);
-  const isp = add("isp", 160),
-    border = add("border", 300),
-    santa = add("santa", 430);
-  connect(g, h, r, isp, border, santa);
+    olt = add("olt", -200),
+    isp = add("isp", 0),
+    gateway = add("router", 200),
+    santa = add("santa", 400);
+  connect(g, isp, gateway, santa);
+  const fiber = g.connect(h, olt);
+  assert.equal(fiber.medium, "fiber");
   assert.equal(g.route(h), null);
-  assert.equal(inspect(g, h).problem.code, "onu");
-  connect(g, r, onu);
-  assert.equal(inspect(g, h).problem.code, "optic");
-  connect(g, onu, olt);
   assert.equal(inspect(g, h).problem.code, "isp");
+  assert.match(g.connectError(olt, gateway), /OLT は家と ISP の間/);
   connect(g, olt, isp);
   const path = g.route(h);
-  assert.deepEqual(g.stops(h, path.route), [h, r, onu, olt, isp, border, santa]);
-  const saved = snapshot(g);
-  assert.ok(restore(saved));
-  const link = g.neighbors(onu).find((e) => e.medium === "fiber");
-  g.remove(link);
+  assert.deepEqual(g.stops(h, path.route), [h, olt, isp, gateway, santa]);
+  assert.ok(restore(snapshot(g)));
+  const copper = g.travelTime({ ...fiber, medium: undefined }, 8000);
+  assert.ok(g.travelTime(fiber, 8000) < copper);
+  g.remove(fiber);
   assert.equal(g.route(h), null);
 });
 
@@ -219,7 +212,7 @@ test("DNS and protocol snapshots keep the measured lookup across saves, cache hi
 });
 
 test("on response buffer overflow only the completed response is retransmitted and scored once", () => {
-  const g = fresh();
+  const g = night(fresh());
   const [server, r, h] = g.s.nodes;
   g.wire(h, r);
   until(g, () => g.pending(h)?.gift);
@@ -261,7 +254,8 @@ test("DoS follows the wired path after deployment, removal, and a live bypass", 
   assert.equal(g.s.attack.status, "limited");
   assert.ok(g.wire(h, bypass));
   assert.equal(g.s.attack.status, "hit");
-  assert.equal(g.slowdown(g.neighbors(s)[0]), 3);
+  until(g, () => g.s.junk.some((o) => o.phase === "travel"));
+  assert.ok(!g.s.junk.some((o) => o.route.some((id) => g.neighbors(fw).some((e) => e.id === id) && o.step === 0)));
 });
 
 test("legacy direct lines across subnets are refunded once with the same pending request", () => {
@@ -312,6 +306,8 @@ test("built-in home routers join one ISP, cross a same-region IX, and share a se
   const a = add("isp", 850, 360);
   const ix = add("ix", 760, 600);
   const b = add("isp", 600, 625);
+  g.buyRouting();
+  g.buyRouting();
   g.start();
   assert.deepEqual(new Set(g.batchPlan(a).homes), new Set([home, blue]));
   assert.equal(g.batchConnect(a).length, 2);
@@ -325,7 +321,6 @@ test("built-in home routers join one ISP, cross a same-region IX, and share a se
   assert.ok(missing.action.includes("ISP " + b.id));
   connect(g, ix, b);
   assert.notEqual(a.asIndex, b.asIndex);
-  assert.equal(g.s.routing, 0);
   for (const [h, server] of [
     [home, toy],
     [blue, games],
@@ -355,33 +350,6 @@ test("built-in home routers join one ISP, cross a same-region IX, and share a se
   assert.equal(restored.nodes.get(b.id).asIndex, b.asIndex);
 });
 
-test("a home can terminate an optical line without buying a router and cannot bypass the OLT", () => {
-  const g = fresh(true);
-  g.openRegion();
-  const area = g.openRegion();
-  const add = (kind, x) =>
-    g.add(kind, area.x + x, area.y, ["santa", "home"].includes(kind) ? "toy" : null, true);
-  const h = add("home", -440),
-    onu = add("onu", -300),
-    olt = add("olt", -140),
-    isp = add("isp", 50);
-  const router = add("router", 200),
-    server = add("santa", 400);
-  assert.match(g.wireError(h, isp), /ONU/);
-  assert.match(g.wireError(isp, h), /ONU/);
-  assert.deepEqual(g.batchPlan(isp).homes, []);
-  connect(g, onu, h);
-  assert.equal(inspect(g, h).problem.code, "optic");
-  connect(g, onu, olt);
-  assert.equal(inspect(g, h).problem.code, "isp");
-  connect(g, olt, isp, router, server);
-  assert.deepEqual(g.stops(h, g.route(h).route), [h, onu, olt, isp, router, server]);
-  const previous = g.parent(h);
-  assert.equal(g.wire(h, isp), null);
-  assert.equal(g.parent(h), previous);
-  assert.ok(restore(snapshot(g)));
-});
-
 test("two built-in home gateways share an ISP and reach two specialists behind one LAN router", () => {
   const g = fresh(true);
   const [toy, router, first] = g.s.nodes;
@@ -392,6 +360,8 @@ test("two built-in home gateways share an ISP and reach two specialists behind o
   const exchange = g.add("ix", 1060, 315, null, true);
   g.openRegion();
   const isp = g.add("isp", 1460, 315, null, true);
+  g.buyRouting();
+  g.buyRouting();
   const red = g.add("home", 1770, 235, "toy", true);
   const blue = g.add("home", 1770, 520, "game", true);
   assert.equal(g.neighbors(toy)[0], g.neighbors(router)[0]);
@@ -427,7 +397,7 @@ test("two built-in home gateways share an ISP and reach two specialists behind o
   }
 });
 
-test("an optical home can plug into the ONU directly, and ISP batch wiring cannot skip fiber", () => {
+test("optical terminals from older saves keep working", () => {
   const g = fresh(true);
   g.start();
   g.openRegion();
@@ -440,9 +410,6 @@ test("an optical home can plug into the ONU directly, and ISP batch wiring canno
   const isp = add("isp", 60),
     gateway = add("router", 210),
     server = add("santa", 400);
-  assert.match(g.wireError(home, isp), /ONU → OLT/);
-  assert.match(g.wireError(isp, home), /ONU → OLT/);
-  assert.deepEqual(g.batchConnect(isp), []);
   connect(g, home, onu, olt, isp, gateway, server);
   assert.deepEqual(g.stops(home, g.route(home).route), [home, onu, olt, isp, gateway, server]);
   assert.ok(restore(snapshot(g)));
@@ -470,6 +437,7 @@ test("a relay, switch or firewall cannot route the first home's LAN", () => {
 // upgraded access cable. Older homes 1..3 shared the server subnet.
 function sharedLanSave(full = false) {
   const g = fresh();
+  delete g.s.perTown; // Older towns held eight houses.
   const [server, router, home] = g.s.nodes;
   g.s.points = 100;
   const line = g.wire(home, router);
@@ -511,12 +479,12 @@ test("old shared-LAN clients keep unique addresses, cable investment and the sam
     assert.equal(g.rewiredHomes, 1);
     assert.equal(g.parent(home).id, router.id);
     assert.equal(g.links.get(cable.id).level, 1);
-    assert.equal(g.links.get(cable.id).spent, 15);
+    assert.equal(g.links.get(cable.id).spent, cable.spent);
     assert.equal(g.s.points, points);
     assert.equal(g.s.lost, 0);
     assert.equal(g.pending(home).requestId, order.requestId);
     assert.ok(g.homes().every((h) => h.lan === 1));
-    assert.equal(g.address(g.homes()[3]), "10.0.3.128");
+    assert.equal(g.address(g.homes()[3]), "100.64.2.128");
     assert.equal(new Set(g.homes().map((h) => g.address(h))).size, 4);
     const resumed = restore(snapshot(g));
     assert.ok(resumed && !resumed.rewiredHomes);

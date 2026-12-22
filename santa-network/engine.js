@@ -5,21 +5,55 @@ const Network = (() => {
   const { devices, portLimit } = hw;
   const TECH = [
     ["ファイアウォール", 1994, 45, "大量の手紙（DoS）", "brick-wall"],
-    ["TLS", 1999, 100, "手紙の盗み見", "lock-keyhole"],
-    ["SHA-256", 2002, 165, "荷物の破損の見落とし", "fingerprint"],
-    ["DNSSEC", 2005, 250, "偽の宛先情報", "globe"],
-    ["DDoS対策", 2006, 375, "大量通信による混雑", "shield-check"],
+    ["TLS", 1999, 70, "手紙の盗み見", "lock-keyhole"],
+    ["SHA-256", 2002, 110, "荷物のすり替え", "fingerprint"],
+    ["DNSSEC", 2005, 150, "偽の宛先情報", "globe"],
+    ["DDoS対策", 2006, 220, "大量通信による混雑", "shield-check"],
   ];
-  const HAZARDS = ["大量の手紙（DoS）", "HTTP の盗み見", "荷物の破損", "偽の DNS 応答", "大量通信（DDoS）"];
+  const HAZARDS = ["大量の手紙（DoS）", "手紙の盗み見", "荷物のすり替え", "偽の DNS 応答", "大量通信（DDoS）"];
   // Names and years identify the documents behind each game mechanic.
   // The model forwards service requests, never real IP packets.
   const ROUTING = [
-    ["OSPF", 1989, 35, "地域内で混雑した回線やルーターを避けて経路を選びます。", "route"],
-    ["BGP-4", 1994, 85, "中継 AS を通れるようになります。通過する AS が少ない経路を優先します。", "network"],
-    ["DiffServ", 1998, 155, "手紙を出して20秒以上経った注文をルーターの待ち列で優先します。", "list-ordered"],
-    ["高速迂回", 2008, 265, "回線の撤去時に、同じサンタへ別の経路があればロスを防ぎます。", "split"],
+    ["OSPF", 1989, 35, "道が2本以上あるとき、混んだ回線やルーターを避けて経路を選びます。", "route"],
+    [
+      "BGP-4",
+      1994,
+      60,
+      "ISP どうしが「うちを通れば届く」と教え合います。IX、上位 ISP、ほかの町の ISP を通り抜ける配達ができるようになります。",
+      "network",
+    ],
+    ["DiffServ", 1998, 110, "出してから20秒以上たった手紙を、ルーターの待ち列で先に通します。", "list-ordered"],
+    ["高速迂回", 2008, 180, "線を外したとき、同じサンタへ別の道があれば荷物を失わずに回り道します。", "split"],
   ];
-  const HOMES_PER_AREA = 8,
+  // How the work itself is done. Neither is a protocol, so neither has a year.
+  // The columns are those of TECH and ROUTING.
+  const WORKS = [
+    ["AUTO配線", 0, 50, "設備を置くと、近くのつなげる相手まで線を自動で引きます。", "auto"],
+    [
+      "上書き建設",
+      0,
+      90,
+      "家の上にも設備を建てられます。家は取り壊され、家族は同じ町の別の場所に引っ越してきます。",
+      "rebuild",
+    ],
+  ];
+  // What automatic wiring plugs each part into, the best match first.
+  const PLUGS = {
+    radio: ["router", "isp", "olt", "switch"],
+    santa: ["router", "switch"],
+    switch: ["router", "isp"],
+    dns: ["router", "isp", "switch"],
+    olt: ["isp"],
+    router: ["santa", "isp", "switch"],
+    isp: ["router", "isp"],
+    ix: ["isp"],
+    transit: ["isp"],
+  };
+  // A town stays small enough that every house is a decision. Saves from
+  // before this limit keep their eight houses per district.
+  const HOMES_PER_AREA = 4,
+    LEGACY_HOMES = 8,
+    MAX_HOMES = 12,
     AREA_W = 1080,
     AREA_H = 800;
   // Stable square spiral: newly opened districts never move an existing LAN.
@@ -56,11 +90,32 @@ const Network = (() => {
     link: 5,
   };
   const REWARD = 10;
+  // The player first builds a working network by hand, three houses and two
+  // Santas. It becomes the town in which the night begins.
+  const FIRST_HOMES = 3,
+    ALLOWANCE = 100;
+  // One campaign is Christmas Eve, 18:00 to 06:00. A gift is chosen on the way.
+  const NIGHT = 300,
+    GIFT_TIMES = [100, 200],
+    HOME_GAP = 7;
+  // Everybody is online at the same time around midnight and before dawn.
+  const RUSH = [
+    [130, 165],
+    [245, 290],
+  ];
+  const FIRST_RISK = 105,
+    RISK_GAP = 44,
+    WARNING = 14;
+  // Presents delivered by dawn, less what the reputation lost.
+  const RANKS = [265, 215, 140];
+  const FLOOD_TIME = 14,
+    FLOOD_GAP = 0.3;
   const LATE = 35,
     TIMEOUT = 62,
     RATE_WINDOW = 30;
-  const UNLOCK = { build: 3 };
   const ISP_FEE = 40;
+  // Compensation for a family that has to move out of the way.
+  const MOVING_FEE = 20;
   const X = 1200,
     Y = 800,
     DT = 0.05;
@@ -70,10 +125,16 @@ const Network = (() => {
   const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
   const other = (e, id) => (e.a === id ? e.b : e.a);
   const capacity = (e) =>
-    [1, 2, 4, 8][e.level] * ({ fiber: 4, trunk: 2, transit: 4, peer: 2 }[e.medium] || 1);
+    e.medium === "radio"
+      ? 1
+      : [1, 2, 4, 8][e.level] * ({ fiber: 4, trunk: 2, transit: 4, peer: 2 }[e.medium] || 1);
   // A message travels as an ordered burst of IP packets. Header and
   // payload sizes are bytes. Bandwidth is in bits per simulated second.
-  const bandwidth = (e) => 256000 * capacity(e);
+  // Everybody in a cell takes turns on the same air, in both directions. A
+  // house near its edge needs a sturdier coding, which takes twice as long.
+  const radioRate = (site) => 128000 * 2 ** site.level;
+  const bandwidth = (e) =>
+    e.medium === "radio" ? radioRate(e) / (e.len > hw.radioRange(e) * 0.7 ? 2 : 1) : 256000 * capacity(e);
   function packets(job, gift) {
     let bytes = gift ? (job === "game" ? 5600 : 2800) : 384;
     const frames = [];
@@ -82,13 +143,19 @@ const Network = (() => {
   }
   const wireBytes = (frames) => frames.reduce((sum, bytes) => sum + bytes, 0);
   const service = (n) => {
-    const base = n.kind === "santa" ? 1.5 : (devices[n.kind]?.seconds ?? 0);
+    const base = n.kind === "santa" ? 1.1 : (devices[n.kind]?.seconds ?? 0);
     const inspection = n.kind === "firewall" ? { monitor: 0.5, limit: 1, block: 1.6 }[n.filterMode] : 1;
     return (base * inspection * (n.kind === "firewall" && n.optimized ? 0.5 : 1)) / 1.65 ** n.level;
   };
   const queueLimit = (n) => (n.kind === "santa" ? 4 : 5) + n.level * 2;
+  // A Santa and its router may sit closer than two Santas, which leaves a
+  // straight diagonal between them. Other pairs keep room for their labels.
+  const clearance = (a, b) => {
+    const santas = Number(a === "santa") + Number(b === "santa");
+    return !santas ? 103 : santas === 1 && (a === "router" || b === "router") ? 110 : 121;
+  };
   const upgradeCost = (n) =>
-    (({ santa: 35, router: 25, link: 15 })[n.kind] ?? Math.ceil(COST[n.kind] / 10) * 5) * (n.level + 1);
+    (({ santa: 45, router: 30, link: 20 })[n.kind] ?? Math.ceil(COST[n.kind] / 10) * 5) * (n.level + 1);
   const name = (x) => (x === "toy" ? "おもちゃ" : "ゲーム機");
   // Octilinear tracks. Move the diagonal along the straight run to separate ports.
   function bends(a, b, fraction) {
@@ -236,24 +303,37 @@ const Network = (() => {
     }
     return a === start ? best : best.reverse();
   }
-  // n is the current number of homes. Keep the first three milestones predictable
-  // even when the player invests early. Then gradually lengthen the intervals.
-  function goal(n, level = 0) {
-    if (n <= 3) return [0, 3, 6, 10][n];
-    const k = n - 3;
-    // As more families can send letters simultaneously, grow the interval
-    // quadratically as well. Faster delivery still brings forward each milestone.
-    const extra = (k * (9 + k)) / 2 + Math.max(0, k - 9) ** 2;
-    return 10 + Math.ceil((extra * 5) / (5 + level));
-  }
   function empty(sandbox = false) {
     return {
       version: 3,
       networkModel: 3,
+      perTown: HOMES_PER_AREA,
+      earned: 0,
+      responseTime: 0,
+      junk: [],
+      junkId: 1,
+      filtered: 0,
+      served: 0,
+      gains: [],
+      gifts: 0,
+      gift: null,
+      doubleUntil: 0,
+      shield: 0,
+      cleared: false,
+      spares: { router: 0, santa: 0 },
+      // Until the first network works the night has not begun: no attacks, no
+      // losses of reputation. "dusk" is the moment it does.
+      guide: false,
+      dusk: 0,
+      grown: 0,
       regions: 1,
       discovered: {},
       outside: null,
       routing: 0,
+      works: 0,
+      autoWire: true,
+      // Families that made room for equipment. Old records still name them.
+      gone: [],
       recovered: 0,
       sandbox,
       points: 0,
@@ -283,11 +363,10 @@ const Network = (() => {
       lastPenalty: null,
       lastDelivery: null,
       nextHome: 0,
-      nextRisk: 100,
+      nextRisk: FIRST_RISK,
       risk: 0,
       announced: false,
       consoleIntroduced: false,
-      slowUntil: 0,
       warningHome: 0,
       attack: null,
       log: [],
@@ -314,13 +393,26 @@ const Network = (() => {
       this.s = state || empty();
       // Old saves retain all purchases and the equipment already available.
       if (!this.s.discovered) {
-        this.s.discovered = Object.fromEntries(
-          Object.keys(devices)
-            .filter((k) => hw.stage(this.s) >= devices[k].unlock)
-            .map((k) => [k, true]),
-        );
-        if (this.s.delivered >= 6) Object.assign(this.s.discovered, { specialization: true, research: true });
+        this.s.discovered = {};
+        if (this.s.delivered >= 6)
+          for (const k of [...Object.keys(devices), "specialization", "research"]) this.s.discovered[k] = true;
       }
+      // Fields added after the first v3 saves. Older rewards were all equal.
+      this.s.earned ??= this.s.delivered * REWARD;
+      this.s.gains ??= this.s.recent?.map(() => REWARD) ?? [];
+      this.s.junk ??= [];
+      this.s.junkId ??= 1;
+      this.s.spares ??= { router: 0, santa: 0 };
+      for (const k of ["responseTime", "filtered", "served", "gifts", "doubleUntil", "shield", "dusk"])
+        this.s[k] ??= 0;
+      this.s.guide ??= false;
+      this.s.works ??= 0;
+      this.s.autoWire ??= true;
+      this.s.gone ??= [];
+      this.s.grown ??= this.s.delivered;
+      if (this.s.delivered >= 3 && !this.s.guide) this.s.discovered.build = true;
+      this.s.gift ??= null;
+      this.s.cleared ??= false;
       this.s.rings ??= 0;
       this.s.recent ??= [];
       // Older v3 saves can continue. Do not fabricate samples for time
@@ -333,6 +425,7 @@ const Network = (() => {
       this.s.cacheHits ??= 0;
       this.s.historyFrom ??= sampleSecond(this.s.time);
       this.reindex();
+      if (!this.s.sandbox && this.homes().length >= 6) this.s.discovered.radio = true;
     }
     areas() {
       if (this.districts?.length !== this.s.regions)
@@ -367,6 +460,7 @@ const Network = (() => {
       return path;
     }
     reindex() {
+      this.radios = this.s.nodes.filter((n) => n.kind === "radio");
       this.nodes = new Map(this.s.nodes.map((n) => [n.id, n]));
       this.links = new Map(this.s.links.map((e) => [e.id, e]));
       this.adj = new Map(this.s.nodes.map((n) => [n.id, []]));
@@ -410,7 +504,11 @@ const Network = (() => {
       }
       traffic.push(entry);
       if (traffic.length > 500) traffic.shift();
-      this.event(type, { ...entry, id: o.home, route: type === "delivered" ? o.route : undefined });
+      this.event(type, {
+        ...entry,
+        id: o.home,
+        ...(type === "delivered" ? { route: o.route, gain: o.gain, age: o.age } : {}),
+      });
     }
     // Store facts, never rendered text. A busy town retains incident records
     // even if many deliveries finish in the same second.
@@ -567,25 +665,44 @@ const Network = (() => {
     }
     rate() {
       const span = Math.min(RATE_WINDOW, Math.max(1, this.s.time));
-      return (this.s.recent.length * REWARD) / span;
+      return this.s.gains.reduce((sum, v) => sum + v, 0) / span;
+    }
+    // The first Santa and router can be taken down as well. Their
+    // replacements are free, so the map can never be left without them.
+    price(kind) {
+      return this.s.spares[kind] > 0 ? 0 : COST[kind] || 0;
+    }
+    get perTown() {
+      return this.s.perTown ?? LEGACY_HOMES;
+    }
+    get night() {
+      return !this.s.sandbox && !this.s.guide && this.s.perTown !== undefined;
+    }
+    // Seconds since 18:00.
+    get clock() {
+      return this.s.guide ? 0 : this.s.time - this.s.dusk;
+    }
+    averageResponse() {
+      return this.s.delivered ? this.s.responseTime / this.s.delivered : 0;
     }
     unlocked(feature) {
       return (
         !this.s.opening &&
-        (this.s.sandbox || this.s.discovered[feature] === true || this.s.delivered >= UNLOCK[feature])
+        (this.s.sandbox ||
+          this.s.discovered[feature] === true ||
+          (feature === "build" && this.s.spares.router + this.s.spares.santa > 0) ||
+          (feature === "specialization" && this.s.spares.santa > 0))
       );
     }
-    discover(kind, text) {
+    // A tip is a topic for the advisor, shown one at a time.
+    discover(kind, tip) {
       if (this.s.sandbox || this.s.discovered[kind]) return;
       this.s.discovered[kind] = true;
-      if (text && !this.teachingISP()) this.event("tip", { text });
+      if (tip) this.event("tip", { topic: tip });
     }
     checkPorts(n) {
-      if (n.kind !== "router" || this.s.sandbox) return;
-      const free = portLimit(n) - this.neighbors(n).length;
-      if (free === 1) this.discover("relay", "空きが残り1口です。中継点をつなぐと複数の家で共有できます");
-      if (!free && this.s.nodes.filter((v) => v.kind === "santa").length > 1)
-        this.discover("switch", "ポートが満杯です。DC スイッチにサンタをまとめられます");
+      if (n.kind !== "router" || this.s.sandbox || this.s.guide) return;
+      if (portLimit(n) - this.neighbors(n).length <= 1) this.discover("switch", "switch");
     }
     spendable() {
       return Math.max(0, this.s.points - this.ispWires().length * COST.link);
@@ -610,26 +727,21 @@ const Network = (() => {
     address(n) {
       return n.lan === undefined ? "—" : hw.subnet(n) + n.host;
     }
-    stage() {
-      return hw.stage(this.s);
-    }
     placeError(kind, x, y, moving = null) {
-      if (hw.device({ kind }) && kind !== "router" && !hw.allowed(this.s, kind))
+      if (!moving && hw.device({ kind }) && kind !== "router" && !hw.allowed(this.s, kind))
         return "この設備はまだ使えません";
       if (!Number.isFinite(x) || !Number.isFinite(y)) return "地図の内側に置いてください";
-      if (!moving && !this.canPay(COST[kind] || 0)) return "ポイントが足りません";
+      if (!moving && !this.canPay(this.price(kind))) return "ポイントが足りません";
       const area = this.regionAt({ x, y });
       if (!area || Math.abs(x - area.x) > AREA_W / 2 - 32 || Math.abs(y - area.y) > AREA_H / 2 - 50)
-        return "地域の内側に置いてください";
-      if (
-        this.s.nodes.some(
-          (n) => n !== moving && dist(n, { x, y }) < (kind === "santa" || n.kind === "santa" ? 121 : 103),
-        )
-      )
+        return "町の内側に置いてください";
+      if (moving && area.index !== moving.region) return "移動できるのは同じ町の中だけです";
+      if (this.s.nodes.some((n) => n !== moving && dist(n, { x, y }) < clearance(kind, n.kind)))
         return "ほかの設備から少し離してください";
       if (
         this.s.links.some(
           (e) =>
+            e.medium !== "radio" &&
             e.a !== moving?.id &&
             e.b !== moving?.id &&
             pathDistance({ x, y }, this.path(e)) < (kind === "santa" ? 49 : 39),
@@ -642,7 +754,233 @@ const Network = (() => {
       if (!hw.device({ kind }) && (!["home", "santa"].includes(kind) || !["toy", "game"].includes(job)))
         return null;
       if (!initial && this.placeError(kind, x, y)) return null;
-      return this.insertNode(kind, x, y, job, initial ? 0 : COST[kind] || 0);
+      const spare = !initial && this.s.spares[kind] > 0;
+      const n = this.insertNode(kind, x, y, job, initial ? 0 : this.price(kind));
+      if (spare) {
+        this.s.spares[kind]--;
+        n.starter = true;
+      }
+      if (kind === "home" && this.radios.length) this.joinRadio(n);
+      return n;
+    }
+    // A firewall is a box in the middle of a cable. Dropping it on a line
+    // cuts that line in two and keeps its upgrades on both halves.
+    spliceTarget(kind, p, reach = 34) {
+      if (kind !== "firewall") return null;
+      let best = null,
+        nearest = reach;
+      for (const e of this.s.links) {
+        if (e.medium === "radio") continue;
+        const ends = [this.nodes.get(e.a), this.nodes.get(e.b)];
+        if (ends.some((n) => hw.pairError({ kind, region: n.region }, n)) || ends[0].region !== ends[1].region)
+          continue;
+        const d = pathDistance(p, this.path(e));
+        if (d < nearest) {
+          best = e;
+          nearest = d;
+        }
+      }
+      return best;
+    }
+    spliceError(kind, e, x, y) {
+      const cost = this.price(kind) + COST.link;
+      if (!hw.allowed(this.s, kind)) return "この設備はまだ使えません";
+      if (!this.canPay(cost)) return "ポイントが足りません";
+      const ends = [e.a, e.b].map((id) => this.nodes.get(id));
+      if (this.s.nodes.some((n) => dist(n, { x, y }) < (ends.includes(n) ? 80 : 95)))
+        return "設備から少し離れた線の上に置いてください";
+      return this.regionAt({ x, y })?.index === ends[0].region ? "" : "町の内側に置いてください";
+    }
+    splice(kind, e, x, y) {
+      if (this.links.get(e?.id) !== e || this.spliceError(kind, e, x, y)) return null;
+      const a = this.nodes.get(e.a),
+        b = this.nodes.get(e.b);
+      const n = this.insertNode(kind, x, y, null, this.price(kind));
+      const { level, spent } = e;
+      this.s.links = this.s.links.filter((v) => v !== e);
+      this.reindex();
+      const first = this.connect(a, n, undefined, true),
+        second = this.connect(n, b, undefined, true);
+      this.pay(COST.link);
+      Object.assign(first, { level, spent });
+      Object.assign(second, { level, spent: COST.link });
+      this.revision++;
+      this.dropStrayJunk();
+      for (const o of this.s.orders)
+        if (o.route.includes(e.id) && !this.reroute(o)) this.retry(o, false);
+      this.refreshDefense();
+      return n;
+    }
+    // A part put on top of another takes its place and its cables. What the
+    // new part cannot hold, by kind or by the number of its ports, comes off.
+    // "mover" is a part that already stands somewhere and brings its own.
+    coverTarget(p, reach = 36) {
+      let best = null;
+      for (const n of this.s.nodes) {
+        const d = dist(n, p);
+        // Where houses may go, their garden counts as well.
+        const near = n.kind === "home" && this.s.works >= 2 ? reach * 1.7 : reach;
+        if (d < near && (!best || d < dist(best, p))) best = n;
+      }
+      return best;
+    }
+    evictError(n) {
+      const t = this.s.outside;
+      if (this.s.works < 2) return "家の上には建てられません。研究「上書き建設」で建てられます";
+      if (this.s.guide || this.s.opening || this.s.ended) return "いまは家を動かせません";
+      if (this.teachingISP()) return "町の外へ届くまで、家は動かせません";
+      if (t?.trial?.id === n.id && t.trial.delivered === undefined) return "この家に初めて届くまで、待ってあげましょう";
+      return this.homes().length > 1 ? "" : "最後の家は動かせません";
+    }
+    coverPlan(n, kind, job = null, mover = null, paying = true) {
+      const plan = { keep: [], cut: [], price: 0, error: "", evict: n.kind === "home" };
+      const fail = (error) => ({ ...plan, error });
+      if (plan.evict) {
+        const error = this.evictError(n);
+        if (error) return fail(error);
+      } else if (n.kind === kind && (n.job ?? null) === (kind === "santa" ? job : null)) return fail("同じ設備です");
+      else if (!this.canRemove(n))
+        return fail(this.teachingISP() ? "町の外へ届くまで、この設備は替えられません" : "この設備は、いま置き換えられません");
+      if (mover ? !this.canMove(mover) : hw.device({ kind }) && !hw.allowed(this.s, kind))
+        return fail("この設備はまだ使えません");
+      if (mover && mover.region !== n.region) return fail("移動できるのは同じ町の中だけです");
+      // The spot already holds a station, so only the one hard rule counts:
+      // a Santa and a router never stand closer than their own distance.
+      const rival = { santa: "router", router: "santa" }[kind];
+      const near = this.s.nodes.some(
+        (v) => v !== n && v !== mover && v.kind === rival && dist(v, n) < clearance(kind, rival),
+      );
+      if (near) return fail("ほかの設備に近すぎます");
+      const own = mover ? this.neighbors(mover) : [];
+      const known = new Set(own.map((e) => other(e, mover.id)));
+      const shape = mover ? { ...mover, x: n.x, y: n.y } : { kind, level: 0, region: n.region, x: n.x, y: n.y };
+      let room = portLimit(shape) - own.filter((e) => other(e, mover.id) !== n.id).length;
+      // The way towards Santa first, then the best line, then the oldest.
+      const peer = (e) => this.nodes.get(other(e, n.id));
+      const lines = this.neighbors(n).filter((e) => e.medium !== "radio").sort(
+        (a, b) =>
+          Number(peer(a).kind === "home") - Number(peer(b).kind === "home") || b.level - a.level || a.id - b.id,
+      );
+      for (const e of lines) {
+        const v = peer(e);
+        // A cable never turns into air. That house signs up by itself.
+        const wire = hw.medium(shape, v) !== "radio" && (kind !== "radio" || !plan.keep.length);
+        const fits = v !== mover && !known.has(v.id) && room > 0 && wire && !hw.pairError(shape, v);
+        if (fits) room--;
+        (fits ? plan.keep : plan.cut).push(e);
+      }
+      const spare = this.s.spares[kind] + Number(!!n.starter && n.kind === kind) > 0;
+      const back = n.spent + plan.cut.reduce((sum, e) => sum + e.spent, 0);
+      plan.price = (mover || spare ? 0 : COST[kind]) + (plan.evict ? MOVING_FEE : 0) - back;
+      if (paying && !this.canPay(plan.price)) return fail("ポイントが足りません");
+      return plan;
+    }
+    cover(n, kind, job = null, mover = null) {
+      if (this.nodes.get(n?.id) !== n) return null;
+      const { keep, cut, error, evict } = this.coverPlan(n, kind, job, mover);
+      if (error) return null;
+      const air = this.neighbors(n).filter((e) => e.medium === "radio");
+      const touched = new Set([...keep, ...cut, ...air, ...(mover ? this.neighbors(mover) : [])].map((e) => e.id));
+      this.pay((evict ? MOVING_FEE : 0) - n.spent - cut.reduce((sum, e) => sum + e.spent, 0));
+      if (evict) this.evict(n);
+      this.s.links = this.s.links.filter((e) => !cut.includes(e) && !air.includes(e));
+      this.s.nodes = this.s.nodes.filter((v) => v !== n);
+      if (n.starter && !evict) this.s.spares[n.kind]++;
+      this.nodes.delete(n.id);
+      let next = mover;
+      if (mover) Object.assign(mover, { x: n.x, y: n.y });
+      else {
+        const spare = this.s.spares[kind] > 0;
+        next = this.insertNode(kind, n.x, n.y, job, this.price(kind));
+        if (spare) {
+          this.s.spares[kind]--;
+          next.starter = true;
+        }
+      }
+      for (const e of keep) {
+        if (e.a === n.id) e.a = next.id;
+        else e.b = next.id;
+        e.medium = hw.medium(this.nodes.get(e.a), this.nodes.get(e.b));
+        delete e.txA;
+        delete e.txB;
+      }
+      this.reindex();
+      if (mover) this.replan(mover);
+      this.refreshRadio();
+      this.dropStrayJunk();
+      this.clearPolicies();
+      if (this.s.attack?.edge && !this.links.has(this.s.attack.edge)) this.s.attack.edge = 0;
+      for (const o of this.s.orders) {
+        if (o.lookup?.id && !this.nodes.has(o.lookup.id)) delete o.lookup;
+        // Letters on the way start again. A planned change is not a loss.
+        if ((o.dst === n.id || o.route.some((id) => touched.has(id))) && !this.reroute(o)) this.retry(o, false);
+      }
+      this.checkPorts(next);
+      this.refreshDefense();
+      return next;
+    }
+    // The family leaves with its letters. What it did stays in the records.
+    evict(n) {
+      const s = this.s;
+      s.gone.push(n.id);
+      s.orders = s.orders.filter((o) => o.home !== n.id);
+      s.junk = s.junk.filter((o) => o.home !== n.id);
+      if (s.warningHome === n.id) {
+        s.warningHome = 0;
+        s.announced = false;
+      }
+      if (s.lastPenalty?.home === n.id) {
+        delete s.lastPenalty.home;
+        delete s.lastPenalty.reason;
+      }
+      const a = s.attack;
+      if (a) {
+        if (a.sources) a.sources = a.sources.filter((id) => id !== n.id);
+        if (a.home === n.id) {
+          if (a.sources?.length) a.home = a.sources[0];
+          else s.attack = null;
+        }
+      }
+      // The next family needs as many deliveries as there are houses now.
+      this.event("evicted", { id: n.id });
+    }
+    // Relocating keeps the cables, their upgrades and every letter on them.
+    move(n, x, y) {
+      if (!this.canMove(n) || this.placeError(n.kind, x, y, n)) return false;
+      n.x = x;
+      n.y = y;
+      this.replan(n);
+      this.revision++;
+      if (n.kind === "radio") this.refreshRadio();
+      return true;
+    }
+    replan(n) {
+      for (const e of [...this.neighbors(n)]) {
+        const a = this.nodes.get(e.a),
+          b = this.nodes.get(e.b);
+        if (e.medium === "radio") {
+          e.path = [a, b].map(({ x, y }) => ({ x, y }));
+          e.len = dist(a, b);
+          continue;
+        }
+        e.path = planWire(
+          a,
+          b,
+          this.s.nodes,
+          this.s.links.filter((v) => v !== e && v.medium !== "radio").map((v) => this.path(v)),
+        );
+        e.len = pathLength(e.path);
+      }
+    }
+    canMove(n) {
+      return (
+        !!n &&
+        n.kind !== "home" &&
+        n.kind !== "link" &&
+        !this.s.opening &&
+        !this.s.ended &&
+        this.nodes.get(n.id) === n
+      );
     }
     insertNode(kind, x, y, job, spent) {
       this.pay(spent);
@@ -666,22 +1004,181 @@ const Network = (() => {
       this.s.nodes.push(n);
       this.nodes.set(n.id, n);
       this.adj.set(n.id, []);
-      if (kind === "onu") this.discover("olt", "ONU の光回線をまとめる OLT を置き、ISP へつなぎましょう");
-      if (kind === "santa" && !n.starter && !this.s.discovered.switch)
-        for (const r of this.s.nodes) if (r.kind === "router") this.checkPorts(r);
+      if (kind === "radio") this.radios.push(n);
+
       this.revision++;
       return n;
+    }
+    // Only the last hop is wireless. A station serves whoever is in reach and
+    // has no line yet, as soon as its own line leads somewhere.
+    radioSite(e) {
+      const a = this.nodes.get(e.a);
+      return a.kind === "radio" ? a : this.nodes.get(e.b);
+    }
+    radioLoad(site) {
+      return this.neighbors(site).filter((e) => e.medium === "radio").length;
+    }
+    // Letters that stand in front of a line until it is free.
+    waitingFor(e) {
+      return this.everything().filter((o) => o.phase === "ready" && o.route[o.step] === e.id);
+    }
+    uplink(site) {
+      return this.neighbors(site).find((e) => e.medium !== "radio");
+    }
+    // The first two houses outside are there to be wired by hand.
+    radioReserved(home) {
+      const t = this.s.outside;
+      return (
+        (t?.home === home.id && t.phase !== "done") ||
+        (t?.trial?.id === home.id && t.trial.delivered === undefined)
+      );
+    }
+    // Works for a station that is only being planned as well.
+    radioCandidates(site) {
+      return this.homes()
+        .filter((h) => h.region === site.region && !this.parent(h) && !this.radioReserved(h) && !hw.pairError(site, h))
+        .sort((a, b) => dist(site, a) - dist(site, b) || a.id - b.id);
+    }
+    joinRadio(home) {
+      if (this.s.opening || this.parent(home) || this.radioReserved(home)) return null;
+      const site = this.radios
+        .filter(
+          (n) =>
+            n.region === home.region &&
+            this.uplink(n) &&
+            !hw.pairError(n, home) &&
+            this.radioLoad(n) < hw.radioSlots(n),
+        )
+        .sort((a, b) => dist(a, home) - dist(b, home) || a.id - b.id)[0];
+      if (!site) return null;
+      const link = this.connect(home, site, undefined, true);
+      const order = link && this.pending(home);
+      if (order?.phase === "waiting") order.retryAt = 0;
+      return link;
+    }
+    // Sign off whoever is out of reach or without a line behind the station,
+    // then let everybody without a line look for a station again.
+    refreshRadio() {
+      const lost = new Set();
+      for (const site of this.radios)
+        for (const e of this.neighbors(site))
+          if (e.medium === "radio" && (!this.uplink(site) || hw.pairError(site, this.nodes.get(other(e, site.id)))))
+            lost.add(e);
+      if (lost.size) {
+        this.s.links = this.s.links.filter((e) => !lost.has(e));
+        this.reindex();
+        for (const o of this.s.orders)
+          if (o.route.some((id) => !this.links.has(id)) && !this.reroute(o)) this.retry(o, false);
+        this.dropStrayJunk();
+      }
+      if (this.radios.length) for (const h of this.homes()) if (!this.parent(h)) this.joinRadio(h);
+    }
+    // Where a part would plug itself in. Only what leads to a Santa counts as
+    // a good answer, then the kind that part belongs to, then the distance.
+    autoPeers(shape) {
+      if (this.s.works < 1 || !this.s.autoWire || shape.kind === "home") return [];
+      const own = this.nodes.get(shape.id) ? this.neighbors(shape) : [];
+      if (own.some((e) => e.medium !== "radio" && this.nodes.get(other(e, shape.id)).kind !== "home")) return [];
+      const kinds = PLUGS[shape.kind];
+      if (!kinds) return [];
+      const all = this.s.nodes
+        .filter(
+          (v) =>
+            v.id !== shape.id &&
+            kinds.includes(v.kind) &&
+            !hw.pairError(shape, v) &&
+            !this.portError(v, shape) &&
+            !own.some((e) => other(e, shape.id) === v.id),
+        )
+        .map((v) => [v, Number(!this.reaches(v)), kinds.indexOf(v.kind), dist(v, shape)])
+        .sort((a, b) => a[1] - b[1] || a[2] - b[2] || a[3] - b[3] || a[0].id - b[0].id)
+        .map(([v]) => v);
+      // An exchange is where every town meets. All others need one line.
+      return hw.exchange(shape)
+        ? all.filter((v, i) => all.findIndex((u) => u.region === v.region) === i)
+        : all.slice(0, 1);
+    }
+    // Is there any Santa behind this part?
+    reaches(n) {
+      const seen = new Set([n.id]),
+        stack = [n];
+      while (stack.length) {
+        const at = stack.pop();
+        if (at.kind === "santa") return true;
+        for (const e of this.neighbors(at)) {
+          const v = this.nodes.get(other(e, at.id));
+          if (v.kind === "home" || v.kind === "dns" || seen.has(v.id)) continue;
+          seen.add(v.id);
+          stack.push(v);
+        }
+      }
+      return false;
+    }
+    // What it costs to put a part here, with the lines it brings along.
+    autoPlan(shape) {
+      const peers = [];
+      let price = 0;
+      for (const v of this.autoPeers(shape)) {
+        peers.push(v);
+        price += this.linkPrice(shape, v);
+      }
+      return { peers, price };
+    }
+    autoConnect(n) {
+      return this.autoPeers(n).map((v) => this.connect(n, v)).filter(Boolean);
+    }
+    // One part at the same spot of several towns. Every town is judged for
+    // itself, and nothing is built until the whole of it can be paid.
+    bulkPlan(kind, towns, dx, dy) {
+      const sites = towns.map((region) => {
+        const area = this.areas()[region],
+          x = area.x + dx,
+          y = area.y + dy;
+        const shape = { id: 0, kind, level: 0, region, x, y };
+        const site = { region, x, y, under: null, price: this.price(kind), peers: [], homes: [] };
+        site.error = this.placeError(kind, x, y, shape);
+        // Free ground first. A house only moves when it is in the way.
+        const under = site.error && this.coverTarget({ x, y });
+        if (under?.kind === "home") {
+          const plan = this.coverPlan(under, kind, null, null, false);
+          Object.assign(site, { x: under.x, y: under.y, under, price: plan.price, error: plan.error });
+          Object.assign(shape, { x: under.x, y: under.y });
+          site.kept = plan.keep.length;
+        } else if (under) site.error = "ほかの設備があります";
+        if (!site.error && !site.kept) {
+          const auto = this.autoPlan(shape);
+          site.peers = auto.peers;
+          site.price += auto.price;
+        }
+        if (kind === "radio") site.homes = this.radioCandidates(shape).filter((h) => h !== under).slice(0, hw.radioSlots(shape));
+        return site;
+      });
+      const ready = sites.filter((v) => !v.error);
+      const price = ready.reduce((sum, v) => sum + v.price, 0);
+      return { kind, sites, ready, price, evicted: ready.filter((v) => v.under).length, short: !this.canPay(price) };
+    }
+    buildBulk(plan) {
+      if (plan.short || !plan.ready.length) return [];
+      const built = [];
+      for (const { x, y, under } of plan.ready) {
+        const n = under ? this.cover(under, plan.kind) : this.add(plan.kind, x, y, null);
+        if (!n) continue;
+        built.push(n);
+        this.autoConnect(n);
+      }
+      return built;
     }
     path(e) {
       return e.path || bends(this.nodes.get(e.a), this.nodes.get(e.b), e.bend);
     }
     plan(a, b) {
+      if (hw.medium(a, b) === "radio") return [a, b].map(({ x, y }) => ({ x, y }));
       const old = a.kind === "home" ? this.neighbors(a)[0] : null;
       return planWire(
         a,
         b,
         this.s.nodes,
-        this.s.links.filter((e) => e !== old).map((e) => this.path(e)),
+        this.s.links.filter((e) => e !== old && e.medium !== "radio").map((e) => this.path(e)),
       );
     }
     portError(n, peer) {
@@ -690,14 +1187,17 @@ const Network = (() => {
         neighbors.length === portLimit(n) - 1 &&
         this.ispWires().some(([a, b]) => (a === n && b !== peer) || (b === n && a !== peer))
       )
-        return "町外配送用に1口を確保しています";
+        return "町の外への線のために、1口あけてあります";
       return hw.socketError(n, peer, neighbors);
     }
     wireError(a, b) {
       if (a?.kind !== "home" || this.nodes.get(a.id) !== a || !this.parent(a)) return this.connectError(a, b);
       if (!b || this.nodes.get(b.id) !== b || a === b) return "別の接続先を選んでください";
       if (this.parent(a) === b) return "すでに接続されています";
-      return hw.pairError(a, b) || this.portError(b, a);
+      if (b.kind === "radio") return "線のある家は、線のまま使います。外すと基地局につながります";
+      const error = hw.pairError(a, b) || this.portError(b, a);
+      if (error) return error;
+      return this.parent(a).kind === "radio" && !this.canPay(this.linkPrice(a, b)) ? "ポイントが足りません" : "";
     }
     // The access cable is moved as one transaction: never strand a house
     // because the intended new port was taken, and keep its paid upgrades.
@@ -706,6 +1206,13 @@ const Network = (() => {
       if (a.kind !== "home" || !this.parent(a)) return this.connect(a, b);
       const old = this.neighbors(a)[0];
       const path = this.plan(a, b);
+      // Leaving the air means buying a first cable, and frees a place.
+      const air = old.medium === "radio";
+      if (air) {
+        old.level = 0;
+        old.spent = this.linkPrice(a, b);
+        this.pay(old.spent);
+      }
       old.a = a.id;
       old.b = b.id;
       old.path = path;
@@ -714,6 +1221,8 @@ const Network = (() => {
       delete old.txA;
       delete old.txB;
       this.reindex();
+      if (air) this.refreshRadio();
+      this.dropStrayJunk();
       this.checkPorts(b);
       this.recordTrial(a, b, "connected");
       const order = this.pending(a);
@@ -729,21 +1238,34 @@ const Network = (() => {
     // The first LAN and access cable are starter equipment. They can be
     // reattached for free but cannot be farmed for refunds.
     linkPrice(a, b) {
+      if (a && b && hw.medium(a, b) === "radio") return 0;
       const endpoint = [a, b].find((n) => n?.kind === "home") || [a, b].find((n) => n?.kind === "santa");
-      return endpoint?.starter ? 0 : COST.link;
+      if (endpoint?.starter) return 0;
+      // Long haul lines are laid by distance. Meeting at an exchange is
+      // cheaper than a separate trench between every pair of towns.
+      if (a?.kind === "isp" && b?.kind === "isp" && a.region !== b.region)
+        return Math.max(20, Math.round(dist(a, b) / 100) * 5);
+      if (hw.exchange(a) || hw.exchange(b)) return 10;
+      return COST.link;
     }
-    connectError(a, b) {
+    // A line that belongs to a contract or a prepared map costs nothing.
+    connectError(a, b, free = false) {
       if (!a || !b || a === b || this.nodes.get(a.id) !== a || this.nodes.get(b.id) !== b)
         return "別の接続先を選んでください";
       if (this.neighbors(a).some((e) => other(e, a.id) === b.id)) return "すでに接続されています";
       const error = hw.pairError(a, b) || this.portError(a, b) || this.portError(b, a);
       if (error) return error;
+      if (hw.medium(a, b) === "radio") {
+        const [site, home] = a.kind === "radio" ? [a, b] : [b, a];
+        if (this.s.opening || this.radioReserved(home)) return "この家は、まず線でつなぎましょう";
+        if (!this.uplink(site)) return "先に " + hw.radioGuide(site) + " をつなぎます";
+      }
       const guided = this.ispWires().some(([x, y]) => (a === x && b === y) || (a === y && b === x));
-      if (!this.canPay(this.linkPrice(a, b), guided)) return "ポイントが足りません";
+      if (!free && !this.canPay(this.linkPrice(a, b), guided)) return "ポイントが足りません";
       return "";
     }
     connect(a, b, bend, initial = false) {
-      if (this.connectError(a, b)) return null;
+      if (this.connectError(a, b, initial)) return null;
       const spent = initial ? 0 : this.linkPrice(a, b);
       this.pay(spent);
       const path = typeof bend === "number" ? bends(a, b, bend) : this.plan(a, b);
@@ -758,6 +1280,7 @@ const Network = (() => {
         path,
         len: pathLength(path),
       };
+      if (e.medium === "radio") e.level = this.radioSite(e).level;
       this.links.set(e.id, e);
       this.s.links.push(e);
       this.neighbors(a).push(e);
@@ -767,12 +1290,11 @@ const Network = (() => {
         this.recordTrial(a, b, "connected");
         this.checkPorts(a);
         this.checkPorts(b);
-        if (this.s.regions >= 3 && [a.kind, b.kind].includes("olt") && [a.kind, b.kind].includes("isp"))
-          this.discover("transit", "3地域の ISP を中継 AS に集約できます。中継には BGP-4 が必要です");
         this.refreshDefense();
         if (!this.s.opening || a.kind === "home" || b.kind === "home") this.start();
         for (const o of this.s.orders) if (o.phase === "waiting") o.retryAt = 0;
       }
+      if (e.medium !== "radio" && [a, b].some((n) => n.kind === "radio")) this.refreshRadio();
       return e;
     }
     // Offer exactly the affordable nearby households. No existing cable is moved.
@@ -805,7 +1327,7 @@ const Network = (() => {
         this.s.opening ||
         !["toy", "game"].includes(job) ||
         this.neighbors(n).length >= portLimit(n) ||
-        !this.canPay(COST.santa + COST.link)
+        !this.canPay(this.price("santa") + COST.link)
       )
         return null;
       for (const radius of [150, 210, 275, 340, 410]) {
@@ -826,6 +1348,7 @@ const Network = (() => {
         !n ||
         (this.nodes.get(n.id) || this.links.get(n.id)) !== n ||
         n.kind === "home" ||
+        n.medium === "radio" ||
         n.level >= 3 ||
         !this.canPay(upgradeCost(n))
       )
@@ -835,6 +1358,10 @@ const Network = (() => {
       this.pay(price);
       n.level++;
       this.revision++;
+      if (n.kind === "radio") {
+        for (const e of this.neighbors(n)) if (e.medium === "radio") e.level = n.level;
+        this.refreshRadio();
+      }
       return true;
     }
     changeJob(n, job) {
@@ -866,28 +1393,42 @@ const Network = (() => {
     canRemove(n) {
       const t = this.s.outside;
       if (this.teachingISP() && [t.local, t.base, t.trunk, t.router].includes(n?.id)) return false;
+      if (this.s.guide && n?.starter) return false;
       return (
         !!n &&
-        !n.starter &&
         n.kind !== "home" &&
+        n.medium !== "radio" &&
         !this.s.opening &&
         !this.s.ended &&
         (n.kind === "link" ? this.links : this.nodes).get(n.id) === n
       );
+    }
+    // A station without its line cannot serve anybody.
+    removedEdges(n) {
+      const edges = new Set(n.kind === "link" ? [n] : this.neighbors(n));
+      for (const e of edges)
+        if (e.medium !== "radio")
+          for (const id of [e.a, e.b]) {
+            const site = this.nodes.get(id);
+            if (site.kind === "radio") for (const line of this.neighbors(site)) edges.add(line);
+          }
+      return edges;
     }
     // The hold preview must predict the same losses even when rerouting
     // can save some of the affected requests. Don't copy the hour of stats.
     removalPreview(n) {
       if (!this.canRemove(n)) return null;
       const s = this.s;
-      const lines = (n.kind === "link" ? [n] : this.neighbors(n)).map((e) => e.id);
+      const lines = [...this.removedEdges(n)].map((e) => e.id);
       const affected = s.orders.filter(
         (o) => o.phase !== "waiting" && o.route.some((id) => lines.includes(id)),
       ).length;
       let lost = affected;
       if (s.routing >= 4 && affected) {
         const copy = new Game(
-          JSON.parse(JSON.stringify({ ...s, events: [], history: [], recent: [], traffic: [] })),
+          JSON.parse(
+            JSON.stringify({ ...s, events: [], history: [], recent: [], gains: [], traffic: [], junk: [] }),
+          ),
         );
         copy.remove(copy.nodes.get(n.id) || copy.links.get(n.id));
         lost = copy.s.lost - s.lost;
@@ -896,11 +1437,13 @@ const Network = (() => {
     }
     remove(n) {
       if (!this.canRemove(n)) return false;
-      const edges = new Set(n.kind === "link" ? [n] : this.neighbors(n));
+      const edges = this.removedEdges(n);
       this.pay(-this.refund(n));
       this.s.links = this.s.links.filter((e) => !edges.has(e));
       this.s.nodes = this.s.nodes.filter((v) => v !== n);
+      if (n.starter && n.kind !== "link") this.s.spares[n.kind]++;
       this.reindex();
+      this.dropStrayJunk();
       this.clearPolicies();
       if (this.s.attack?.edge && !this.links.has(this.s.attack.edge)) this.s.attack.edge = 0;
       this.refreshDefense();
@@ -914,6 +1457,7 @@ const Network = (() => {
         if (o.route.some((id) => !this.links.has(id))) {
           if (this.s.routing < 4 || !this.reroute(o)) this.retry(o, o.phase !== "waiting", "removed");
         }
+      this.refreshRadio();
       return true;
     }
     reroute(o) {
@@ -955,6 +1499,10 @@ const Network = (() => {
       if (!tech || !this.canPay(tech[2])) return false;
       this.pay(tech[2]);
       this.s.routing++;
+      if (this.s.routing === 2) {
+        this.discover("ix", "ix");
+        this.discover("transit");
+      }
       for (const o of this.s.orders) if (o.phase === "waiting") o.retryAt = 0;
       this.revision++;
       return true;
@@ -970,35 +1518,46 @@ const Network = (() => {
       this.revision++;
       return true;
     }
+    buyWorks() {
+      const work = WORKS[this.s.works];
+      if (!work || !this.canPay(work[2])) return false;
+      this.pay(work[2]);
+      this.s.works++;
+      this.revision++;
+      return true;
+    }
     homes() {
       return this.s.nodes.filter((n) => n.kind === "home");
     }
     pending(n) {
       return this.s.orders.find((o) => o.home === n.id);
     }
+    // Junk letters are ordinary traffic. They take up slots on a line and
+    // places in a queue, which is all that a denial of service needs.
+    everything() {
+      return this.s.junk.length ? [...this.s.orders, ...this.s.junk] : this.s.orders;
+    }
     passengers(e, from) {
-      return this.s.orders.filter((o) => o.edge === e.id && (from === undefined || o.at === from));
+      return this.everything().filter((o) => o.edge === e.id && (from === undefined || o.at === from));
     }
     queue(n) {
-      return this.s.orders.filter((o) => o.at === n.id && o.phase !== "travel");
+      return this.everything().filter((o) => o.at === n.id && o.phase !== "travel");
     }
-    slowdown(e) {
-      if (this.s.time < this.s.slowUntil) return 2;
-      const attack = this.s.attack;
-      if (attack && attack.edge === e.id && attack.until > this.s.time) return attack.factor;
-      return 1;
+    flooded(e) {
+      return this.s.junk.some((o) => o.edge === e.id);
     }
     propagation(e) {
+      // No cable to follow, but the receiver takes a moment of its own.
+      if (e.medium === "radio") return 0.18 + e.len / 1200;
       const speed = { fiber: 4, trunk: 1.6, peer: 1.8, transit: 1.4 }[e.medium] || 1;
-      return Math.max(0.38, e.len / 305) / (speed * (1 + e.level * 0.34));
+      return Math.max(0.27, e.len / 430) / (speed * (1 + e.level * 0.34));
     }
     // A single home icon includes a dedicated router. Its forwarding
     // latency is part of the first/last access hop, never a second cable.
     homeForwarding(e) {
       const a = this.nodes.get(e.a),
         b = this.nodes.get(e.b);
-      const peer = a?.kind === "home" ? b : b?.kind === "home" ? a : null;
-      return peer && ["isp", "onu"].includes(peer.kind) ? 0.1 : 0;
+      return a?.kind === "home" || b?.kind === "home" ? 0.1 : 0;
     }
     travelTime(e, bytes = 424) {
       return this.homeForwarding(e) + this.propagation(e) + (8 * bytes) / bandwidth(e);
@@ -1103,14 +1662,14 @@ const Network = (() => {
           const access = hw.accessStep(home, cur.access, router, v);
           if (access < 0) continue;
           const nextArea = provider(v);
-          if (v.kind === "transit" && !transit) continue;
+          if (hw.exchange(v) && !transit) continue;
           if (router.kind === "ix" && nextArea === cur.areas.at(-1) && !probeLocalIX) continue;
           const crossing = nextArea !== null && cur.areas.at(-1) !== nextArea;
           if (crossing && ((!transit && cur.areas.length > 1) || cur.areas.includes(nextArea))) continue;
           const areas = crossing ? [...cur.areas, nextArea] : cur.areas;
           const load = dynamic ? this.passengers(e, inbound ? v.id : cur.id).length : 0;
           const linkCost =
-            this.travelTime(e, bytes) * (dynamic ? this.slowdown(e) : 1) * (1 + (0.9 * load) / capacity(e));
+            this.travelTime(e, bytes) * (1 + (0.9 * load) / capacity(e));
           const work = application ?? service(v) * (1 + (dynamic ? this.queue(v).length : 0));
           const next = {
             id: v.id,
@@ -1171,7 +1730,7 @@ const Network = (() => {
     }
     penalize(amount, cause, home, reason) {
       const s = this.s;
-      if (!s.sandbox && s.started && !s.ended) {
+      if (!s.sandbox && !s.guide && s.started && !s.ended) {
         s.rep = Math.max(0, s.rep - amount);
         s.lastPenalty = { cause, amount };
         if (home) Object.assign(s.lastPenalty, { home, reason });
@@ -1181,7 +1740,8 @@ const Network = (() => {
     retry(o, lost, reason) {
       if (lost) {
         this.s.lost++;
-        this.penalize(3, "パケットロス", o.home, reason);
+        // The attacker is to blame for a queue packed with junk.
+        this.penalize(reason === "full" && this.s.junk.length ? 1 : 3, "パケットロス", o.home, reason);
         this.report("loss", o.home, { reason, at: o.at });
         this.orderEvent("loss", o, reason);
       }
@@ -1228,8 +1788,7 @@ const Network = (() => {
       delete o.received;
     }
     launch(o, e) {
-      const now = this.s.time,
-        factor = this.slowdown(e);
+      const now = this.s.time;
       const from = this.nodes.get(o.at),
         to = this.nodes.get(other(e, o.at));
       const frames = packets(this.nodes.get(o.home).job, o.gift);
@@ -1240,9 +1799,11 @@ const Network = (() => {
       let bytes = 0;
       o.frameTimes = frames.map((size) => {
         bytes += size;
-        return start - now + this.travelTime(e, bytes) * factor;
+        return start - now + this.travelTime(e, bytes);
       });
-      e[lane] = start + (8 * bytes * factor) / bandwidth(e);
+      const until = start + (8 * bytes) / bandwidth(e);
+      if (e.medium === "radio") this.radioSite(e).airUntil = until;
+      else e[lane] = until;
       o.duration = o.frameTimes.at(-1);
       o.received = 0;
       o.flight = {
@@ -1261,6 +1822,7 @@ const Network = (() => {
         processing: o.workAt === undefined ? 0 : Math.round(1000 * (o.readySince - o.workAt)),
       };
       const homeDelay = this.homeForwarding(e);
+      if (e.medium === "radio") o.flight.radio = true;
       if (homeDelay) o.flight.homeMs = Math.round(1000 * homeDelay);
       const fromAS = provider(from),
         toAS = provider(to);
@@ -1287,11 +1849,16 @@ const Network = (() => {
         this.s.delivered++;
         this.townDelivery(o.home);
         this.s.lastDelivery = this.s.time;
+        const gain = REWARD * (this.s.time < this.s.doubleUntil ? 2 : 1);
+        this.s.responseTime += o.age;
         this.s.recent.push(this.s.time);
+        this.s.gains.push(gain);
         this.record(o.home, true);
         this.report("delivered", o.home, { dst: o.dst, seconds: o.age, hops: o.route.length });
-        if (!this.s.sandbox) this.s.points += REWARD;
-        this.nodes.get(o.home).ready = this.s.time + Math.max(0.85, 1.65 - this.s.security * 0.14);
+        this.s.earned += gain;
+        if (!this.s.sandbox) this.s.points += gain;
+        o.gain = gain;
+        this.nodes.get(o.home).ready = this.s.time + this.pause();
         this.orderEvent("delivered", o);
         o.phase = "done";
         return;
@@ -1303,8 +1870,10 @@ const Network = (() => {
     }
     advance(o) {
       const s = this.s;
-      // Before the first uplink opens there is no service to time out.
-      if (!(this.teachingISP() && o.home === s.outside.home && !o.sent)) o.age += DT;
+      // Before the first uplink opens there is no service to time out, and
+      // nobody complains about a house whose line is still being explained.
+      const early = s.guide ? o.phase === "waiting" : this.teachingISP() && o.home === s.outside.home && !o.sent;
+      if (!early) o.age += DT;
       if (o.age >= LATE && !o.late && s.started) {
         o.late = true;
         s.late++;
@@ -1331,8 +1900,7 @@ const Network = (() => {
         o.retryAt = 0;
         if (!this.resolve(home, o, r.route)) return;
         Object.assign(o, r, { phase: "ready", secure: s.security >= 2 });
-        if (!s.sandbox && !s.discovered.ix && s.regions > 1 && this.asPath(home, o.route).length > 2)
-          this.discover("ix", "3つ以上の AS を通っています。両端の ISP を IX につないで近道を作れます");
+
       }
       if (o.phase === "travel") {
         o.progress += DT / o.duration;
@@ -1373,10 +1941,11 @@ const Network = (() => {
         if (s.time < o.retryAt) return;
         const e = this.links.get(o.route[o.step]);
         o.readySince ??= s.time;
+        // One channel for both directions and every house of the cell.
+        if (e.medium === "radio" && this.radioSite(e).airUntil > s.time) return;
         if (this.passengers(e, o.at).length >= capacity(e)) {
           if (!s.sandbox && !s.discovered.capacity && e.lastQueue !== o.requestId) {
-            if (e.lastQueue)
-              this.discover("capacity", "同じ回線で順番待ちが続いています。回線を選び、↑ で強化できます");
+            if (e.lastQueue) this.discover("capacity", "capacity");
             e.lastQueue = o.requestId;
           }
           return;
@@ -1391,23 +1960,17 @@ const Network = (() => {
         this.launch(o, e);
       }
     }
-    targetCount() {
-      let total = 1;
-      while (this.s.delivered >= goal(total, this.s.security)) total++;
-      return total;
-    }
+    // The next family comes once every house has had a present since the last
+    // one arrived, about one each.
     growth() {
       const n = this.homes().length,
-        previous = goal(n - 1, this.s.security),
-        next = goal(n, this.s.security);
-      return {
-        n,
-        previous,
-        next,
-        remaining: Math.max(0, next - this.s.delivered),
-        done: Math.max(0, Math.min(this.s.delivered - previous, next - previous)),
-        total: next - previous,
-      };
+        done = Math.min(n, this.s.delivered - this.s.grown);
+      return { n, full: n >= MAX_HOMES, done, total: n, remaining: n - done };
+    }
+    // Nobody settles in a new town while a family in this one has no line yet.
+    unsettled() {
+      const homes = this.homes();
+      return homes.length % this.perTown ? null : homes.find((h) => !this.route(h)) || null;
     }
     teachingISP() {
       return !!this.s.outside && this.s.outside.phase !== "done";
@@ -1426,7 +1989,8 @@ const Network = (() => {
     serviceRouter(home) {
       // A player may have moved all servers away from the original gateway.
       // Prefer a LAN already delivering the same kind of gift.
-      const starter = this.s.nodes.find((n) => n.starter && n.kind === "router");
+      const own = this.s.nodes.filter((n) => n.kind === "router" && !n.region);
+      const starter = own.find((n) => n.starter) || own[0];
       for (const job of [home.job, home.job === "toy" ? "game" : "toy"]) {
         for (const h of this.homes()) {
           if (h.region || h.job !== job) continue;
@@ -1434,7 +1998,7 @@ const Network = (() => {
           if (!path) continue;
           const stops = this.stops(h, path.route);
           const router = stops.findLast((n) => n.kind === "router") || this.parent(stops.at(-1));
-          if (router?.kind === "router") {
+          if (router?.kind === "router" && !router.region) {
             home.job = job;
             return router;
           }
@@ -1475,14 +2039,15 @@ const Network = (() => {
       if (id === t.home && this.teachingISP()) {
         t.phase = "done";
         t.delivered = s.time - t.start;
-        s.nextHome = s.time + 6;
-        s.nextRisk = Math.max(s.nextRisk, s.time + 32);
+        s.nextHome = s.time + 4;
+        s.nextRisk = Math.max(s.nextRisk, s.time + 26);
         s.announced = false;
         s.warningHome = 0;
         this.event("outsideDone", { id });
       } else if (id === t.trial?.id && t.trial.delivered === undefined) {
         t.trial.delivered = s.time - t.trial.start;
-        this.discover("border");
+        this.event("tip", { topic: "radio" });
+        this.discover("research", "research");
       }
     }
     trialHint() {
@@ -1504,17 +2069,13 @@ const Network = (() => {
     }
     spawn() {
       if (this.teachingISP()) return false;
-      const count = this.homes().length;
-      const areaIndex = Math.floor(count / HOMES_PER_AREA);
-      let area = this.areas()[areaIndex] || this.openRegion();
-      const job =
-        count < 3 || (!this.s.sandbox && count === HOMES_PER_AREA)
-          ? "toy"
-          : count === 3
-            ? "game"
-            : (count * 7 + 1) % 11 < 5
-              ? "game"
-              : "toy";
+      const count = this.homes().length,
+        per = this.perTown;
+      if (count >= MAX_HOMES) return false;
+      // A town that lost a house to equipment is filled up again first.
+      const living = (a) => this.homes().filter((h) => h.region === a.index).length;
+      let area = this.areas().find((a) => living(a) < per) || this.openRegion();
+      const job = count % 3 === 2 ? "game" : "toy";
       // Pick a site with space for its wish balloon. The first home in a
       // district is deliberately close to a neighbouring network.
       const candidates = [
@@ -1583,26 +2144,35 @@ const Network = (() => {
       if (!site) return false;
       const n = this.add("home", ...site, job);
       if (!n) return false;
-      // Older families keep their contract. New clients gradually ask for
-      // service by name, and every fourth one from the eighth also needs TLS.
-      if (count >= 4) n.named = true;
+      // Older families keep their contract. One idea per arrival: names
+      // from the seventh house, HTTPS from the eighth.
+      if (count >= 6) n.named = true;
       if (count >= 7 && (count + 1) % 4 === 0) n.https = true;
       const s = this.s;
       if (!s.sandbox) {
-        if (n.job === "game") this.discover("specialization");
-        if (n.named) this.discover("dns");
-        if (count === 6) this.discover("research");
-        if (count === HOMES_PER_AREA && area.index === 1 && !s.discovered.isp) {
+        if (n.job === "game") {
+          this.discover("build");
+          this.discover("specialization", s.guide ? "" : "santa");
+        }
+        if (n.named) this.discover("dns", "dns");
+        if (count >= 5) this.discover("radio");
+        if (n.https) {
+          this.discover("research");
+          this.discover("tls", "tls");
+        }
+        if (area.index === 2) this.discover("olt", "olt");
+        if (count === per && area.index === 1 && !s.discovered.isp) {
           const router = this.serviceRouter(n);
           if (router) {
             s.outside = { phase: "offer", home: n.id, router: router.id, start: s.time };
             s.announced = false;
             s.warningHome = 0;
-          }
-        } else if (count === HOMES_PER_AREA + 1 && s.outside)
+          } else this.discover("isp");
+        } else if (count === per + 1 && s.outside && !s.outside.trial)
           s.outside.trial = { id: n.id, start: s.time, attempts: [] };
-        if (hw.optical(n)) this.discover("onu");
       }
+      s.grown = s.delivered;
+      if (this.radios.length) this.joinRadio(n);
       this.event("home", { id: n.id, region: area.index });
       return true;
     }
@@ -1645,29 +2215,167 @@ const Network = (() => {
     refreshDefense() {
       const s = this.s,
         a = s.attack;
-      if (s.security === TECH.length) s.slowUntil = 0;
       if (!a || a.until <= s.time || ![0, 3, 4].includes(a.risk)) return;
       const { status, by, edge } = this.defense(a.risk, a.home);
       a.edge = edge;
       if (status === a.status) return;
       const better = status === "blocked" || (status === "limited" && a.status === "hit");
       a.status = status;
-      a.factor = status === "limited" ? 1.35 : a.risk === 0 && status === "hit" ? 3 : 1;
-      if (a.risk === 4) s.slowUntil = status === "hit" ? a.until : 0;
       if (!better) return;
       this.report("mitigated", a.home, { risk: a.risk, by, amount: 0 });
       this.event("protected", {
-        text: status === "blocked" ? "悪い子の通信を遮断しました" : "大量通信を制限しました",
+        id: a.home,
+        text: status === "blocked" ? "悪い子の手紙を止めました" : "悪い子の手紙を減らしました",
       });
+    }
+    // Compromised houses send real letters down the real route. A firewall
+    // discards them where it stands, so its place on the map matters: every
+    // line in front of it still fills up. Unplugging the house also works.
+    flooders(risk, home) {
+      if (risk === 0) return [home];
+      const homes = this.homes().filter((h) => this.route(h));
+      const at = Math.max(
+        0,
+        homes.findIndex((h) => h.id === home),
+      );
+      return Array.from({ length: Math.min(3, homes.length) }, (_, i) => homes[(at + i) % homes.length].id);
+    }
+    flood() {
+      const s = this.s,
+        a = s.attack;
+      if (!a?.sources || s.time >= a.until || s.time < a.next) return;
+      a.next = s.time + FLOOD_GAP;
+      for (const id of a.sources) {
+        const home = this.nodes.get(id),
+          path = home && this.route(home);
+        if (!path || s.junk.length >= 48) continue;
+        s.junk.push({
+          junk: true,
+          id: s.junkId++,
+          home: id,
+          dst: path.dst,
+          route: path.route,
+          at: id,
+          step: 0,
+          edge: null,
+          gift: false,
+          phase: "ready",
+          since: s.time,
+        });
+      }
+    }
+    dropStrayJunk() {
+      this.s.junk = this.s.junk.filter((o) => {
+        let at = o.at;
+        for (const id of o.route.slice(o.step)) {
+          const e = this.links.get(id);
+          if (!e || (e.a !== at && e.b !== at)) return false;
+          at = other(e, at);
+        }
+        return at === o.dst && this.nodes.has(o.dst);
+      });
+    }
+    junkEvent(type, o, by) {
+      const s = this.s,
+        a = s.attack;
+      if (type === "filtered") s.filtered++;
+      else s.served++;
+      if (a) a[type] = (a[type] || 0) + 1;
+      // Wireshark would list them all. Keep the first and every sixth, so
+      // that a flood never pushes the real letters out of the log.
+      const n = type === "filtered" ? s.filtered : s.served;
+      this.event("junk", { id: by, result: type });
+      if (n % 6 !== 1) return;
+      const row = {
+        no: (s.traffic.at(-1)?.no ?? 0) + 1,
+        time: s.time,
+        type,
+        requestId: s.nextRequestId++,
+        home: o.home,
+        dst: o.dst,
+        gift: false,
+        by,
+      };
+      s.traffic.push(row);
+      if (s.traffic.length > 500) s.traffic.shift();
+    }
+    advanceJunk(o) {
+      const s = this.s,
+        node = this.nodes.get(o.at);
+      if (o.phase === "travel") {
+        o.progress += DT / o.duration;
+        if (o.progress < 1) return;
+        o.at = other(this.links.get(o.edge), o.at);
+        o.edge = null;
+        o.step++;
+        const n = this.nodes.get(o.at);
+        // The DDoS defense discards the flood at the first carrier hop.
+        const upstream = s.security >= TECH.length && hw.gateway(n);
+        const wall =
+          n.kind === "firewall" && (n.filterMode === "block" || (n.filterMode === "limit" && o.id % 3 !== 0));
+        if (upstream || wall) {
+          o.phase = "done";
+          return this.junkEvent("filtered", o, n.id);
+        }
+        if (this.queue(n).length > queueLimit(n)) {
+          o.phase = "done";
+          return;
+        }
+        o.phase = "queued";
+        o.entered = s.time;
+        return;
+      }
+      if (o.phase === "queued") {
+        const others = this.queue(node).filter((p) => p !== o);
+        if (
+          others.some((p) => p.phase === "working" || (p.phase === "queued" && this.precedes(p, o, node)))
+        )
+          return;
+        o.phase = "working";
+        o.progress = 0;
+        // Refusing a malformed request still costs the server some time.
+        o.duration = service(node) * (node.kind === "santa" ? 0.4 : 1);
+      }
+      if (o.phase === "working") {
+        o.progress += DT / o.duration;
+        if (o.progress < 1) return;
+        if (node.kind === "santa") {
+          o.phase = "done";
+          return this.junkEvent("rejected", o, node.id);
+        }
+        o.phase = "ready";
+      }
+      const e = this.links.get(o.route[o.step]);
+      const site = e.medium === "radio" && this.radioSite(e);
+      if (site?.airUntil > s.time || this.passengers(e, o.at).length >= capacity(e)) {
+        if (s.time - o.since > 20) o.phase = "done";
+        return;
+      }
+      if (site) site.airUntil = s.time + (8 * 424) / bandwidth(e);
+      o.edge = e.id;
+      o.phase = "travel";
+      o.progress = 0;
+      o.duration = this.travelTime(e);
     }
     threats() {
       const s = this.s;
-      if (s.attack && s.time >= s.attack.until) s.attack = null;
-      if (s.sandbox || !s.started || this.teachingISP()) return;
-      if (!s.announced && s.time >= s.nextRisk - 15) {
+      if (s.attack && s.time >= s.attack.until) {
+        const { sources, filtered = 0, rejected = 0, home, risk } = s.attack;
+        s.attack = null;
+        if (sources && filtered + rejected > 0) {
+          const held = filtered >= rejected * 2;
+          const bonus = held && !s.sandbox ? 30 : 0;
+          s.points += bonus;
+          s.earned += bonus;
+          this.event("floodOver", { id: home, risk, filtered, rejected, bonus });
+        }
+      }
+      if (s.sandbox || s.guide || !s.started || this.teachingISP()) return;
+      if (!s.announced && s.time >= s.nextRisk - WARNING) {
         s.announced = true;
-        this.discover("firewall", "攻撃の予告です。経路上に FW を置いて遮断できます");
         s.warningHome = this.riskTarget();
+        this.discover("firewall", "firewall");
+        if (s.risk === 1) this.discover("research", "research");
         if (this.defense(s.risk, s.warningHome).status !== "blocked")
           this.event("warning", { id: s.warningHome, risk: s.risk });
       }
@@ -1675,29 +2383,128 @@ const Network = (() => {
       this.badKid(s.risk, s.warningHome || this.riskTarget());
       s.warningHome = 0;
       s.announced = false;
-      s.nextRisk = s.time + 65;
+      s.nextRisk = s.time + RISK_GAP;
       s.risk = (s.risk + 1) % TECH.length;
     }
     badKid(risk, home) {
       const s = this.s,
         tech = TECH[risk];
-      const { status, edge, by } = this.defense(risk, home);
-      const amount = status === "blocked" ? 0 : status === "limited" ? 4 : 8 + risk * 2;
-      const factor = status === "limited" ? 1.35 : risk === 0 && amount ? 3 : 1;
-      s.attack = { risk, home, status, edge, factor, until: s.time + 12 };
+      const guard = this.defense(risk, home);
+      const { edge } = guard;
+      let { status, by } = guard;
+      const flood = risk === 0 || risk === 4;
+      if (s.shield && status !== "blocked") {
+        s.shield--;
+        s.blocked++;
+        s.attack = null;
+        this.report("blocked", home, { risk, amount: 0, by: 0 });
+        this.event("protected", { id: home, text: "トナカイの見回りが悪い子を追い返しました" });
+        return;
+      }
+      // A flood does its own damage on the map. The others leak or forge
+      // something in one step and cost reputation right away.
+      const amount = flood || status === "blocked" ? 0 : 6 + risk * 2;
+      s.attack = { risk, home, status, edge, until: s.time + FLOOD_TIME };
+      if (flood) Object.assign(s.attack, { sources: this.flooders(risk, home), next: s.time });
       this.report(status, home, { risk, amount: s.sandbox ? 0 : amount, by });
-      if (!amount) {
+      if (status === "blocked") {
         s.blocked++;
         this.event("protected", { id: home, text: (by ? "FW " + by : tech[0]) + " で防御しました" });
       } else {
         s.incidents++;
         this.penalize(amount, tech[3]);
-        if (risk === 4 && status === "hit") s.slowUntil = s.time + 12;
-        const result = status === "limited" ? "受信制限で被害を軽減" : HAZARDS[risk];
         this.event("incident", {
           id: home,
-          text: "悪い子の" + result + (s.sandbox ? "" : "　評判 −" + amount),
+          risk,
+          text: flood
+            ? this.nodes.has(home) && this.parent(this.nodes.get(home))?.kind === "radio"
+              ? "悪い子の大量の手紙！　基地局の線の上に FW を置こう"
+              : "悪い子の大量の手紙！　FW を通り道に置くか、紫の家の線を外そう"
+            : "悪い子による" + HAZARDS[risk] + (s.sandbox ? "" : "　評判 −" + amount),
         });
+      }
+    }
+    // Three choices on the way through the night. All of them act at once,
+    // so the player immediately sees what the choice did to the network.
+    giftChoices() {
+      const full = this.s.rep > 90;
+      return [
+        ["budget", "lines", full ? "double" : "rep"],
+        ["santas", "shield", full ? "budget" : "rep"],
+        ["lines", "double", full ? "shield" : "rep"],
+      ][this.s.gifts % 3];
+    }
+    takeGift(id) {
+      const s = this.s;
+      if (!s.gift?.includes(id)) return false;
+      if (id === "budget") {
+        s.points += 100;
+        s.earned += 100;
+      } else if (id === "rep") s.rep = Math.min(100, s.rep + 25);
+      else if (id === "double") s.doubleUntil = s.time + 45;
+      else if (id === "shield") s.shield++;
+      else
+        for (const n of id === "lines" ? s.links.filter((e) => e.medium !== "radio") : s.nodes.filter((v) => v.kind === "santa"))
+          n.level = Math.min(3, n.level + 1);
+      s.gift = null;
+      s.gifts++;
+      this.revision++;
+      return true;
+    }
+    rush() {
+      return this.night && RUSH.some(([from, to]) => this.clock >= from && this.clock < to);
+    }
+    // Time a child plays before the next letter. A larger town writes less
+    // per house, except in the rush, and trusts a protected network more.
+    pause() {
+      const calm = 1.65 - this.s.security * 0.14;
+      if (this.s.guide || this.s.sandbox) return calm;
+      const wait = calm + 0.75 * (this.homes().length - 1);
+      return this.rush() ? wait * 0.25 : wait;
+    }
+    hour() {
+      const minutes = Math.floor((Math.min(this.clock, NIGHT) / NIGHT) * 720);
+      const at = (18 * 60 + minutes) % 1440;
+      return Math.floor(at / 60) + ":" + String(Math.floor((at % 60) / 10) * 10).padStart(2, "0");
+    }
+    rank() {
+      const score = (this.s.delivered * this.s.rep) / 100;
+      return score >= RANKS[0] ? "S" : score >= RANKS[1] ? "A" : score >= RANKS[2] ? "B" : "C";
+    }
+    // The opening. The next house is there the moment the last one is served,
+    // and the finished network is what the night begins with.
+    prologue() {
+      const s = this.s,
+        homes = this.homes();
+      if (homes.some((h) => !this.route(h))) return;
+      if (homes.length < FIRST_HOMES) {
+        this.spawn();
+        return;
+      }
+      this.nightfall();
+      this.checkPorts(s.nodes.find((n) => n.kind === "router"));
+      this.event("night");
+    }
+    nightfall() {
+      const s = this.s;
+      if (!s.guide) return;
+      s.guide = false;
+      s.dusk = s.time;
+      s.nextHome = s.time;
+      s.nextRisk = s.time + FIRST_RISK;
+    }
+    evening() {
+      const s = this.s;
+      if (!this.night || !s.started) return;
+      // Let the first parcel from another town arrive in peace.
+      const busy = this.teachingISP() || s.time < (s.outside?.start || 0) + (s.outside?.delivered || 0) + 6;
+      if (!s.gift && s.gifts < GIFT_TIMES.length && this.clock >= GIFT_TIMES[s.gifts] && !busy) {
+        s.gift = this.giftChoices();
+        this.event("gift");
+      }
+      if (!s.cleared && this.clock >= NIGHT) {
+        s.cleared = true;
+        this.event("dawn");
       }
     }
     tick() {
@@ -1706,30 +2513,40 @@ const Network = (() => {
       s.time += DT;
       const oldest = sampleSecond(s.time) - 3599;
       while (s.history.length && s.history[0][0] < oldest) s.history.shift();
-      while (s.recent.length && s.recent[0] <= s.time - RATE_WINDOW) s.recent.shift();
+      while (s.recent.length && s.recent[0] <= s.time - RATE_WINDOW) {
+        s.recent.shift();
+        s.gains.shift();
+      }
       for (const n of this.homes()) if (n.ready <= s.time && !this.pending(n)) this.request(n);
       for (const o of s.orders) {
         this.advance(o);
         if (s.ended) break;
       }
       s.orders = s.orders.filter((o) => o.phase !== "done");
+      if (s.junk.length) {
+        for (const o of s.junk) this.advanceJunk(o);
+        s.junk = s.junk.filter((o) => o.phase !== "done");
+      }
+      this.flood();
       for (const n of s.nodes)
         if (n.nextJob && !s.orders.some((o) => o.dst === n.id && !o.gift)) {
           this.changeJob(n, n.nextJob);
           this.event("changed", { id: n.id });
         }
       if (s.ended) return;
+      if (s.guide) return this.prologue();
       if (
         s.started &&
         !this.teachingISP() &&
         s.time >= s.nextHome &&
-        ((s.outside?.phase === "done" && !s.outside.trial) ||
-          s.delivered >= goal(this.homes().length, s.security))
+        !this.unsettled() &&
+        ((s.outside?.phase === "done" && !s.outside.trial) || !this.growth().remaining)
       ) {
         this.spawn();
-        s.nextHome = s.time + (s.outside?.trial?.start === s.time ? 16 : 6);
+        s.nextHome = s.time + HOME_GAP;
       }
       this.threats();
+      this.evening();
     }
   }
   const count = (n) => Number.isSafeInteger(n) && n >= 0;
@@ -1749,6 +2566,8 @@ const Network = (() => {
         hop.processing,
       ].every(count) &&
       (hop.homeMs === undefined || count(hop.homeMs)) &&
+      (hop.radio === undefined ||
+        (hop.radio === true && [hop.src, hop.dest].includes("home") && [hop.src, hop.dest].includes("radio"))) &&
       [hop.fromAS, hop.toAS].every((index) => index === undefined || Number.isSafeInteger(index)) &&
       hop.frames >= 1 &&
       hop.frames <= 4 &&
@@ -1768,7 +2587,8 @@ const Network = (() => {
     return Array.isArray(trace) && trace.every((hop) => validHop(hop) && count(hop.ms));
   }
   function validRecords(game, homes) {
-    const s = game.s;
+    const s = game.s,
+      known = new Set([...homes, ...s.gone]);
     const riskIndex = (r) => count(r) && r < TECH.length;
     const result = ["hit", "blocked", "limited"];
     if (!count(s.nextRequestId) || !s.nextRequestId || !Array.isArray(s.traffic) || s.traffic.length > 500)
@@ -1786,14 +2606,15 @@ const Network = (() => {
         !count(row.requestId) ||
         !row.requestId ||
         row.requestId >= s.nextRequestId ||
-        !homes.has(row.home) ||
+        !known.has(row.home) ||
         (row.dst !== null && !count(row.dst)) ||
         typeof row.gift !== "boolean" ||
         !validRequestInfo(row) ||
         (row.hops !== undefined && !validTrace(row.hops)) ||
         (row.active !== undefined && (!validHop(row.active) || !count(row.active.received))) ||
         [row.clientIP, row.serverIP].some((ip) => ip !== undefined && typeof ip !== "string") ||
-        !["sent", "resent", "late", "loss", "delivered"].includes(row.type) ||
+        !["sent", "resent", "late", "loss", "delivered", "rejected", "filtered"].includes(row.type) ||
+        (row.by !== undefined && !count(row.by)) ||
         (row.type === "loss" && !["timeout", "full", "removed"].includes(row.reason))
       )
         return false;
@@ -1812,8 +2633,9 @@ const Network = (() => {
         !result.includes(a.status) ||
         (a.home !== 0 && !homes.has(a.home)) ||
         (a.edge !== 0 && !game.links.has(a.edge)) ||
-        ![1, 1.35, 3].includes(a.factor) ||
-        !Number.isFinite(a.until))
+        !Number.isFinite(a.until) ||
+        (a.sources !== undefined &&
+          (!Array.isArray(a.sources) || !a.sources.every((id) => homes.has(id)) || !Number.isFinite(a.next))))
     )
       return false;
     if (!Array.isArray(s.log) || s.log.length > 60) return false;
@@ -1824,7 +2646,7 @@ const Network = (() => {
         !Number.isFinite(entry.time) ||
         entry.time < previous ||
         entry.time > s.time ||
-        (entry.home !== 0 && !homes.has(entry.home))
+        (entry.home !== 0 && !known.has(entry.home))
       )
         return false;
       previous = entry.time;
@@ -1840,24 +2662,81 @@ const Network = (() => {
     }
     return true;
   }
+  // Junk carries no reward, so an unreadable flood is simply discarded.
+  function restoreFlood(game) {
+    const s = game.s,
+      ids = new Set();
+    s.junk = s.junk.filter((o) => {
+      const e = o && game.links.get(o.route?.[o.step]);
+      const ok =
+        o?.junk === true &&
+        count(o.id) &&
+        o.id < s.junkId &&
+        !ids.has(o.id) &&
+        game.nodes.get(o.home)?.kind === "home" &&
+        game.nodes.get(o.dst)?.kind === "santa" &&
+        game.nodes.has(o.at) &&
+        Array.isArray(o.route) &&
+        count(o.step) &&
+        o.step <= o.route.length &&
+        Number.isFinite(o.since) &&
+        ["ready", "queued", "working", "travel"].includes(o.phase) &&
+        (o.phase !== "travel" || (!!e && o.edge === e.id && (e.a === o.at || e.b === o.at))) &&
+        (!["travel", "working"].includes(o.phase) ||
+          (Number.isFinite(o.progress) && Number.isFinite(o.duration) && o.duration > 0));
+      if (ok) ids.add(o.id);
+      return ok;
+    });
+    game.dropStrayJunk();
+  }
+  const GIFTS = ["budget", "lines", "santas", "rep", "double", "shield"];
+  function validNight(s) {
+    const spares = s.spares;
+    return (
+      (s.perTown === undefined || s.perTown === HOMES_PER_AREA) &&
+      [s.earned, s.grown, s.filtered, s.served, s.gifts, s.shield, spares?.router, spares?.santa].every(
+        count,
+      ) &&
+      count(s.junkId) &&
+      Array.isArray(s.junk) &&
+      [s.responseTime, s.doubleUntil, s.dusk].every((v) => Number.isFinite(v) && v >= 0) &&
+      s.dusk <= s.time &&
+      s.grown <= s.delivered &&
+      typeof s.guide === "boolean" &&
+      typeof s.autoWire === "boolean" &&
+      count(s.works) &&
+      s.works <= WORKS.length &&
+      Array.isArray(s.gone) &&
+      s.gone.every((id) => count(id) && id > 0 && id < s.nextId) &&
+      typeof s.cleared === "boolean" &&
+      Array.isArray(s.gains) &&
+      s.gains.length === s.recent.length &&
+      s.gains.every(count) &&
+      (s.gift === null || (Array.isArray(s.gift) && s.gift.length > 0 && s.gift.every((g) => GIFTS.includes(g))))
+    );
+  }
   function validOutside(game) {
+    const per = game.perTown;
     const { outside: t, time, sandbox } = game.s;
     if (t == null) return true;
     const elapsed = (n, start = 0) => Number.isFinite(n) && n >= 0 && n <= time - start;
-    const homes = game.homes();
+    const homes = game.homes(),
+      gone = new Set(game.s.gone);
+    // Houses are listed in the order they came, until one makes room.
+    const at = (i, id) => (gone.size ? gone.has(id) || homes.some((h) => h.id === id) : homes[i]?.id === id);
     if (
       sandbox ||
       !["offer", "wiring", "done"].includes(t.phase) ||
       !elapsed(t.start) ||
-      homes[HOMES_PER_AREA]?.id !== t.home ||
-      game.nodes.get(t.home)?.region !== 1 ||
+      !at(per, t.home) ||
+      (!gone.has(t.home) && game.nodes.get(t.home)?.region !== 1) ||
       !count(t.router) ||
       (t.seen !== undefined && typeof t.seen !== "boolean")
     )
       return false;
     if (t.phase !== "done") {
       const router = game.nodes.get(t.router);
-      if (router?.kind !== "router" || router.region !== 0 || t.trial || homes.length !== HOMES_PER_AREA + 1)
+      if (router?.kind !== "router" || router.region !== 0 || t.trial || homes.length !== per + 1)
         return false;
       if (t.phase === "offer") return true;
       const local = game.nodes.get(t.local),
@@ -1876,9 +2755,9 @@ const Network = (() => {
     // After the lesson the player can dismantle either provider or change routes.
     if (![t.local, t.base, t.trunk].every(count) || !elapsed(t.delivered, t.start)) return false;
     const trial = t.trial;
-    if (!trial) return homes.length === HOMES_PER_AREA + 1;
+    if (!trial) return homes.length === per + 1 || (gone.size > 0 && homes.length <= per + 1);
     return (
-      homes[HOMES_PER_AREA + 1]?.id === trial.id &&
+      at(per + 1, trial.id) &&
       elapsed(trial.start) &&
       [trial.hint, trial.connected, trial.delivered].every(
         (v) => v === undefined || elapsed(v, trial.start),
@@ -1941,7 +2820,7 @@ const Network = (() => {
       state.risk >= TECH.length
     )
       return null;
-    if (![state.nextHome, state.nextRisk, state.slowUntil].every(Number.isFinite)) return null;
+    if (![state.nextHome, state.nextRisk].every(Number.isFinite)) return null;
     if (!Array.isArray(state.recent) || state.recent.some((t) => !Number.isFinite(t) || t > state.time))
       return null;
     const lastSecond = sampleSecond(state.time);
@@ -2015,6 +2894,11 @@ const Network = (() => {
         )
       )
         return null;
+      if (
+        n.airUntil !== undefined &&
+        (n.kind !== "radio" || !Number.isFinite(n.airUntil) || n.airUntil < 0 || n.airUntil > state.time + 2)
+      )
+        return null;
       if (n.wanPort !== undefined && (n.kind !== "router" || n.wanPort !== true)) return null;
       if (n.kind === "firewall") n.optimized = state.security > 0;
       if (n.kind === "firewall" && !["monitor", "limit", "block"].includes(n.filterMode)) return null;
@@ -2040,11 +2924,7 @@ const Network = (() => {
       }
       if (n.kind === "home") homes.add(n.id);
     }
-    if (
-      !homes.size ||
-      !["santa", "router", "home"].every((k) => state.nodes.some((n) => n.kind === k && n.starter))
-    )
-      return null;
+    if (!homes.size) return null;
     const mountedRouters = new Set();
     const nodeMap = new Map(state.nodes.map((n) => [n.id, n]));
     const pairs = new Set(),
@@ -2080,7 +2960,17 @@ const Network = (() => {
       for (const until of [e.txA, e.txB])
         if (until !== undefined && (!Number.isFinite(until) || until < 0 || until > state.time + 2))
           return null;
+      if (state.perTown === undefined) e.medium = hw.medium(a, b);
       if (e.medium !== hw.medium(a, b)) return null;
+      if (
+        e.medium === "radio" &&
+        (e.level !== (a.kind === "radio" ? a : b).level ||
+          e.spent !== 0 ||
+          e.txA !== undefined ||
+          e.txB !== undefined ||
+          e.path?.length !== 2)
+      )
+        return null;
       if (
         !Array.isArray(e.path) ||
         e.path.length < 2 ||
@@ -2129,9 +3019,13 @@ const Network = (() => {
     )
       return null;
     const game = new Game(state);
+    if (!validNight(state)) return null;
     if (!validOutside(game)) return null;
     if (legacy) game.migratedLinks = obsolete.size;
     for (const n of state.nodes) {
+      if (n.kind === "radio" && game.radioLoad(n) && !game.uplink(n)) return null;
+      if (n.kind === "home" && game.parent(n)?.kind === "radio" && game.radioReserved(n)) return null;
+      if (n.kind === "home" && state.gone.includes(n.id)) return null;
       const peers = [];
       for (const edge of game.neighbors(n)) {
         // Validate the historic route before repatching the old client port.
@@ -2268,9 +3162,8 @@ const Network = (() => {
         (state.lastPenalty.home !== undefined && game.nodes.get(state.lastPenalty.home)?.kind !== "home") ||
         (state.lastPenalty.reason !== undefined &&
           !["removed", "full", "late", "timeout"].includes(state.lastPenalty.reason)) ||
-        !["パケットロス", "配達の遅延", "不正アクセス", ...TECH.map((t) => t[3])].includes(
-          state.lastPenalty.cause,
-        ))
+        typeof state.lastPenalty.cause !== "string" ||
+        /[<>&]/.test(state.lastPenalty.cause))
     )
       return null;
     state.events = [];
@@ -2327,6 +3220,7 @@ const Network = (() => {
       }
     }
     if (legacy || direct.size) game.refreshDefense();
+    restoreFlood(game);
     return game;
   }
   function fresh(sandbox = false) {
@@ -2338,6 +3232,7 @@ const Network = (() => {
     for (const n of [santa, router, home]) n.starter = true;
     g.connect(santa, router, 0.52, true);
     g.s.opening = true;
+    if (!sandbox) Object.assign(g.s, { guide: true, points: ALLOWANCE });
     return g;
   }
   return {
@@ -2350,19 +3245,27 @@ const Network = (() => {
     TECH,
     HAZARDS,
     ROUTING,
+    WORKS,
+    PLUGS,
+    MOVING_FEE,
     asName,
     region,
     AREA_W,
     AREA_H,
     HOMES_PER_AREA,
+    MAX_HOMES,
+    HOME_GAP,
+    FIRST_HOMES,
+    ALLOWANCE,
+    NIGHT,
+    GIFT_TIMES,
+    RUSH,
     COST,
-    goal,
     REWARD,
     ISP_FEE,
     LATE,
     TIMEOUT,
     RATE_WINDOW,
-    UNLOCK,
     X,
     Y,
     DT,
@@ -2371,6 +3274,7 @@ const Network = (() => {
     service,
     capacity,
     bandwidth,
+    radioRate,
     packets,
     wireBytes,
     portLimit,

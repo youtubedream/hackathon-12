@@ -85,7 +85,7 @@ const Reports = (() => {
     return `<h3 class="logTabs">${choose("report", "waiting", "配達待ち", panel === "waiting")}
       ${choose("report", "log", "配送ログ", panel === "log")}<b>${format(count)} ${unit}</b></h3>`;
   }
-  function eventText(e) {
+  function eventText(g, e) {
     const who = e.home ? "家 " + e.home : "配送網";
     if (e.type === "delivered")
       return `${who} → サンタ ${e.dst} → 到着　復路 ${e.hops} 区間・${e.seconds.toFixed(1)} 秒`;
@@ -106,14 +106,14 @@ const Reports = (() => {
             ? "送信待ち"
             : "機器 " + e.at + " で処理待ち")
       );
-    const source = e.by ? "FW " + e.by : Network.TECH[e.risk][0];
+    const source = e.by ? "FW " + e.by : g.s.security > e.risk ? Network.TECH[e.risk][0] : "トナカイの見回り";
     const result =
       e.type === "blocked"
         ? source + " で防御"
         : e.type === "mitigated"
           ? source + " で緩和"
           : (e.type === "limited" ? source + " で制限・" : "") +
-            (e.amount ? "評判 −" + e.amount : "回線が混雑");
+            (e.amount ? "評判 −" + e.amount : "にせの手紙で回線と待ち列が混雑");
     return `${who}　悪い子の${Network.HAZARDS[e.risk]}・${result}`;
   }
   function journal(g) {
@@ -133,7 +133,7 @@ const Reports = (() => {
                 : "circle-alert";
         const jump = g.s.ended || !e.home ? "disabled" : `data-jump="${e.home}"`;
         return `<button class="logEntry ${good ? "good" : "bad"}" ${jump}>${icon(glyph)}
-        <time>${ago(Math.floor(g.s.time - e.time))}</time><span>${eventText(e)}</span>
+        <time>${ago(Math.floor(g.s.time - e.time))}</time><span>${eventText(g, e)}</span>
         ${jump === "disabled" ? "" : icon("chevron-right")}</button>`;
       })
       .join("");
@@ -159,7 +159,7 @@ const Reports = (() => {
           const glyph =
             n.kind === "santa" ? "santa" : n.kind === "home" ? "cabin" : Network.devices[n.kind].icon;
           return `<li>
-        <button class="testLine" data-focus="${e.id}">${icon("wire")}回線 ${e.id}<span>${busy}/${Network.capacity(e)} 通行中</span><b>${transit.toFixed(2)} 秒</b></button>
+        <button class="testLine" data-focus="${e.id}">${e.medium === "radio" ? icon("tower") + "無線" : icon("wire") + "回線"} ${e.id}<span>${e.medium === "radio" ? Network.bandwidth(e) / 1000 + " kbps を共有" : busy + "/" + Network.capacity(e) + " 通行中"}</span><b>${transit.toFixed(2)} 秒</b></button>
         <button class="testNode" data-focus="${n.id}">${icon(glyph)}${Diagnostics.label(n)} ${n.id}<span>処理・待機 ${queued}</span><b>${work.toFixed(2)} 秒</b></button>
       </li>`;
         })
@@ -174,7 +174,7 @@ const Reports = (() => {
     const dns = !lookup
       ? ""
       : `<div class="lookupInfo">${icon("globe")} ${h.job}.santa.test
-      <span>${lookup.id ? "DNS " + lookup.id + (lookup.hit ? "・キャッシュ" : "") : "外部 DNS"}　${lookup.seconds.toFixed(2)} 秒</span></div>`;
+      <span>${lookup.id ? "DNS " + lookup.id + (lookup.hit ? "・キャッシュ" : "") : "遠くの DNS"}　${lookup.seconds.toFixed(2)} 秒</span></div>`;
     return (
       title("route", "配送テスト") +
       `<div class="testHeading"><span>${icon(h.job, h.job)}家 ${h.id} ・ ${Network.name(h.job)}</span><strong>${subtitle}</strong></div>
@@ -185,9 +185,9 @@ const Reports = (() => {
         <span>${test.areas.length ? "ISP 経由" : ""}</span>
       </div>${dns}
       <div class="probeNetwork">
-        <b>家　LAN ${h.lan + 1} ・ ${g.address(h)}/24</b>
-        ${rows.length ? `<b>サンタ　LAN ${rows.at(-1).n.lan + 1} ・ ${g.address(rows.at(-1).n)}/24</b>` : ""}
-        <span>家庭用ルーター内蔵${rows.length && g.homeForwarding(rows[0].e) ? " ・ 片道 0.10 秒（回線時間に含む）" : ""}</span>
+        <b>家　${g.address(h)}</b>
+        ${rows.length ? `<b>サンタ　${g.address(rows.at(-1).n)}</b>` : ""}
+        <span>家庭用ルーターと ONU を内蔵${rows.length && g.homeForwarding(rows[0].e) ? " ・ 片道 0.10 秒（回線時間に含む）" : ""}</span>
         <span>${Network.hw.accessHint(h, g.parent(h))}</span>
       </div>
       ${rows.length ? leg(rows, false) + leg(test.back, true) : ""}
@@ -207,7 +207,7 @@ const Reports = (() => {
                     `<button class="waitEntry${urgent ? " urgent" : ""}" ${g.s.ended ? "disabled" : `data-jump="${home.id}"`}>
             ${icon(home.job, home.job)}
             <b>家 ${home.id}</b>
-            <span>${multi ? "第" + (home.region + 1) + "地域" : Network.name(home.job)}</span>
+            <span>${multi ? townName(home.region) : Network.name(home.job)}</span>
             <span>${status[state]}</span>
             <strong>${Math.floor(age)} 秒</strong>
             ${g.s.ended ? "" : icon("chevron-right")}

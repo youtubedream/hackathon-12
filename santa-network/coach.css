@@ -1,0 +1,1145 @@
+/* Santa's advice, the night bar, gifts and the views from above. */
+#wireTip {
+  position: absolute;
+  z-index: 4;
+  transform: translateX(-50%);
+  padding: 5px 11px;
+  border-radius: 99px;
+  background: #07806e;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 720;
+  white-space: nowrap;
+  max-width: calc(100vw - 16px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+#wireTip.bad {
+  background: #a8332d;
+}
+.track.splicing .halo {
+  opacity: 1;
+  stroke-opacity: 0.6;
+}
+/* Dusk settles over the map only, below every label and control. */
+#sky {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(#1c3a78, #3a4f95 60%, #7a6aa8);
+  mix-blend-mode: multiply;
+  opacity: calc(var(--dark, 0) * 0.17);
+  transition: opacity 1s linear;
+}
+.finished #sky {
+  opacity: 0;
+}
+#night {
+  position: absolute;
+  left: 50%;
+  top: calc(var(--top) + 4px);
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: min(34vw, 430px);
+}
+#night > .icon {
+  width: 21px;
+  height: 21px;
+  color: #40568f;
+}
+#night > .icon:last-child {
+  color: #e39a18;
+}
+#night .track {
+  position: relative;
+  flex: 1;
+  height: 8px;
+  border-radius: 4px;
+  background: #d3dfe4;
+}
+#night .track > * {
+  position: absolute;
+  font-style: normal;
+}
+#night .gone {
+  left: 0;
+  top: 0;
+  bottom: 0;
+  border-radius: 4px;
+  background: #5670b4;
+}
+#night .busy {
+  top: 0;
+  bottom: 0;
+  background: repeating-linear-gradient(115deg, #ef8a55 0 4px, #f6b48d 4px 7px);
+}
+.rush #night .busy {
+  box-shadow: 0 0 0 2px #ef8a5588;
+}
+#night :is(.present, .foe) {
+  top: 50%;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #fff;
+  transform: translate(-50%, -50%);
+  box-shadow: 0 0 0 1.5px #b9cad0;
+}
+#night .present .icon {
+  width: 15px;
+  height: 15px;
+  color: #d98f08;
+}
+#night .present.taken {
+  opacity: 0.45;
+}
+#night .foe {
+  box-shadow: 0 0 0 1.5px #8a3fae;
+  transition: left 0.4s;
+}
+#night .foe .icon {
+  width: 15px;
+  height: 15px;
+  color: #8a3fae;
+}
+#clock {
+  top: 13px;
+  transform: translateX(-50%);
+  font-size: 14px;
+  font-weight: 760;
+  color: #34487d;
+}
+#coach {
+  position: absolute;
+  z-index: 3;
+  left: 50%;
+  top: calc(var(--top) + 2px);
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: max-content;
+  max-width: min(520px, calc(100vw - 24px));
+  padding: 10px 16px 10px 10px;
+  background: #fff;
+  border-radius: 14px;
+  box-shadow: 0 3px 14px #1f303a2e, 0 0 0 1px #1f303a1c;
+  font-size: 15px;
+  line-height: 1.55;
+}
+#night:not([hidden]) ~ #coach {
+  top: calc(var(--top) + 44px);
+  max-width: min(460px, calc(100vw - 24px));
+  font-size: 14px;
+}
+#coach .face {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  background: #324d5b;
+}
+#coach .face .icon {
+  width: 34px;
+  height: 34px;
+}
+#coach > button {
+  align-self: flex-start;
+  width: 30px;
+  height: 30px;
+  margin: -3px -8px 0 auto;
+  color: var(--muted);
+}
+#coach > button .icon {
+  width: 17px;
+  height: 17px;
+}
+#night:not([hidden]) ~ #notice,
+#night:not([hidden]) ~ #risk {
+  top: calc(var(--top) + 46px);
+}
+/* Messages start where the advice ends, however many lines it takes. */
+#coach#coach:not([hidden]) ~ :is(#notice, #risk) {
+  top: var(--advice, calc(var(--top) + 134px));
+}
+@keyframes point {
+  50% {
+    box-shadow: inset 0 0 0 3px #ffca59, 0 0 0 7px #ffca5966;
+  }
+}
+.pointed {
+  box-shadow: inset 0 0 0 3px #ffca59, 0 0 0 2px #ffca59 !important;
+  animation: point 1.3s ease-in-out infinite !important;
+  z-index: 1;
+}
+@keyframes look {
+  50% {
+    opacity: 0.35;
+  }
+}
+.lookHere {
+  animation: look 1.2s ease-in-out infinite;
+}
+#giftWaiting {
+  position: absolute;
+  z-index: 2;
+  left: var(--pad);
+  top: calc(var(--top) + 104px);
+  height: 40px;
+  padding: 0 15px 0 10px;
+  border-radius: 99px;
+  background: #c93a35;
+  color: #fff;
+  font-size: 14px;
+  font-weight: 740;
+}
+#growth.full :is(#ticks, .goalcount, [data-icon]) {
+  display: none;
+}
+/* The palette: a part and, in its corner, what it is. */
+.ware {
+  position: relative;
+  display: flex;
+}
+.ware > button:first-child {
+  flex: 1;
+}
+#dock .ware .about {
+  position: absolute;
+  right: 0;
+  top: 0;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  justify-content: center;
+  min-width: 0;
+  min-height: 0;
+  background: none;
+  color: #c4d5dc;
+  font-size: 13px;
+  font-weight: 800;
+  font-style: normal;
+  line-height: 1;
+}
+#dock .ware .about::before {
+  content: "";
+  position: absolute;
+  inset: 5px;
+  border: 1.5px solid currentColor;
+  border-radius: 50%;
+}
+#dock .ware .about:is(:hover, :focus-visible) {
+  color: #fff;
+  background: #ffffff1f;
+}
+#partInfo p b {
+  margin-bottom: 1px;
+}
+/* Research by holding a node. The ring is its own progress. */
+.medal .charge {
+  position: absolute;
+  inset: -17%;
+  width: 134%;
+  height: 134%;
+  transform: none;
+  fill: none;
+  opacity: 0;
+  pointer-events: none;
+}
+.medal .charge circle {
+  stroke: #ffb52e;
+  stroke-width: 7;
+  stroke-dasharray: var(--charge, 0) 1;
+}
+.techNode {
+  touch-action: manipulation;
+  -webkit-touch-callout: none;
+}
+.techNode.charging .charge {
+  opacity: 1;
+}
+.holdHint {
+  display: block;
+  margin-top: 8px;
+  font-size: 11.5px;
+  color: var(--muted);
+  font-weight: 600;
+}
+/* Gifts and the morning report share one card style. */
+dialog:is([data-view="gift"], [data-view="dawn"]) {
+  width: min(560px, calc(100vw - 24px));
+  max-height: calc(100dvh - 24px);
+  padding: 26px 28px;
+  border-radius: 16px;
+  text-align: center;
+  overflow: auto;
+}
+dialog:is([data-view="gift"], [data-view="dawn"]) h2 {
+  display: block;
+  font-size: 24px;
+  line-height: 1.35;
+}
+.kicker {
+  display: block;
+  font-size: 13px;
+  color: var(--muted);
+}
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 9px;
+  margin-top: 19px;
+}
+.choices button {
+  min-height: 46px;
+  padding: 0 18px;
+  border-radius: 10px;
+  background: #e3ebed;
+  font-size: 14px;
+  width: auto;
+  margin: 0;
+  border: 0;
+}
+.choices .primary {
+  background: var(--safe);
+  color: #fff;
+}
+.gifts {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 11px;
+  margin-top: 18px;
+}
+.gifts button {
+  flex-direction: column;
+  gap: 7px;
+  padding: 19px 12px 16px;
+  border-radius: 13px;
+  background: #fbefe4;
+  transition: transform 0.14s;
+}
+.gifts .icon {
+  width: 46px;
+  height: 46px;
+  color: #c93a35;
+}
+.gifts b {
+  font-size: 15px;
+}
+.gifts small {
+  text-wrap: balance;
+  word-break: auto-phrase;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: #6c5747;
+}
+.later {
+  margin-top: 14px;
+  min-height: 40px;
+  padding: 0 14px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.dawnSky {
+  margin: -26px -28px 16px;
+  padding: 24px 0 14px;
+  background: linear-gradient(#f7c98f, #fdeecf);
+}
+.dawnSky .icon {
+  width: 62px;
+  height: 62px;
+  color: #ef8d1c;
+}
+.rank {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  margin: 14px auto 4px;
+  text-align: left;
+}
+.rank b {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 78px;
+  height: 78px;
+  border-radius: 50%;
+  background: #6b828c;
+  color: #fff;
+  font-size: 46px;
+  font-weight: 860;
+  line-height: 1;
+}
+.rank[data-rank="S"] b {
+  background: #d98b0a;
+}
+.rank[data-rank="A"] b {
+  background: #c93a35;
+}
+.rank[data-rank="B"] b {
+  background: #07806e;
+}
+.rank p {
+  max-width: 19em;
+  font-size: 14.5px;
+  line-height: 1.6;
+}
+.tally {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  margin-top: 15px;
+}
+.tally span {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  padding: 9px 4px;
+  border-radius: 10px;
+  background: #edf3f4;
+}
+.tally b {
+  font-size: 20px;
+}
+.tally small {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+@media (hover: hover) {
+  .gifts button:hover {
+    transform: translateY(-4px);
+  }
+  .choices button:hover {
+    filter: brightness(0.94);
+  }
+}
+#debug {
+  position: absolute;
+  z-index: 6;
+  left: 10px;
+  top: 150px;
+  width: 292px;
+  max-height: calc(100dvh - 170px);
+  overflow: auto;
+  background: #fffbe8;
+  border: 2px solid #d9a400;
+  border-radius: 8px;
+  font-size: 12.5px;
+  user-select: text;
+}
+#debug:not([open]) {
+  width: auto;
+}
+#debug summary {
+  padding: 7px 11px;
+  cursor: pointer;
+  font-weight: 760;
+}
+#debug .values {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  padding: 3px 11px 8px;
+}
+#debug input {
+  width: 62px;
+  height: 28px;
+  padding: 0 5px;
+  border: 1px solid #b9a968;
+  border-radius: 4px;
+  background: #fff;
+  cursor: text;
+}
+#debug button {
+  min-height: 29px;
+  padding: 0 9px;
+  border-radius: 5px;
+  background: #263944;
+  color: #fff;
+}
+.debugButtons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 0 11px;
+}
+#debug .kept {
+  margin: 7px 11px;
+  color: #6b5a1c;
+}
+.debugTable {
+  padding: 0 11px 11px;
+}
+.debugTable table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.debugTable :is(td, th) {
+  text-align: left;
+  padding: 3px 4px;
+  border-top: 1px solid #ead98f;
+  font-weight: 600;
+}
+.debugTable tr[data-focus-node] {
+  cursor: pointer;
+}
+@media (max-width: 1080px) {
+  #night {
+    top: calc(var(--top) + 74px);
+    width: min(56vw, 430px);
+  }
+  #night:not([hidden]) ~ #coach {
+    top: calc(var(--top) + 112px);
+  }
+  #night:not([hidden]) ~ :is(#notice, #risk) {
+    top: calc(var(--top) + 114px);
+  }
+}
+@media (max-width: 650px) {
+  #coach {
+    top: calc(var(--top) + 74px);
+    width: calc(100vw - 20px);
+    font-size: 14px;
+    padding: 9px 12px 9px 9px;
+    gap: 10px;
+  }
+  #coach .face {
+    width: 40px;
+    height: 40px;
+  }
+  #night {
+    top: calc(var(--top) + 72px);
+    width: calc(100vw - 40px);
+  }
+  #night:not([hidden]) ~ #coach {
+    top: calc(var(--top) + 108px);
+  }
+  #giftWaiting {
+    left: 12px;
+    top: auto;
+    bottom: calc(var(--bottom) + 206px);
+  }
+  dialog:is([data-view="gift"], [data-view="dawn"]) {
+    padding: 20px 16px;
+  }
+  .gifts {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+  .gifts button {
+    display: grid;
+    grid-template-columns: 46px 1fr;
+    text-align: left;
+    padding: 11px 14px;
+    column-gap: 13px;
+    row-gap: 0;
+  }
+  .gifts .icon {
+    grid-row: span 2;
+    width: 38px;
+    height: 38px;
+  }
+  .choices button {
+    flex: 1 1 40%;
+  }
+  .choices .primary {
+    flex-basis: 100%;
+  }
+  .dawnSky {
+    margin: -20px -16px 12px;
+  }
+  .tally {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+@media (max-height: 520px) and (orientation: landscape) {
+  #coach {
+    top: 6px;
+    font-size: 13px;
+    max-width: min(400px, 46vw);
+    padding: 6px 10px 6px 6px;
+  }
+  #coach .face {
+    width: 34px;
+    height: 34px;
+  }
+  #night {
+    top: 8px;
+    left: 54%;
+    width: 27vw;
+  }
+  #night:not([hidden]) ~ #coach {
+    top: 48px;
+  }
+}
+@media (max-height: 520px) and (max-width: 700px) and (orientation: landscape) {
+  #income {
+    display: none;
+  }
+  #night {
+    left: 63.5%;
+    width: 28vw;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pointed,
+  .lookHere {
+    animation: none !important;
+  }
+}
+/* Climbing out of the town: the usual haze closes, then opens on a winter Earth. */
+#globe {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+  touch-action: none;
+}
+#globe:active {
+  cursor: grabbing;
+}
+#frost::after {
+  content: "";
+  position: absolute;
+  inset: -30%;
+  opacity: var(--haze, 0);
+  transform: scale(calc(1.5 - var(--drift, 0) * 0.7));
+  background:
+    radial-gradient(ellipse 30% 22% at 32% 38%, #fff, transparent),
+    radial-gradient(ellipse 34% 24% at 68% 58%, #fff, transparent),
+    radial-gradient(ellipse 26% 20% at 58% 30%, #eaf2f5, transparent),
+    radial-gradient(ellipse 30% 20% at 36% 68%, #e6f0f4, transparent),
+    #f6f9f8;
+}
+#frost {
+  overflow: hidden;
+}
+.onGlobe :is(#dock, #growth, #trafficLog, #coach, #hint, .help, #risk, #giftWaiting, #townOffer) {
+  visibility: hidden !important;
+  pointer-events: none;
+}
+.onGlobe #frost {
+  background: none;
+}
+#orbit {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--bottom) + 4px);
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  white-space: nowrap;
+}
+#orbit[hidden] {
+  display: none;
+}
+#orbit b {
+  display: block;
+  font-size: 18px;
+  letter-spacing: 0.04em;
+}
+#orbit span {
+  font-size: 13px;
+}
+#orbit p > span {
+  color: #4a626e;
+}
+#orbit i {
+  margin-left: 14px;
+  font-style: normal;
+  font-size: 13px;
+  color: #4a626e;
+}
+#orbit i::before {
+  content: "";
+  display: inline-block;
+  width: 17px;
+  height: 2.5px;
+  margin-right: 6px;
+  vertical-align: 4px;
+  border-radius: 2px;
+  background: #f0a51f;
+}
+#orbit button {
+  gap: 8px;
+  height: 46px;
+  padding: 0 19px 0 15px;
+  border-radius: 99px;
+  background: var(--deep);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 740;
+}
+#orbit button:hover {
+  background: var(--slot);
+}
+/* A part put on top of another takes its place and its cables. */
+#stations .covered {
+  opacity: 0.22;
+}
+.track.severed .rail {
+  stroke: #d8322c;
+  stroke-dasharray: 0.045 0.03;
+}
+.track.severed .motion {
+  display: none;
+}
+#stations .evicted .body {
+  filter: grayscale(0.7);
+}
+/* A base station's cell. Quiet until it, or one of its houses, is looked at. */
+.cell {
+  opacity: 0.75;
+}
+.cell.online {
+  opacity: 0.4;
+}
+.cell:is(.selected, .placing) {
+  opacity: 1;
+}
+.far .cell:not(.selected, .placing) {
+  opacity: 0.2;
+}
+.track.air > path:nth-child(2),
+.track.air .halo,
+.track.air .motion {
+  display: none;
+}
+.track.air .rail {
+  stroke-width: calc(var(--line) * 0.62);
+  opacity: 0.62;
+}
+.track.air:is(.selected, :focus-visible, :hover) .rail {
+  opacity: 1;
+}
+/* The region on one sheet, straight from above. */
+#atlas {
+  position: absolute;
+  inset: 0;
+}
+#atlas[hidden] {
+  display: none;
+}
+#atlas canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+#atlas .signs {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+#atlas .signs > * {
+  position: absolute;
+  left: 0;
+  top: 0;
+}
+#atlas .signs > i {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: #ffffffb8;
+  color: #6b828c;
+}
+#atlas .signs button {
+  pointer-events: auto;
+  display: grid;
+  grid-template-columns: auto auto;
+  place-content: center;
+  align-items: center;
+  gap: 0 10px;
+  min-height: 40px;
+  padding: 6px 16px;
+  border-radius: 12px;
+  background: #223947f0;
+  color: #fff;
+  box-shadow: 0 3px 12px #1f303a4d;
+  white-space: nowrap;
+}
+#atlas .signs button:hover {
+  background: #17303d;
+}
+#atlas .signs b {
+  font-size: 16px;
+}
+#atlas .signs span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 14px;
+  font-weight: 740;
+}
+#atlas .signs button .icon {
+  width: 16px;
+  height: 16px;
+}
+#atlas .signs em {
+  grid-column: 1 / -1;
+  font-style: normal;
+  font-size: 13px;
+  font-weight: 740;
+}
+#atlas .signs .issue {
+  background: #b92c27f2;
+}
+/* Small plots leave room for a name only. The whole plot can be pressed. */
+@media (max-width: 650px), (max-height: 520px) {
+  #atlas .signs button {
+    gap: 0 6px;
+    min-height: 25px;
+    padding: 2px 8px;
+    border-radius: 8px;
+  }
+  #atlas .signs b {
+    font-size: 12px;
+  }
+  #atlas .signs span {
+    font-size: 12px;
+  }
+  #atlas .signs :is(span .icon, em) {
+    display: none;
+  }
+}
+#atlas nav {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--bottom) + 4px);
+  transform: translateX(-50%);
+  display: flex;
+  gap: 10px;
+}
+#atlas nav button {
+  gap: 8px;
+  height: 46px;
+  padding: 0 19px 0 15px;
+  border-radius: 99px;
+  background: var(--deep);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 740;
+  white-space: nowrap;
+}
+#atlas nav button:hover {
+  background: var(--slot);
+}
+/* Where the part being moved still stands. */
+.lifted {
+  opacity: 0.3;
+}
+/* On or off: does a new part plug itself in? */
+[data-act="auto"] {
+  gap: 7px;
+}
+[data-act="auto"] b {
+  margin-left: -7px;
+  font-weight: inherit;
+}
+[data-act="auto"][hidden] {
+  display: none;
+}
+[data-act="auto"] i {
+  position: relative;
+  width: 32px;
+  height: 18px;
+  border-radius: 9px;
+  background: #8ea0a8;
+}
+[data-act="auto"] i::after {
+  content: "";
+  position: absolute;
+  left: 2px;
+  top: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform 0.12s;
+}
+[data-act="auto"][aria-checked="true"] i {
+  background: #1a9c78;
+}
+[data-act="auto"][aria-checked="true"] i::after {
+  transform: translateX(14px);
+}
+#autoWire {
+  width: 100%;
+  min-height: 38px;
+  margin-top: 2px;
+  background: var(--slot);
+  font-size: 13px;
+}
+#autoWire .icon {
+  width: 20px;
+  height: 20px;
+}
+@media (min-width: 581px) {
+  #hardware:has(#autoWire:not([hidden])) {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: stretch;
+  }
+  #hardware #deviceList {
+    grid-column: 1 / -1;
+  }
+  #hardware #autoWire {
+    width: auto;
+    padding: 0 16px;
+  }
+}
+#hardware[hidden] {
+  display: none !important;
+}
+/* Several towns at once: what is chosen, and the station to put there. */
+#fleet {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--bottom) + 58px);
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: max-content;
+  max-width: calc(100vw - 16px);
+  padding: 7px 7px 7px 18px;
+  border-radius: 17px;
+  background: #fffffff5;
+  box-shadow: 0 3px 14px #1f303a45;
+}
+#fleet[hidden],
+#fleet [hidden] {
+  display: none;
+}
+#fleet p {
+  flex: 1 1 auto;
+  margin: 0;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 640;
+  line-height: 1.45;
+}
+#fleet p em {
+  color: #b92c27;
+  font-style: normal;
+  font-weight: 740;
+}
+#fleet p small {
+  display: block;
+  color: #b92c27;
+  font-size: 12px;
+}
+#fleet div {
+  display: flex;
+  gap: 6px;
+}
+#fleet button {
+  gap: 7px;
+  min-width: 40px;
+  height: 42px;
+  padding: 0 13px;
+  border-radius: 11px;
+  background: #e4edf0;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 740;
+  white-space: nowrap;
+  touch-action: none;
+}
+#fleet button:hover:enabled {
+  background: #d6e3e8;
+}
+#fleet button:disabled {
+  opacity: 0.45;
+}
+#fleet [data-fleet="radio"] {
+  background: #2778b5;
+  color: #fff;
+  cursor: grab;
+}
+#fleet [data-fleet="radio"]:hover:enabled {
+  background: #1f6699;
+}
+#fleet [data-fleet="radio"][aria-pressed="true"] {
+  box-shadow: 0 0 0 3px #f0a92d;
+}
+#fleet [data-fleet="build"] {
+  background: #08785c;
+  color: #fff;
+}
+#fleet [data-fleet="clear"] {
+  padding: 0;
+}
+#atlas .signs.tight button {
+  min-height: 24px;
+  padding: 2px 3px;
+}
+#atlas .signs.tight b {
+  font-size: 11px;
+}
+#atlas .signs.tight :is(span, em, b .icon) {
+  display: none;
+}
+#atlas .signs .picked {
+  background: #1f6fae;
+}
+#atlas .signs b .icon {
+  margin-right: 6px;
+  vertical-align: -2px;
+}
+@media (max-width: 380px) {
+  #fleet {
+    padding: 6px;
+  }
+  #fleet div {
+    gap: 4px;
+  }
+  #fleet button {
+    gap: 5px;
+    padding: 0 7px !important;
+    font-size: 12px;
+  }
+}
+/* The names make room for the spot that is being chosen. */
+#atlas.aiming .signs > * {
+  opacity: 0.3;
+  pointer-events: none;
+}
+@media (max-width: 760px) {
+  #fleet {
+    flex-direction: column;
+    gap: 6px;
+    width: calc(100vw - 16px);
+    padding: 8px;
+    text-align: center;
+  }
+  #fleet p {
+    font-size: 13px;
+  }
+  #fleet button {
+    padding: 0 11px;
+  }
+  #fleet [data-act="auto"] b {
+    display: none;
+  }
+  #fleet:has([data-fleet="build"]:not([hidden])) [data-act="auto"] {
+    display: none;
+  }
+}
+/* A phone on its side is short of height, not of width. */
+@media (max-width: 760px) and (max-height: 519px) {
+  #fleet {
+    flex-direction: row;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 6px 6px 6px 14px;
+    text-align: left;
+  }
+  #fleet p {
+    font-size: 12px;
+    line-height: 1.35;
+  }
+  #fleet:has([data-fleet="build"]:not([hidden])) [data-fleet="radio"] b {
+    display: none;
+  }
+}
+.onAtlas :is(#dock, #growth, #trafficLog, #coach, #hint, .help, .zoom, #risk, #giftWaiting, #townOffer, #orbit) {
+  visibility: hidden !important;
+  pointer-events: none;
+}
+.onAtlas #frost {
+  background: none;
+}
+/* The map button is a corner of that same view. */
+.zoom #areaMap {
+  position: relative;
+  width: 54px;
+  height: 50px;
+  margin-right: 7px;
+  padding: 0;
+  border-radius: 13px;
+  background: #c3d2da;
+  box-shadow: 0 0 0 2px #fff, 0 2px 9px #1f303a4a;
+  transition: transform 0.16s;
+}
+.zoom #areaMap:hover {
+  transform: translateY(-2px) scale(1.05);
+}
+#areaMap svg {
+  width: 100%;
+  height: 100%;
+}
+#areaMap .later {
+  fill: #ffffff59;
+  stroke: #8fa9b5;
+  stroke-width: 1;
+  stroke-dasharray: 2.4 2;
+}
+#areaMap .town {
+  fill: #fff;
+  stroke: #3f9c86;
+  stroke-width: 1.6;
+}
+#areaMap .roof {
+  fill: #3f7f72;
+}
+#areaMap .poor {
+  fill: var(--red);
+}
+#areaMap.issue::after {
+  content: attr(data-count);
+  position: absolute;
+  font-weight: 800;
+  right: -9px;
+  top: -9px;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 10px;
+  background: var(--red);
+  color: #fff;
+  font-size: 12px;
+  line-height: 20px;
+  text-align: center;
+  box-shadow: 0 0 0 2px #fff;
+}
+@media (max-width: 650px) {
+  .zoom #areaMap {
+    width: 46px;
+    height: 42px;
+    margin: 0 0 8px;
+  }
+  #areaMap.issue::after {
+    right: -5px;
+  }
+  #orbit {
+    bottom: calc(var(--bottom) + 10px);
+    left: 16px;
+    transform: none;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 9px;
+  }
+}
+/* Break Japanese sentences between phrases, not inside a word. */
+#coach,
+#townOffer p,
+#modal :is(p, small, .rank) {
+  word-break: auto-phrase;
+}

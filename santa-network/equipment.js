@@ -1,28 +1,10 @@
 "use strict";
 // The editor, simulation and save validator share these port and pairing rules.
-// "region" is the site on the map. IXs are transparent and a transit AS has its
-// own logical AS number, independent of the site where its symbol was placed.
+// One rule everywhere: a router joins different networks inside a town, an ISP
+// carries traffic out of it. "region" is the town on the map. An IX is
+// transparent and a transit AS has its own logical AS number.
 const Equipment = (() => {
-  const stages = [
-    ["最初の往復", "家を拠点ルーターにつなぎ、別の LAN のサンタへ手紙を送ろう"],
-    ["中継網", "家からルーターに線を引き、配達を増やそう"],
-    ["網どうしの接続", "別の LAN の家はルーターへ。注文に合うサンタを用意しよう"],
-    ["広域網", "家はルーター内蔵。家から ISP へつなぎ、ISP 同士を接続しよう"],
-    ["光回線とデータセンター", "光の地域は家 → ONU → OLT → ISP とつなごう"],
-  ];
-  const stage = (s) =>
-    s.sandbox && !s.opening
-      ? 5
-      : s.regions >= 3
-        ? 5
-        : s.regions >= 2
-          ? 4
-          : s.delivered >= 6
-            ? 3
-            : s.delivered >= 3
-              ? 2
-              : 1;
-  const node = (label, icon, color, cost, ports, increment, seconds, unlock, hint) => ({
+  const node = (label, icon, color, cost, ports, increment, seconds, hint, retired = false) => ({
     label,
     icon,
     color,
@@ -30,31 +12,42 @@ const Equipment = (() => {
     ports,
     increment,
     seconds,
-    unlock,
     hint,
+    retired,
   });
+  // Retired kinds load from older saves but are never offered. A border
+  // router is a router, an access relay is a switch, and every house already
+  // contains its ONU together with the home router.
   const devices = {
     router: node(
       "ルーター",
-      "routerfill",
+      "crossroads",
       "#273944",
       40,
       6,
       3,
       0.22,
-      2,
-      "サンタと LAN ケーブルで接続します。複数のサンタで1台を共有できます。",
+      "ちがうネットワークどうしをつなぎ、宛先を見て送り先を決めます。",
     ),
-    relay: node(
-      "中継点",
-      "split",
-      "#936016",
-      20,
-      5,
+    switch: node(
+      "スイッチ",
+      "network",
+      "#7452ac",
+      25,
+      8,
+      4,
+      0.08,
+      "たくさんの線を1本にまとめます。ルーターの口が足りないときに。",
+    ),
+    radio: node(
+      "基地局",
+      "tower",
+      "#2778b5",
+      45,
+      7,
       2,
-      0.32,
-      2,
-      "LAN 内で家を束ねるスイッチです。別の LAN へはルーターが必要です。",
+      0.12,
+      "電波の届く家を自動でつなぎます。線は、基地局から先の1本だけ。",
     ),
     firewall: node(
       "FW",
@@ -64,8 +57,7 @@ const Equipment = (() => {
       2,
       0,
       0.15,
-      3,
-      "経路上のファイアウォールです。悪い子の手紙を制限・遮断します。",
+      "通り道に置くと、悪い子の大量の手紙を見分けて捨てます。",
     ),
     dns: node(
       "DNS",
@@ -75,19 +67,7 @@ const Equipment = (() => {
       1,
       0,
       0.16,
-      3,
-      "経路上の機器につなぎ、サンタの名前を引きます。通信の保護は TLS です。",
-    ),
-    switch: node(
-      "DCスイッチ",
-      "network",
-      "#7452ac",
-      65,
-      8,
-      4,
-      0.08,
-      3,
-      "拠点のサンタを束ねます。PC の増設と配線をまとめて行えます。",
+      "サンタの名前から住所（IP）を調べ、30秒おぼえておきます。",
     ),
     isp: node(
       "ISP",
@@ -97,148 +77,142 @@ const Equipment = (() => {
       9,
       4,
       0.13,
+      "町の家が加入する通信会社。町の外へは ISP どうしをつなぎます。",
+    ),
+    olt: node(
+      "OLT",
+      "list-ordered",
+      "#097d91",
+      50,
+      10,
       4,
-      "複数の家が加入できます。別の ISP とは直接、または IX で接続します。",
+      0.09,
+      "家を光回線でまとめて ISP へ。遠い家ほど速くなります。",
+    ),
+    ix: node(
+      "IX",
+      "cable",
+      "#16845e",
+      60,
+      6,
+      3,
+      0.06,
+      "たくさんの ISP が1か所で直接つながる場所。BGP-4 が必要です。",
     ),
     transit: node(
-      "中継AS",
+      "上位ISP",
       "map",
       "#7856a2",
       55,
       6,
       3,
       0.24,
-      4,
-      "広い範囲を中継する別の AS です。通過には BGP-4 の研究が必要です。",
+      "はなれた ISP の間を運んでくれる大きな通信会社。BGP-4 が必要です。",
     ),
-    ix: node(
-      "IX",
-      "cable",
-      "#16845e",
-      95,
-      6,
-      3,
-      0.06,
-      4,
-      "異なる ISP 同士の交換点です。同じ地域でも接続できます。",
-    ),
-    border: node(
-      "DC境界R",
-      "ethernet-port",
-      "#37628c",
-      75,
-      8,
-      4,
-      0.1,
-      4,
-      "データセンターの入口です。ISP から FW や DC スイッチへつなぎます。",
-    ),
-    onu: node(
-      "ONU",
-      "wifi",
-      "#097d91",
-      25,
-      2,
-      0,
-      0.05,
-      5,
-      "片側に家（ルーター内蔵）、もう片側に OLT をつなぎます。",
-    ),
-    olt: node(
-      "OLT",
-      "list-ordered",
-      "#097d91",
-      80,
-      10,
-      4,
-      0.09,
-      5,
-      "複数の ONU から来た光回線を束ね、ISP へ送ります。",
-    ),
+    relay: node("中継点", "split", "#936016", 20, 5, 2, 0.32, "家の線をまとめるスイッチです。", true),
+    border: node("DC境界R", "ethernet-port", "#37628c", 75, 8, 4, 0.1, "拠点の入口のルーターです。", true),
+    onu: node("ONU", "wifi", "#097d91", 25, 2, 0, 0.05, "家側の光回線の終端装置です。", true),
   };
   const device = (n) => !!n && Object.hasOwn(devices, n.kind);
   const gateway = (n) => ["router", "isp", "border"].includes(n.kind);
   const exchange = (n) => n.kind === "transit" || n.kind === "ix";
   const local = (n) => device(n) && !exchange(n) && n.kind !== "dns";
-  const access = (n) => ["router", "relay", "isp"].includes(n.kind);
-  // Each district has separate server and subscriber subnets from the first home.
+  const access = (n) => ["router", "relay", "switch", "isp", "olt"].includes(n.kind);
+  // Each town has separate server and subscriber address blocks.
   const lanFor = (n) => 2 * n.region + Number(n.kind === "home");
+  // Subscribers get an address from the shared ISP range (RFC 6598). Servers
+  // use the benchmarking range (RFC 2544), so neither is a real public host.
   const subnet = (n) => {
-    const number = n.lan + 2;
-    return "10." + (Math.floor(number / 256) % 256) + "." + (number % 256) + ".";
+    const home = n.lan % 2 === 1,
+      town = Math.floor(n.lan / 2) + 2;
+    return home
+      ? "100." + (64 + (Math.floor(town / 256) % 64)) + "." + (town % 256) + "."
+      : "198." + (18 + (Math.floor(town / 256) % 2)) + "." + (town % 256) + ".";
   };
+  // Fixed wireless access: one wired uplink, the other places are subscribers.
+  // Houses have a receiver built in, next to the router and the ONU.
+  const radioSlots = (n) => devices.radio.ports - 1 + devices.radio.increment * n.level;
+  const radioRange = (n) => 390 + n.level * 75;
+  const UPLINKS = ["router", "switch", "isp", "olt", "firewall", "relay", "border"];
+  const radioGuide = (n) => "基地局 → " + (n.region ? "この町の ISP" : "ルーター");
   const sameLan = (a, b) => a.region === b.region && a.lan !== undefined && a.lan === b.lan;
-  const optical = (home) => home.region >= 2;
   function accessHint(home, parent) {
-    if (optical(home) || parent?.kind === "onu") return "家 → ONU → OLT → ISP";
-    if (parent?.kind === "isp") return "家（家庭用ルーター内蔵）→ ISP " + parent.id;
-    if (home.region) return "家（家庭用ルーター内蔵）→ ISP";
-    return "家 → 拠点ルーター → サンタ";
+    if (parent?.kind === "radio") return "家 → 電波 → " + radioGuide(parent);
+    if (parent?.kind === "olt" || parent?.kind === "onu") return "家 → OLT（光回線）→ ISP";
+    if (parent?.kind === "isp") return "家 → ISP " + parent.id;
+    if (home.region) return "家 → この町の ISP";
+    return "家 → ルーター → サンタ";
   }
   // State along the client-to-service path, also used when checking the
-  // transpose for replies. A switch or a firewall cannot route a subnet.
+  // transpose for replies. A switch or a firewall cannot route a subnet, and
+  // an ISP hands traffic to the router in front of the servers.
+  // 0: subscriber side, 1: past the server router, 2: in an ISP, 3: both.
   function accessStep(home, state, from, to) {
-    // Every home terminates its own WAN line. A local switch cannot
-    // replace the gateway of the server LAN or bridge an optical uplink.
     if (state === 0 && (to.kind === "router" || to.kind === "border")) return 1;
-    if (to.kind === "isp") {
-      if (state === 3) return -1;
-      if (state < 2 && optical(home) && from.kind !== "olt") return -1;
-      return 2;
-    }
+    if (to.kind === "isp") return state === 3 ? -1 : 2;
     if (state === 2 && (to.kind === "border" || to.kind === "router")) return 3;
-    if (to.kind === "santa") {
-      if (state === 0) return -1;
-      if ((home.region || state >= 2) && state !== 3) return -1;
-    }
+    if (to.kind === "santa" && state !== 1 && state !== 3) return -1;
     return state;
   }
-  // Stage numbers describe the map. Equipment follows the problems encountered.
-  const allowed = (s, kind) => s.sandbox || (kind === "router" ? s.delivered >= 3 : !!s.discovered[kind]);
+  // Equipment follows the problems encountered.
+  const allowed = (s, kind) =>
+    !devices[kind]?.retired &&
+    (s.sandbox ||
+      !!s.discovered[kind] ||
+      (kind === "router" && (!!s.discovered.build || s.spares?.router > 0)));
   const portLimit = (n) => {
     const spec = devices[n.kind];
     return spec ? spec.ports + spec.increment * n.level + Number(!!n.wanPort) : 1;
   };
   function pairError(a, b) {
     if (exchange(a) || exchange(b)) {
-      if ((exchange(a) ? b : a).kind !== "isp") return "IX・中継 AS は各地域の ISP へつなぎます";
+      if ((exchange(a) ? b : a).kind !== "isp") return "IX と上位 ISP には、各町の ISP をつなぎます";
       return "";
     }
     if (a.region !== b.region && (a.kind !== "isp" || b.kind !== "isp"))
-      return "同じ地域の設備へ。地域をまたぐ回線は ISP 同士でつなぎます";
+      return "町をまたぐ線は ISP どうしだけが引けます";
     const has = (kind) => a.kind === kind || b.kind === kind;
     const mate = (kind) => (a.kind === kind ? b : a);
+    if (has("radio")) {
+      const site = a.kind === "radio" ? a : b,
+        peer = mate("radio");
+      if (peer.kind === "home")
+        return Math.hypot(peer.x - site.x, peer.y - site.y) <= radioRange(site) ? "" : "電波が届きません。近くに基地局を置くか、線でつなぎましょう";
+      return UPLINKS.includes(peer.kind) ? "" : radioGuide(site) + " の順につなぎます";
+    }
     if (has("onu"))
-      return ["home", "router", "olt"].includes(mate("onu").kind)
-        ? ""
-        : "ONU は家またはルーターと OLT の間に置きます";
-    if (has("olt")) return mate("olt").kind === "isp" ? "" : "OLT は ONU と ISP の間に置きます";
+      return ["home", "router", "olt"].includes(mate("onu").kind) ? "" : "ONU は家と OLT の間に置きます";
+    if (has("olt")) return ["isp", "home"].includes(mate("olt").kind) ? "" : "OLT は家と ISP の間に置きます";
     if (has("dns"))
       return local(mate("dns")) && mate("dns").kind !== "firewall"
         ? ""
-        : "DNS をルーターやスイッチにつないでください";
+        : "DNS はルーターかスイッチ、ISP につなぎます";
     if (has("home")) {
       const peer = mate("home");
-      const home = a.kind === "home" ? a : b;
+      if (peer.kind === "home") return "家どうしはつなげません。ルーターへ線を引きましょう";
       if (peer.kind === "santa")
-        return "家とサンタは別 LAN です。" + accessHint(home) + " の順につなぎましょう";
-      if (peer.kind === "isp" && optical(home)) return "光回線の家は ONU → OLT → ISP の順につなぎます";
-      return access(peer) || peer.kind === "firewall"
-        ? ""
-        : "この設備には家を直接つなげません。" + accessHint(home);
+        return "家とサンタは別々のネットワーク。あいだにルーターが必要です";
+      return access(peer) || peer.kind === "firewall" ? "" : "この設備には家をつなげません";
     }
-    if (has("isp") && !["router", "border", "isp"].includes(mate("isp").kind))
-      return "ISP から拠点への入口にルーターか DC 境界 R を置きます";
-    if (has("santa") && !local(mate("santa"))) return "サンタ同士はスイッチを介してつなぎます";
+    if (has("isp") && !["router", "border", "isp", "switch", "relay"].includes(mate("isp").kind))
+      return "ISP とサンタの間には、入口になるルーターが必要です";
+    if (has("santa") && !local(mate("santa"))) return "サンタどうしはスイッチを使ってつなぎます";
     return "";
   }
   function socketError(n, peer, neighbors) {
+    if (n.kind === "radio") {
+      const homes = neighbors.filter((v) => v.kind === "home").length;
+      if (peer.kind !== "home") return neighbors.length > homes ? "基地局から先の線は1本だけです" : "";
+      return homes >= radioSlots(n) ? "基地局が満員です。強化するか、もう1つ置きましょう" : "";
+    }
     if (neighbors.length >= portLimit(n)) {
       const label = devices[n.kind]?.label;
-      if (n.kind === "santa") return "このサンタの LAN は接続済みです";
-      if (!label) return "接続済みです。先に回線を撤去してください";
+      if (n.kind === "santa") return "このサンタはもう接続ずみです";
+      if (!label) return "接続ずみです";
       return (
-        label + "のポートが満杯です" + (devices[n.kind].increment && n.level < 3 ? "。強化できます" : "")
+        label +
+        "の口が満杯です" +
+        (devices[n.kind].increment && n.level < 3 ? "。強化するかスイッチを足しましょう" : "")
       );
     }
     if (n.kind === "onu" && neighbors.some((v) => (v.kind === "olt") === (peer.kind === "olt")))
@@ -246,10 +220,14 @@ const Equipment = (() => {
     return "";
   }
   function medium(a, b) {
-    if ((a.kind === "onu" && b.kind === "olt") || (a.kind === "olt" && b.kind === "onu")) return "fiber";
+    const pair = [a.kind, b.kind];
+    if (pair.includes("radio")) return pair.includes("home") ? "radio" : pair.includes("olt") ? "fiber" : "trunk";
+    if (pair.includes("olt") && (pair.includes("onu") || pair.includes("home"))) return "fiber";
+    // The ordinary drop to a house is a copper pair, whatever it plugs into.
+    if (pair.includes("home")) return undefined;
     if (a.kind === "ix" || b.kind === "ix") return "peer";
     if (a.kind === "transit" || b.kind === "transit") return "transit";
-    if ([a, b].some((n) => ["border", "isp", "switch", "olt"].includes(n.kind))) return "trunk";
+    if (pair.some((kind) => ["border", "isp", "switch", "olt"].includes(kind))) return "trunk";
     return undefined;
   }
   function area(n) {
@@ -260,8 +238,6 @@ const Equipment = (() => {
   return {
     devices,
     device,
-    stages,
-    stage,
     gateway,
     exchange,
     local,
@@ -269,7 +245,9 @@ const Equipment = (() => {
     lanFor,
     subnet,
     sameLan,
-    optical,
+    radioSlots,
+    radioRange,
+    radioGuide,
     accessHint,
     accessStep,
     allowed,

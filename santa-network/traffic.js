@@ -20,15 +20,24 @@ const TrafficLog = (() => {
     timeout: Network.TIMEOUT + "秒以内に配達が完了しませんでした。",
   };
   function outcome(e) {
-    if (e.status === 400) return ["error", "400 Bad Request", "不正な要求です。"];
+    if (e.type === "rejected")
+      return ["error", "400 Bad Request", "形のくずれた手紙です。サンタは断りましたが、調べる時間を使わされました。"];
+    if (e.type === "filtered")
+      return ["dropped", "FW 破棄", nodeLabel(e.by) + "が、サンタに届く前に捨てました。"];
     if (e.type === "loss") return ["error", "損失", losses[e.reason] || "通信が失われました。"];
     if (e.type === "late")
       return ["delay", "遅延", "依頼から" + Network.LATE + "秒が経過し、配達が遅れています。"];
-    if (e.status === 200) return ["success", "200 OK", "要求に成功しました。"];
-    if (e.type === "delivered") return ["success", "配達完了", "プレゼントが依頼元の家に届きました。"];
+    if (e.type === "delivered")
+      return ["success", "200 OK", "リクエスト成功。プレゼントが依頼元の家に届きました。"];
     if (e.type === "resent") return ["retry", "再送", e.gift ? "完成したプレゼントをサンタから再送しました。" : "同じ依頼番号で、手紙をもう一度送りました。"];
     return ["request", "送信", "家からサンタに手紙を送りました。"];
   }
+  const nodeLabel = (id) => {
+    const n = game.nodes.get(id);
+    return n && Network.hw.device(n) ? Network.devices[n.kind].label + " " + id : "FW";
+  };
+  // Made up letters from an attack are requests as well, but nobody asked.
+  const junk = (e) => e.type === "rejected" || e.type === "filtered";
   function timeLabel(time, precise = false) {
     const ticks = Math.round(time * 100);
     const pad = (n) => String(n).padStart(2, "0");
@@ -44,8 +53,8 @@ const TrafficLog = (() => {
     const santa = e.dst ? "サンタ " + e.dst : "未定";
     return e.gift ? [santa, home] : [home, santa];
   }
-  const kind = (e) => (e.status ? "HTTP" : e.gift ? "プレゼント" : "手紙");
-  const incident = (e) => e.type === "loss" || e.type === "late" || e.status === 400;
+  const kind = (e) => (junk(e) ? "にせの手紙" : e.gift ? "プレゼント" : "手紙");
+  const incident = (e) => e.type === "loss" || e.type === "late" || junk(e);
   let expanded = false,
     filtered = false,
     query = "",
@@ -85,8 +94,8 @@ const TrafficLog = (() => {
     const button = document.createElement("button");
     const route = endpoints(e);
     row.dataset.no = e.no;
-    row.className = tone + (e.status ? " http" : "");
-    button.textContent = !expanded && e.type === "delivered" ? "配達" : result;
+    row.className = tone;
+    button.textContent = !expanded && e.type === "rejected" ? "400" : result;
     button.tabIndex = expanded ? -1 : 0;
     button.setAttribute(
       "aria-label",
@@ -217,7 +226,7 @@ const TrafficLog = (() => {
     const label = (kind, id) => Diagnostics.label({ kind }) + " " + id;
     if (e.resolution) {
       const { id, hit, ms } = e.resolution;
-      const resolver = id ? "DNS " + id : "外部 DNS";
+      const resolver = id ? "DNS " + id : "遠くの DNS";
       append("h4", "名前解決");
       append("p", resolver + (hit ? " ・ キャッシュ利用" : " ・ 問い合わせ") + "　" + (ms / 1000).toFixed(2) + " 秒");
     }
@@ -239,7 +248,7 @@ const TrafficLog = (() => {
       append("b", label(hop.src, hop.from) + " → " + label(hop.dest, hop.to), row);
       append("time", (hop.ms / 1000).toFixed(2) + " 秒", row);
       const extra = hop.wait ? " ・ 送出待ち " + (hop.wait / 1000).toFixed(2) + " 秒" : "";
-      append("small", "回線 " + hop.edge + " ・ " + hop.kbps + " kbps" + extra, row);
+      append("small", (hop.radio ? "無線・みんなで共有 " : "回線 ") + hop.edge + " ・ " + hop.kbps + " kbps" + extra, row);
       if (hop.homeMs) append("small", "内訳　家庭用ルーター " + hop.homeMs + " ms", row);
       const providers = [hop.fromAS, hop.toAS].filter((id) => id !== undefined);
       if (providers.length) append("small", providers.map(Network.asName).join(" → "), row);
@@ -261,15 +270,15 @@ const TrafficLog = (() => {
     fields.replaceChildren();
     for (const [label, value] of [
       ["通信方式", e.secure === undefined ? null : e.secure ? "HTTPS（TLS）" : "HTTP"],
-      ["家の LAN 内 IP", e.clientIP],
-      ["拠点の LAN 内 IP", e.serverIP],
+      ["家の IP", e.clientIP],
+      ["サンタの IP", e.serverIP],
       ["ログ番号", e.no],
       ["依頼番号", e.requestId],
       ["経過時間", e.time.toFixed(2) + " 秒"],
       ["種類", kind(e)],
       ["イベント", e.type],
       ["理由", e.reason],
-      ["HTTP", e.status],
+      ["HTTP", { delivered: "200 OK", rejected: "400 Bad Request" }[e.type]],
     ]) {
       if (value == null) continue;
       const term = document.createElement("dt"),

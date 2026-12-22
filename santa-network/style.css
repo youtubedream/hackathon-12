@@ -634,6 +634,9 @@ main {
 .shelf #growth {
   display: none;
 }
+#hint:not(:empty) ~ #growth {
+  visibility: hidden;
+}
 @media (hover: hover) {
   .controls button:hover,
   .counts button:hover,
@@ -789,7 +792,7 @@ main {
 #specialties button {
   background: var(--slot);
   color: white;
-  padding: 10px 13px;
+  padding: 10px 27px 10px 13px;
   gap: 9px;
   text-align: left;
   font-size: 13px;
@@ -1166,8 +1169,7 @@ dialog[data-view="settings"] > .close .icon {
     margin-block: 1px 2px;
   }
 }
-dialog[data-view="stats"],
-dialog[data-view="areas"] {
+dialog[data-view="stats"] {
   --muted: #a0b6c1;
   --edge: #425a64;
   --gap: clamp(20px, 4.4vw, 74px);
@@ -1182,113 +1184,18 @@ dialog[data-view="areas"] {
   overflow: hidden;
   padding: max(env(safe-area-inset-top), 22px) var(--gap) max(env(safe-area-inset-bottom), 26px);
 }
-dialog[data-view="areas"][open] {
-  display: flex;
-  flex-direction: column;
-}
 .studyHead {
   display: flex;
   align-items: center;
   gap: 18px;
   padding-bottom: 17px;
 }
-.studyHead h2,
-dialog[data-view="areas"] h2 {
+.studyHead h2 {
   font-size: clamp(20px, 2.3vw, 30px);
   letter-spacing: 0.05em;
 }
 .studyHead .close {
   margin: 0 -5px 0 2px;
-}
-dialog[data-view="areas"] h2 {
-  margin-bottom: 0;
-}
-.overviewScroll {
-  overflow: auto;
-  margin: 15px 0;
-  flex: 1;
-}
-.overview {
-  position: relative;
-  width: 100%;
-  height: 100%;
-  min-width: calc(var(--cols) * 119px);
-  min-height: calc(var(--rows) * 123px);
-}
-.overview > svg {
-  position: absolute;
-  inset: 0;
-  stroke: #78b7aa;
-  stroke-width: 4px;
-  stroke-linecap: round;
-}
-.area {
-  position: absolute;
-  transform: translate(-50%, -50%);
-  color: #9de4ca;
-  width: 119px;
-  height: 111px;
-  flex-direction: column;
-  gap: 6px;
-  font-size: 17px;
-  line-height: 1.2;
-}
-.area.issue {
-  color: var(--amber);
-}
-.area:hover {
-  color: white;
-}
-.area strong {
-  color: var(--light);
-  letter-spacing: 0.03em;
-  font-size: 16px;
-  background: var(--deep);
-  padding: 0 6px;
-}
-.area span {
-  font-size: 15px;
-  display: flex;
-  gap: 6px;
-  align-items: center;
-  background: var(--deep);
-  padding: 0 6px;
-  font-weight: 720;
-}
-.area > i {
-  width: 49px;
-  height: 49px;
-  border-radius: 50%;
-  border: 3px solid;
-  display: grid;
-  place-items: center;
-  background: var(--deep);
-}
-.area > i .icon {
-  width: 24px;
-  height: 24px;
-}
-.area .icon {
-  width: 17px;
-  height: 17px;
-}
-.area:hover > i {
-  box-shadow:
-    0 0 0 3px var(--deep),
-    0 0 0 5px white;
-}
-.overviewScroll {
-  display: grid;
-  place-items: safe center;
-}
-.overview {
-  max-width: 970px;
-  max-height: 680px;
-}
-dialog[data-view="areas"] > .secondary {
-  align-self: center;
-  color: var(--ink);
-  padding-inline: 24px;
 }
 @media (max-width: 920px) {
   :root {
@@ -1454,7 +1361,7 @@ dialog[data-view="areas"] > .secondary {
   }
   #specialties button {
     font-size: 12px;
-    padding: 8px;
+    padding: 8px 25px 8px 8px;
   }
   .portrait .icon:first-child {
     width: 34px;
@@ -1718,46 +1625,6 @@ dialog[data-view="areas"] > .secondary {
 .tiny .station .symbol {
   scale: 1.4;
   transform-origin: 0 0;
-}
-#areaMap.issue {
-  color: #bf3e35;
-  position: relative;
-}
-#areaMap.issue:after {
-  content: attr(data-count);
-  position: absolute;
-  right: 0;
-  top: 0;
-  font-size: 12px;
-  color: #a32e28;
-  font-weight: 800;
-  background: var(--paper);
-  padding: 1px 2px;
-}
-@media (max-width: 520px) {
-  dialog[data-view="areas"] {
-    padding-left: 12px;
-    padding-right: 12px;
-  }
-  .overview {
-    min-width: calc(var(--cols) * 96px);
-    min-height: calc(var(--rows) * 116px);
-  }
-  .area {
-    width: 94px;
-    height: 99px;
-    gap: 5px;
-  }
-  .area strong {
-    font-size: 14px;
-  }
-  .area span {
-    font-size: 13px;
-  }
-  .area > i {
-    width: 44px;
-    height: 44px;
-  }
 }
 /* Delivery statistics. Keep the time series and its queue on one surface. */
 dialog[data-view="stats"] {
@@ -2231,7 +2098,7 @@ dialog[data-view="stats"] .close {
   border-radius: 4px;
   box-shadow: 0 2px 0 #14232c, 0 5px 9px #142a351e;
   width: max-content;
-  max-width: min(calc(100vw - 20px), 548px);
+  max-width: min(calc(100vw - 20px), 690px);
 }
 #deviceList {
   display: grid;
@@ -2242,7 +2109,7 @@ dialog[data-view="stats"] .close {
   justify-content: flex-start;
   min-width: 0;
   min-height: 52px;
-  padding: 5px 12px;
+  padding: 5px 27px 5px 12px;
   background: var(--slot);
   font-size: 13px;
   text-align: left;
@@ -2336,15 +2203,6 @@ dialog[data-view="stats"] .close {
 .logEntry time { color: var(--muted); font-size: 12px; }
 .logEntry:disabled, .waitEntry:disabled { opacity: 1; }
 .logEntry:focus-visible { outline-offset: -2px; }
-.stageMemo {
-  margin-top: 14px;
-  border-left: 3px solid var(--mint);
-  padding: 2px 12px;
-  white-space: normal;
-  line-height: 1.4;
-}
-.stageMemo b { color: var(--mint); font-size: 13px; }
-.stageMemo p { color: #c3d4dc; margin: 3px 0 0; font-size: 12px; line-height: 1.55; }
 dialog[data-view="probe"] {
   width: min(508px, calc(100vw - 22px));
   padding: 20px 24px;

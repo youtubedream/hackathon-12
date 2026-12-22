@@ -2,6 +2,7 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const { Game, empty, fresh, restore, ROUTING, DT, asName, region } = require("../engine.js");
+const { night } = require("./autoplay.cjs");
 
 function mesh() {
   const g = new Game(empty(true));
@@ -42,15 +43,15 @@ test("districts open in a continuous spiral and never move a LAN", () => {
   assert.equal(asName(32), "AS64512");
   for (const n of g.s.nodes) assert.equal(n.region, g.regionAt(n).index);
 });
-test("the ninth home connects directly to the local ISP and reaches the server router", () => {
+test("the fifth home connects directly to the local ISP and reaches the server router", () => {
   const g = fresh(true);
-  for (let i = 0; i < 7; i++) g.spawn();
+  for (let i = 0; i < 3; i++) g.spawn();
   assert.equal(g.s.regions, 1);
   g.spawn();
   const h = g.homes().at(-1),
     router = g.nodes.get(2);
   assert.equal(h.region, 1);
-  assert.match(g.connectError(h, router), /同じ地域/);
+  assert.match(g.connectError(h, router), /町をまたぐ線は ISP どうし/);
   const remote = g.add("router", 1500, 495);
   assert.equal(g.connect(g.nodes.get(1), remote), null);
   assert.match(g.connectError(remote, router), /ISP/);
@@ -157,7 +158,7 @@ test("fast reroute cannot save traffic if the LAN itself has disappeared", () =>
   assert.equal(g.s.recovered, 0);
 });
 test("routing and security are independent, historical, priced and bounded", () => {
-  const g = fresh();
+  const g = night(fresh());
   assert.equal(g.buyRouting(), false);
   let year = 0;
   for (const [, y, cost] of ROUTING) {
@@ -306,7 +307,8 @@ test("extended AS numbers avoid reserved and repeated identifiers; LAN octets re
     s = g.add("santa", 240, 360, "game");
   g.connect(s, r);
   const parts = g.address(s).split(".").map(Number);
-  assert.equal(parts[0], 10);
+  assert.equal(parts[0], 198);
+  assert.ok([18, 19].includes(parts[1]), "documentation addresses never belong to a real server");
   assert.ok(parts.every((part) => Number.isInteger(part) && part >= 0 && part < 256));
 });
 
@@ -335,15 +337,17 @@ test("a demolition preview predicts attached lines and reroutes without changing
   }
 });
 test("protected nodes and detached copies cannot arm a removal", () => {
-  const g = fresh();
+  const g = night(fresh());
   assert.equal(g.removalPreview(g.s.links[0]), null);
   const e = g.connect(g.nodes.get(3), g.nodes.get(2));
   assert.ok(e);
-  for (const n of [...g.s.nodes, { ...e }, undefined]) assert.equal(g.removalPreview(n), null);
+  const home = g.nodes.get(3);
+  for (const n of [home, { ...e }, { ...g.nodes.get(2) }, undefined]) assert.equal(g.removalPreview(n), null);
   assert.equal(g.removalPreview(e).refund, 0);
+  assert.equal(g.removalPreview(g.nodes.get(1)).refund, 0, "the first Santa may go and refunds nothing");
 });
 test("a final loss remembers its house and cause across a save, with compatibility for old results", () => {
-  const g = fresh();
+  const g = night(fresh());
   const h = g.homes()[0];
   const e = g.connect(h, g.nodes.get(2));
   g.tick();
@@ -360,4 +364,29 @@ test("a final loss remembers its house and cause across a save, with compatibili
   delete data.lastPenalty.home;
   delete data.lastPenalty.reason;
   assert.ok(restore(data));
+});
+
+test("moving the first router next door before that town has a house never breaks the save", () => {
+  for (const spare of [false, true]) {
+    const g = fresh();
+    const [, router] = g.s.nodes;
+    g.wire(g.homes()[0], router);
+    g.nightfall();
+    g.start();
+    g.s.points = 1000;
+    while (g.homes().length < g.perTown) assert.ok(g.spawn());
+    assert.ok(g.remove(router));
+    // Nothing leads out of the first town now, or only another router does.
+    if (spare) {
+      assert.ok(g.add("router", 600, 427));
+      const second = g.add("router", 850, 600);
+      assert.ok(second);
+      assert.ok(g.remove(g.s.nodes.find((n) => n.kind === "router" && n.starter)));
+    }
+    assert.ok(g.spawn());
+    assert.equal(!!g.s.outside, spare, "the lesson needs a router at home");
+    if (!spare) assert.ok(g.s.discovered.isp, "without it, the provider is simply on offer");
+    else assert.equal(g.nodes.get(g.s.outside.router).region, 0);
+    assert.ok(restore(JSON.parse(JSON.stringify(g.s))));
+  }
 });

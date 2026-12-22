@@ -15,12 +15,12 @@ const Results = (() => {
     if (!home)
       return penalty.cause === "不正アクセス" || TECH.some((t) => penalty.cause === t[3]) ? "配送網全体" : "";
     if (penalty.reason === "removed") return "配達中の回線を撤去";
-    if (penalty.reason === "full") return "待ち列が満杯";
+    if (penalty.reason === "full") return "順番待ちの列が満杯";
     if (!game.parent(home)) return "家が未接続";
     if (game.needsTLS(home)) return "HTTPS の指定に TLS が未導入";
     if (!game.route(home)) return "配送経路なし";
-    if (penalty.reason === "timeout") return "62 秒で時間切れ";
-    if (penalty.reason === "late") return "35 秒を超過";
+    if (penalty.reason === "timeout") return Network.TIMEOUT + " 秒で時間切れ";
+    if (penalty.reason === "late") return Network.LATE + " 秒を超過";
     return "";
   }
   function render() {
@@ -137,7 +137,7 @@ function demonstrate(topic) {
       <rect x="${-size / 2}" y="${-size / 2}" width="${size}" height="${size - 1}" rx="${round ? size / 2 : 10}" fill="#fff" stroke="${tint}" stroke-width="3"/>` +
         use(glyph, 0, -1, size * 0.67, tint, 2.4),
     );
-  const router = (x, y = 56) => box(x, y, "routerfill");
+  const router = (x, y = 56) => box(x, y, "crossroads");
   const blue = COLORS.game,
     red = COLORS.toy,
     green = "#098664",
@@ -185,7 +185,7 @@ function demonstrate(topic) {
       server(36, 56, red) +
       router(165) +
       use("cabin", 291, 56, 47, red) +
-      `<g font-size="12" font-weight="750" text-anchor="middle"><text x="36" y="100" fill="${green}">LAN 1</text><text x="291" y="100" fill="${blue}">LAN 2</text></g>` +
+      `<g font-size="11" font-weight="750" text-anchor="middle"><text x="46" y="100" fill="${green}">サンタ側</text><text x="286" y="100" fill="${blue}">家側</text></g>` +
       `<g class="demoFinger" transform="translate(230 72)">${use("handpt", 0, 0, 29, INK)}</g>`;
   } else if (topic === "specialists") {
     const upper = "M34 56H83 L112 26 H285",
@@ -267,6 +267,34 @@ function demonstrate(topic) {
       router(165) +
       server(303) +
       `<text x="67" y="94" font-size="14" text-anchor="middle" fill="${INK}">20 秒</text>`;
+  } else if (topic === "radio") {
+    const tint = Network.devices.radio.color;
+    scene =
+      `<ellipse cx="216" cy="56" rx="100" ry="52" fill="${tint}" fill-opacity=".1" stroke="${tint}" stroke-width="1.6" stroke-dasharray="6 5"/>` +
+      road(35, 56, 205, amber) +
+      ["M205 56 L278 24", "M205 56 L286 88"].map((d) => line(d, tint, 'stroke-dasharray="1 9"').replace('width="7"', 'width="4.5"')).join("") +
+      moving("M280 24 L205 56 H40", packet(false), 3.2) +
+      moving("M40 56 H205 L286 88", packet(true), 3.2, 1.6) +
+      router(35) +
+      box(205, 56, "tower", tint, false, 42) +
+      house(281, 24) +
+      use("cabin", 288, 86, 47, red);
+  } else if (topic === "works-0") {
+    const wires = ["M165 56 H60", "M165 56 H214 L238 32 H292", "M165 56 H214 L238 80 H292"];
+    scene =
+      wires.map((d, i) => line(d, [amber, red, blue][i], 'class="demoCable" pathLength="1"')).join("") +
+      box(48, 56, "tower", Network.devices.radio.color, false, 42) +
+      router(165) +
+      server(292, 30, red) +
+      server(292, 84) +
+      sign(165, 24, "auto", "#a66a00", 27);
+  } else if (topic === "works-1") {
+    scene =
+      road(30, 56, 300, amber) +
+      `<g class="demoLeaves">${use("cabin", 165, 54, 50, red)}</g><g class="demoArrives">${box(165, 56, "tower", Network.devices.radio.color, false, 46)}</g>` +
+      router(35) +
+      house(292) +
+      moving("M165 20 H250", use("cabin", 0, 0, 27, red), 3.2, 0);
   } else if (topic === "security-0" || topic === "security-4") {
     scene =
       guard +
@@ -339,6 +367,37 @@ const Research = (() => {
         [86, 9],
       ],
     },
+    // Not a protocol, so it does not grow out of IP: a pair of its own.
+    works: {
+      name: "建設",
+      steps: Network.WORKS,
+      emblem: "hammer",
+      nodes: [
+        [442, 66],
+        [558, 66],
+      ],
+      mobile: [
+        [50, 53],
+        [50, 23],
+      ],
+    },
+  };
+  // What changes on the map the moment it is bought.
+  const gains = {
+    security: [
+      "FW の検査が2倍速く",
+      "鍵の家に配達でき、盗み見を防ぐ",
+      "すり替えを防ぐ",
+      "にせの住所を防ぐ",
+      "DDoS を防ぐ",
+    ],
+    routing: [
+      "2本目の道が役に立つように",
+      "IX と上位 ISP が使えるように",
+      "遅れそうな手紙を先に",
+      "線を外しても荷物が消えない",
+    ],
+    works: ["置くだけで、つながる", "せまい町にも、建てられる"],
   };
   let topic = "ip";
   function next() {
@@ -361,18 +420,20 @@ const Research = (() => {
     const status = done ? "導入済み" : live ? (game.canPay(cost) ? "導入可能" : "ポイント不足") : "未解放";
     const stamp = done ? "check" : live ? null : "lock";
     return `<button class="techNode ${k} ${done ? "known" : live ? "ready" : "future"}" data-tech="${id}" aria-pressed="${topic === id}"
-     aria-label="${name}　${year}年　${status}　${money(cost)}" style="--x:${x / 10}%;--y:${y / 6}%;--xm:${xm}%;--ym:${ym}%">
-      <span class="medal">${icon(glyph)}${stamp ? `<span class="seal">${icon(stamp)}</span>` : ""}</span>
-      ${label(name, live ? cost : 0, live && !s.sandbox ? "" : year + " 年")}
+     aria-label="${name}　${year ? year + "年　" : ""}${status}　${money(cost)}" style="--x:${x / 10}%;--y:${y / 6}%;--xm:${xm}%;--ym:${ym}%">
+      <span class="medal">${live ? '<svg class="charge" viewBox="-50 -50 100 100" aria-hidden="true"><circle r="46" pathLength="1" transform="rotate(-90)"/></svg>' : ""}${icon(glyph)}${stamp ? `<span class="seal">${icon(stamp)}</span>` : ""}</span>
+      ${label(name, live ? cost : 0, live && !s.sandbox ? "" : year ? year + " 年" : done ? "導入済み" : "")}
     </button>`;
   }
   function tracks(mobile) {
     const lines = Object.entries(paths)
       .map(([k, branch]) => {
         const pts = mobile ? branch.mobile : branch.nodes;
+        const lone = k === "works";
         const root = mobile ? [50, 92] : [500, 534];
         return pts
           .map(([x, y], i) => {
+            if (lone && !i) return "";
             const [px, py] = i ? pts[i - 1] : root;
             const route = [[px, py]];
             if (!i && mobile) route.push([x === 14 ? 28 : 72, 92]);
@@ -393,7 +454,7 @@ const Research = (() => {
   }
   function description() {
     if (topic === "ip") {
-      return `${demonstrate("ip")}<h3>IP 通信</h3><p>家とサンタは別々の LAN にいます。ルーターが宛先 IP を見て、もう一方の LAN に転送します。帰り道はサンタが応答するときに決まります。</p><span class="researched">${icon("check")}導入済み</span>`;
+      return `${demonstrate("ip")}<h3>IP</h3><p>どの家にもサンタにも、IP アドレスという住所があります。ルーターは手紙の宛先を見て、次の道へ送り出します。帰り道は、サンタが返事を出すときに決まります。</p><span class="researched">${icon("check")}導入済み</span>`;
     }
     const [k, num] = topic.split("-"),
       i = +num;
@@ -402,20 +463,19 @@ const Research = (() => {
     const known = s[k] > i,
       locked = s[k] < i,
       afford = game.canPay(cost);
-    const change =
-      k === "security"
-        ? `<span class="demand">${icon("addhome")}配達10件からの需要　×${(1 + i * 0.2).toFixed(1)} ${icon("arrow-right")} <b>×${(1 + (i + 1) * 0.2).toFixed(1)}</b></span>`
-        : "";
+    const change = known ? "" : '<span class="demand">' + icon({ security: "shield-check", routing: "route", works: "hammer" }[k]) + gains[k][i] + "</span>";
     const detail =
       k === "security"
         ? [
-            "設置済みの FW の検査を高速化し、TLS 研究に進めます。DoS を止めるには通り道の FW を「遮断」にします。",
-            "HTTP を HTTPS に切り替え、手紙の盗み見を防ぎます。鍵のある家にも配達できます。",
-            "信頼できる照合値と比べ、プレゼントの破損を見つけます。",
-            "DNS の応答を検証して、偽の宛先を見分けます。通信の保護には TLS を使います。",
-            "複数の送信元からの大量通信を抑え、配送網全体の低速化を防ぎます。",
+            "手紙を1通ずつ調べる門番です。FW を通り道に置くと、にせの手紙だけを捨てます。導入すると調べるのが速くなります。",
+            "手紙を暗号にして、途中の人に読めなくします。相手が本物のサンタかも確かめます。HTTP が HTTPS に変わります。",
+            "プレゼントの中身から短い「指紋」を作ります。途中ですり替えられると指紋が変わるので、すぐに分かります。",
+            "DNS の答えに署名を付けて、にせの住所を見分けます。手紙の中身を隠すのは TLS の役目です。",
+            "乗っ取られたたくさんの家から来る大量の手紙を、入口の近くでまとめて捨てます。",
           ][i]
-        : desc;
+        : k === "works" && i
+          ? desc + "引っ越し代は1軒 " + Network.MOVING_FEE + " pt です。"
+          : desc;
     const toll = s.sandbox ? "" : `<span class="toll">${icon("coin")}${format(cost)}<small>pt</small></span>`;
     const buy = known
       ? `<span class="researched">${icon("check")}導入済み</span>`
@@ -423,8 +483,9 @@ const Research = (() => {
         ? `<button class="prerequisite" data-parent="${k}-${i - 1}">${icon("lock")}${meta.steps[i - 1][0]} が必要 ${icon("chevron-right")}</button>`
         : `<button data-act="buy" class="invest" ${afford ? "" : "disabled"}>${afford ? icon("circle-plus") + "導入する" + toll : "あと " + format(cost - game.spendable()) + " pt"}</button>`;
     return `${demonstrate(topic)}
-      <div class="vintage">${year} 年${!s.sandbox && (known || locked || !afford) ? toll : ""}</div>
-      <h3>${name}</h3><p>${detail}</p>${change}${buy}`;
+      <div class="vintage">${year ? year + " 年" : meta.name}${!s.sandbox && (known || locked || !afford) ? toll : ""}</div>
+      <h3>${name}</h3><p>${detail}</p>${change}${buy}
+      ${!known && !locked && afford ? '<small class="holdHint">まわりのボタンの長押しでも導入できます</small>' : ""}`;
   }
   function render(reset = true) {
     if (reset) topic = next();
@@ -463,7 +524,7 @@ const Research = (() => {
     if (modal !== "security") return;
     const [k, i] = topic.split("-");
     if (!paths[k] || +i !== s[k]) return;
-    if (k === "routing" ? game.buyRouting() : game.buyTech()) {
+    if ({ routing: () => game.buyRouting(), security: () => game.buyTech(), works: () => game.buyWorks() }[k]()) {
       finish("", 0, false);
       show("security");
       $("techGrid")
@@ -487,11 +548,13 @@ const Research = (() => {
     e.preventDefault();
     let [branch, num] = topic.split("-");
     let index = Number(num);
+    // Left and right walk over the three branches, up and down along one.
+    const order = ["routing", "works", "security"],
+      side = e.key === "ArrowLeft" ? -1 : e.key === "ArrowRight" ? 1 : 0;
     if (branch === "ip") {
-      branch = e.key === "ArrowRight" ? "security" : "routing";
+      branch = side > 0 ? "security" : side < 0 ? "routing" : "works";
       index = 0;
-    } else if (e.key === "ArrowLeft") branch = "routing";
-    else if (e.key === "ArrowRight") branch = "security";
+    } else if (side) branch = order[clamp(order.indexOf(branch) + side, 0, 2)];
     else index += e.key === "ArrowUp" ? 1 : -1;
     const dest = index < 0 ? "ip" : branch + "-" + Math.min(paths[branch].steps.length - 1, index);
     choose(dest, true);
@@ -500,81 +563,164 @@ const Research = (() => {
     const el = e.target.closest("[data-parent]");
     if (el) choose(el.dataset.parent, true);
   });
+  // Hold a technology to introduce it on the spot. One press buys at most
+  // one thing: the node is redrawn, and the pointer has to come up first.
+  const HOLD = 620;
+  let press = null,
+    spent = false;
+  const purchasable = (id) => {
+    const [k, i] = id.split("-");
+    return !!paths[k] && +i === s[k] && game.canPay(paths[k].steps[i][2]);
+  };
+  function stop() {
+    if (!press) return;
+    cancelAnimationFrame(press.frame);
+    press.el.classList.remove("charging");
+    press.el.style.removeProperty("--charge");
+    press = null;
+  }
+  function charge(now) {
+    if (!press) return;
+    if (modal !== "security" || !press.el.isConnected) return stop();
+    // Count what the player could see. A frozen moment must not finish the ring.
+    press.held += clamp(now - press.last, 0, 60);
+    press.last = now;
+    const k = clamp(press.held / HOLD, 0, 1);
+    press.el.style.setProperty("--charge", k);
+    if (k < 1) {
+      press.frame = requestAnimationFrame(charge);
+      return;
+    }
+    const { id } = press;
+    stop();
+    spent = true;
+    if (!purchasable(id)) return;
+    choose(id);
+    buy();
+  }
+  $("modal").addEventListener("pointerdown", (e) => {
+    stop();
+    spent = false;
+    const el = e.target.closest("#techGrid .techNode[data-tech]");
+    if (!el || modal !== "security" || e.button !== 0 || !e.isPrimary || !purchasable(el.dataset.tech)) return;
+    press = { el, id: el.dataset.tech, pointer: e.pointerId, held: 0, last: performance.now() };
+    el.classList.add("charging");
+    press.frame = requestAnimationFrame(charge);
+  });
+  $("modal").addEventListener("pointermove", (e) => {
+    if (!press || e.pointerId !== press.pointer) return;
+    const r = press.el.getBoundingClientRect();
+    if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) stop();
+  });
+  for (const event of ["pointerup", "pointercancel", "blur"]) window.addEventListener(event, stop);
+  // This event arrives late. By then another dialog may already be open.
+  $("modal").addEventListener("close", () => $("modal").open || stop());
+  $("modal").addEventListener("contextmenu", (e) => {
+    if (e.target.closest(".techNode")) e.preventDefault();
+  });
+  // The click that follows a completed hold must not select or buy again.
+  $("modal").addEventListener(
+    "click",
+    (e) => {
+      if (!spent || !e.detail) return;
+      spent = false;
+      e.preventDefault();
+      e.stopPropagation();
+    },
+    true,
+  );
   return { render, choose, buy, keys };
 })();
 
 const Handbook = (() => {
+  // Icon, tab, heading, picture and two short paragraphs.
   const lessons = [
     [
-      "wire",
-      "最初の回線",
-      "ルーターで2つの LAN をつなぐ",
+      "giftfull",
+      "ねらい",
+      "夜明けまで、みんなに届ける",
       "connect",
-      "最初のルーターはサンタと LAN ケーブルでつながっています。家からルーターへドラッグするか、順に押して接続します。",
-      "家は LAN 2、サンタは LAN 1 にいます。ルーターが手紙を LAN 1 へ転送し、プレゼントを LAN 2 へ送り返します。",
+      "18:00 から 6:00 まで、子供の家とサンタを回線でつないで、手紙とプレゼントを往復させます。家は全部で12軒、町は3つです。",
+      "1個届くと 10 pt。早く届く町ほど、次の手紙も早く来ます。朝の評価は、届けた数と評判で決まります。",
     ],
     [
-      "mail",
-      "配達",
-      "手紙とプレゼント",
+      "wire",
+      "つなぐ",
+      "家 → ルーター → サンタ",
       "ip",
-      "家（クライアント）からサンタ（サーバー）へ手紙でリクエスト。プレゼントが応答のパケットです。1軒につき手紙は1通まで、家に戻ると 10 pt です。",
-      "空きポートが残り1つになると中継点が使えます。「ルーター」を押して設備を選び、家とサンタの間に置いて両側に線を引きましょう。",
+      "家とサンタは別々のネットワークなので、間にルーターが必要です。設備から設備へドラッグするか、順に押してつなぎます。",
+      "線が設備に吸いつくと実線になります。破線のうちに離すと、まだつながりません。家の線は、別の設備へ引き直すだけで付け替えられます。",
     ],
     [
       "santa",
       "サンタ",
-      "専門のサンタを増やす",
+      "ほしい物ごとに担当がいる",
       "specialists",
-      "初めてゲーム機の注文が来たら、光る「サンタ」から「ゲーム機」を選びます。地図に置いて、ルーターにつなぎます。",
-      "サンタが増えて接続口が足りなくなったら DC スイッチを使えます。DC スイッチの「PC 増設」で配線もまとめて行えます。",
+      "おもちゃの家にはおもちゃ担当、ゲーム機の家にはゲーム機担当のサンタが必要です。ルーターが注文に合うサンタへ運びます。",
+      "サンタの周りの点は、順番待ちの手紙です。増えてきたら、強化するか同じ担当を増やします。",
     ],
     [
-      "routerfill",
-      "混雑",
-      "接続先と処理能力",
+      "chevrons-up",
+      "速くする",
+      "混んでいる所を見つける",
       "routing-0",
-      "機器の周りに並ぶ点は待ち列です。点が増えたら機器を強化するか、家のアプリで接続先を変えます。「自動」は専門と処理待ちを考慮します。",
-      "家の「配送テスト」で混雑箇所を確認できます。家から別の設備へ線を引くと、回線の強さを保ってつなぎ替えられます。",
-    ],
-    [
-      "eraser",
-      "強化・撤去",
-      "赤い輪が一周するまで長押し",
-      "remove",
-      "上向きの矢印で強化、消しゴムの長押しで撤去します。回線を選んだときと、地図を縮めたときは画面下に操作が並びます。",
-      "返金とロスは画面下に出ます。途中で離すと中止です。空きポートがあれば、ルーターの選択中に近くの家をまとめて接続できます。",
+      "設備の下に点が並んでいたら、そこが混んでいます。線なら同時に通れる数が、サンタなら作る速さが、強化で上がります。",
+      "家を押して「配送テスト」を開くと、どこで何秒かかっているかが分かります。遠い家は OLT で光回線にすると速くなります。",
     ],
     [
       "map",
-      "地域",
-      "地域どうしをつなぐ",
+      "町の外",
+      "ISP どうしで町をこえる",
       "routing-1",
-      "家にはルーターが内蔵されています。町の外の家から境界へ線を引いて ISP と契約します。家と地元の ISP、サンタ側の ISP と拠点ルーターをそれぞれつなぎます。",
-      "同じ地域でも異なる ISP を IX でつなげます。中継 AS 経由は BGP-4 が必要です。3地域目以降は家 → ONU → OLT → ISP の光回線を使います。",
+      "町の外の家は、その町の ISP につなぎます。こちらの町の ISP はルーターにつなぎます。町と町の間は ISP どうしの線です。",
+      "町が3つになったら、BGP-4 を導入して IX に ISP を集めると、長い線を減らせます。",
     ],
     [
-      "flask-conical",
-      "研究",
-      "経路制御とセキュリティ",
+      "tower",
+      "基地局",
+      "線を引かずに、電波でつなぐ",
+      "radio",
+      "町の外の2軒目が建つと使えます。基地局から先に1本つなぐと、電波の届く家が自動でつながります。あとから建った家も同じです。1台で6軒まで、強化で2軒ずつ増えます。",
+      "電波はみんなで順番に使います。混んできたら、強化するか、近くの家を線に戻します。はしの家は速さが半分です。地域マップで町をドラッグで囲むと、同じ位置にまとめて置けます。",
+    ],
+    [
+      "auto",
+      "AUTO",
+      "建てる手間をへらす",
+      "works-0",
+      "「研究」の建設で AUTO配線を入れると、設備を置くだけで近くのつなげる相手まで線がのびます。設備の一覧のスイッチで切り替えられます。",
+      "上書き建設を入れると、家の上にも設備を建てられます。取り壊した家の家族は、同じ町の別の場所に引っ越してきます。",
+    ],
+    [
+      "shield-alert",
+      "悪い子",
+      "5種類のいたずらを防ぐ",
       "security-0",
-      "7軒目から研究を進められます。左は経路、右は防御。悪い子の大量の手紙には経路上の FW で対処します。強い検査ほど転送に時間がかかります。",
-      "鍵のある家には TLS で HTTPS を提供します。DNS はサンタの名前から宛先を調べ、結果を一時保存します。防御の研究で需要も増えます。",
+      "紫の手紙は、サンタを忙しくさせるための、にせの手紙です。通り道の線の上に FW を置くと捨てられます。間に合わなければ、その家の線を外します。",
+      "盗み見やすり替えは「研究」の技術で防ぎます。来る時刻は画面上の夜のバーに出ています。",
+    ],
+    [
+      "eraser",
+      "片づける",
+      "移動と撤去",
+      "remove",
+      "設備を押して「移動」で、線をつないだまま動かせます。別の設備を上に重ねて押すと、線を引き継いで入れ替わります。「撤去」は赤い輪が一周するまで長押しです。使ったポイントはすべて戻ります。",
+      "配達中の線を外すと、その荷物はロスになります。最初のサンタとルーターも外せて、置き直しは無料です。",
     ],
     [
       "heartfull",
       "評判",
-      "評判を守る",
+      "0 になると配送終了",
       "reputation",
-      "35秒で遅延（−4）、62秒で時間切れ。ロス1件は−3、障害は−8〜16。評判が0で配送終了です。",
-      "所持ポイント → 配送ログで原因を確認できます。サンドボックスは予算と評判が無制限で、通常の配送網とは別に保存します。",
+      "35秒待たせると −4、荷物をなくすと −3、悪い子の被害は −8 から −12 です。",
+      "左上のポイントを押すと、だれが待っているかと、最近の出来事を見られます。",
     ],
     ["mouse-pointer-2", "操作キー", "キーボードとマウス"],
   ];
   function shortcuts() {
     return `<dl>${[
       ["Space", "一時停止・再開"],
-      ["1〜6", "建設欄の道具を選択"],
+      ["1〜6", "下の欄の道具を選ぶ"],
       ["Shift", "押しながら連続設置"],
       ["Q / Esc / 右クリック", "操作を解除"],
       [
@@ -582,7 +728,7 @@ const Handbook = (() => {
         panButton === "left" ? "余白をドラッグして移動" : "押したまま地図を移動",
       ],
       ["タッチ操作", "余白をドラッグして移動"],
-      ["ホイール / ピンチ", "拡大・縮小"],
+      ["ホイール / ピンチ", "拡大・縮小（引ききって、もう一度で地球）"],
       ["0 / M / P", "全体表示・地域マップ・配送状況"],
       ["← → / ↑ ↓", "研究の系統・技術を移動"],
       ["Enter", "導入・長押しで撤去"],
@@ -636,16 +782,7 @@ const Handbook = (() => {
             ? `${demonstrate(topic)}${title}<p>${body}</p><p>${detail}</p>`
             : title + shortcuts()
           : title + topic;
-        const tryIt = help
-          ? Object.entries(Practice.topics)
-              .filter(([, lesson]) => lesson.chapter === i)
-              .map(
-                ([id, lesson]) =>
-                  `<button class="tryMap" data-practice="${id}">${icon("playfull")}練習　${lesson.title}</button>`,
-              )
-              .join("")
-          : "";
-        return `<section id="chapter${i}" ${i ? "hidden" : ""}>${content}${tryIt}</section>`;
+        return `<section id="chapter${i}" ${i ? "hidden" : ""}>${content}</section>`;
       })
       .join("");
     return `<button data-act="close" aria-label="閉じる" class="close">${icon("x")}</button>

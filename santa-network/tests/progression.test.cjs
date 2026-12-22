@@ -2,7 +2,7 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { fresh, restore, REWARD, TECH, ROUTING, DT, region, dist, hw } = require("../engine.js");
+const { fresh, restore, MAX_HOMES, ALLOWANCE, TECH, ROUTING, DT, region, dist, hw } = require("../engine.js");
 const { inspect } = require("../diagnostics.js");
 const { expand } = require("./autoplay.cjs");
 
@@ -27,31 +27,28 @@ function budget(g) {
   const s = g.s;
   const hardware = [...s.nodes, ...s.links].reduce((total, n) => total + n.spent, 0);
   const studies = [...TECH.slice(0, s.security), ...ROUTING.slice(0, s.routing)];
-  assert.equal(
-    s.points + hardware + studies.reduce((total, study) => total + study[2], 0),
-    REWARD * s.delivered,
-  );
+  assert.equal(s.points + hardware + studies.reduce((total, study) => total + study[2], 0), s.earned + ALLOWANCE);
 }
 
-test("a paid campaign grows from a single gateway to an optical link and a dual-homed DC", () => {
+test("a paid campaign grows from a single router to fibre, a transit provider, an exchange and a data center", () => {
   let g = fresh();
   assert.ok(g.wire(g.homes()[0], g.s.nodes[1]));
-  const stages = new Set();
-  for (let second = 0; second < 600; second++) {
-    stages.add(g.stage());
-    if (g.stage() === 5 && g.s.routing >= 2 && g.s.security >= 2 && g.s.points >= 900) break;
-    if (second % 3 === 0) expand(g, g.stage() === 5 ? 950 : 0);
+  let dawn = 0;
+  for (let second = 0; second < 1200; second++) {
+    dawn ||= g.s.cleared && g.homes().length;
+    if (dawn && g.homes().length === MAX_HOMES && g.s.routing >= 2 && g.s.security >= 2 && g.s.points >= 900) break;
+    if (second % 3 === 0) expand(g, g.homes().length === MAX_HOMES ? 950 : 0);
     for (let i = 0; i < 1 / DT; i++) g.tick();
     g.s.events.length = 0;
   }
-  assert.deepEqual([...stages], [1, 2, 3, 4, 5]);
+  assert.equal(dawn, MAX_HOMES, "every house is there before sunrise");
   assert.ok(!g.s.ended && g.s.points >= 900);
   budget(g);
 
   const home = g.homes().find((h) => h.region === 2);
   const bought = new Set();
   const build = (kind, area, near) => {
-    assert.ok(hw.allowed(g.s, kind));
+    assert.ok(hw.allowed(g.s, kind), kind + " is not offered yet");
     bought.add(kind);
     return purchase(g, kind, area, near);
   };
@@ -59,37 +56,27 @@ test("a paid campaign grows from a single gateway to an optical link and a dual-
     for (const [i, v] of path.slice(1).entries())
       assert.ok(g.connect(path[i], v), g.connectError(path[i], v));
   };
-  const relay = build("relay", 2, home);
-  const router = build("router", 2, relay);
-  const onu = build("onu", 2, router);
-  const olt = build("olt", 2, onu);
+  // A second, independent way from the third town to servers in the second.
+  const olt = build("olt", 2, home);
   const isp = build("isp", 2, olt);
   const transit = build("transit", 2, isp);
   const peer = build("isp", 1, transit);
-  const border = build("border", 1, peer);
-  const wall = build("firewall", 1, border);
-  // Concentrate servers on a real gateway before expanding its DC.
-  const hub = g.s.nodes.find((n) => n.starter && n.kind === "router");
-  for (const h of g.homes().filter((h) => h.region === 0 && g.parent(h) !== hub))
-    if (g.neighbors(hub).length < hw.portLimit(hub)) g.wire(h, hub);
-  while (!hw.allowed(g.s, "switch")) {
-    const relay = purchase(g, "relay", 0, hub);
-    connect(relay, hub);
-  }
+  const router = build("router", 1, peer);
+  const wall = build("firewall", 1, router);
   const sw = build("switch", 1, wall);
   const dns = build("dns", 1, peer);
   const pc = g.expandDC(sw, home.job);
   assert.ok(pc);
-  connect(relay, router, onu, olt, isp, transit, peer, border, wall, sw);
+  connect(olt, isp, transit, peer, router, wall, sw);
   connect(peer, dns);
-  assert.ok(g.wire(home, relay));
+  assert.ok(g.wire(home, olt));
+  home.policy[home.job] = pc.id;
   const throughProvider = inspect(g, home);
   assert.deepEqual(throughProvider.areas, [isp.asIndex, -transit.id, peer.asIndex]);
-  assert.equal(throughProvider.lookup.id, dns.id);
   assert.equal(throughProvider.rows.at(-1).n, pc);
 
   // A new peer affects the next route. Do not teleport the current parcel.
-  for (let i = 0; i < 5 / DT && g.pending(home)?.phase !== "travel"; i++) g.tick();
+  for (let i = 0; i < 40 / DT && !(g.pending(home)?.phase === "travel" && !g.pending(home).gift); i++) g.tick();
   const active = g.pending(home);
   assert.ok(active.route.length);
   const before = active.route.slice();
@@ -97,12 +84,18 @@ test("a paid campaign grows from a single gateway to an optical link and a dual-
   connect(isp, ix, peer);
   assert.deepEqual(active.route, before);
   assert.deepEqual(inspect(g, home).areas, [isp.asIndex, peer.asIndex]);
-  assert.deepEqual([...bought].sort(), Object.keys(hw.devices).sort());
+  // The base station waits for the sixth house and stands on its own line.
+  g.discover("radio");
+  const tower = build("radio", 1, peer);
+  connect(tower, peer);
+  assert.ok(g.uplink(tower));
+  const offered = Object.keys(hw.devices).filter((kind) => !hw.devices[kind].retired);
+  assert.deepEqual([...bought].sort(), offered.sort(), "every part has a use");
   budget(g);
   g = restore(JSON.parse(JSON.stringify(g.s)));
   assert.ok(g);
   const deliveries = [];
-  for (let i = 0; i < 75 / DT && deliveries.length < 2; i++) {
+  for (let i = 0; i < 120 / DT && deliveries.length < 2; i++) {
     g.tick();
     for (const e of g.s.events) {
       if (e.id !== home.id) continue;

@@ -2,6 +2,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { fresh, restore, DT, LATE, TIMEOUT } = require("../engine.js");
+const { night } = require("./autoplay.cjs");
 
 function until(g, done, limit = 15) {
   for (let i = 0; i < limit / DT && !done(); i++) g.tick();
@@ -9,7 +10,8 @@ function until(g, done, limit = 15) {
 }
 
 test("one letter and its reply share an ID, independent of frames and animation events", () => {
-  const g = fresh();
+  const g = night(fresh());
+  g.s.nextHome = 1e6;
   const [santa, router, home] = g.s.nodes;
   assert.deepEqual(g.s.traffic, []);
   g.wire(home, router);

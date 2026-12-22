@@ -5,10 +5,10 @@ const fs = require("node:fs");
 const assert = require("node:assert/strict");
 const { fresh, restore, DT } = require("../engine.js");
 const { bundle } = require("../build.cjs");
-const { expand } = require("./autoplay.cjs");
+const { expand, night } = require("./autoplay.cjs");
 
 function checkpoints() {
-  const g = fresh();
+  let g = fresh();
   assert.ok(
     g.connect(
       g.homes()[0],
@@ -21,17 +21,23 @@ function checkpoints() {
     assert.ok(restore(JSON.parse(JSON.stringify(save))), "Preview needs a restorable campaign");
     return save;
   };
-  for (let second = 0; second < 600 && !g.s.ended; second++) {
+  for (let second = 0; second < 600 && !state.network; second++) {
     if (g.homes().some((n) => n.job === "game") && !state.santa) state.santa = snapshot();
     if (g.homes().length >= 8 && !state.inspect) state.inspect = snapshot();
     if (!state.research && g.unlocked("research") && g.canPay(35)) state.research = snapshot();
     if (g.s.outside?.phase === "offer" && !state.isp) state.isp = snapshot();
     if (g.homes().length >= 12 && !state.network) state.network = snapshot();
-    if (second % 3 === 0 && !state.network) expand(g);
+    if (second % 3 === 0) expand(g);
     for (let i = 0; i < 1 / DT && !g.s.ended; i++) g.tick();
     g.s.events.length = 0;
   }
-  assert.ok(state.santa && state.inspect && state.research && state.isp && state.network && g.s.ended && g.s.lastPenalty.home);
+  assert.ok(state.santa && state.inspect && state.research && state.isp && state.network);
+  // The night ends early when nobody connects the new houses.
+  g = night(fresh());
+  g.connect(g.homes()[0], g.s.nodes.find((n) => n.kind === "router"));
+  for (let i = 0; i < 600 / DT && !g.s.ended; i++) g.tick();
+  assert.ok(g.s.ended && g.s.lastPenalty.home);
+  g.s.events.length = 0;
   state.end = snapshot();
   return state;
 }
