@@ -46,17 +46,21 @@ const Atlas = (() => {
     scale: board.scale,
   });
   function whole() {
-    const centers = game.areas().map((a) => board.local(a));
-    const [halfW, halfH] = board.tall ? [H / 2, W / 2] : [W / 2, H / 2];
+    // Include the centres of *all* potential neighbours, not just the
+    // next step of the automatic spiral.
+    const centers = Villages.footprint(game).filter((a) => a.owned || a.edge).map((a) => board.local(a));
+    const [halfW, halfH] = board.tall ? [H / 3, W / 3] : [W / 3, H / 3];
     const x1 = Math.min(...centers.map((p) => p.x)) - halfW,
       x2 = Math.max(...centers.map((p) => p.x)) + halfW,
       y1 = Math.min(...centers.map((p) => p.y)) - halfH,
       y2 = Math.max(...centers.map((p) => p.y)) + halfH;
     // Leave room for the status above and the two buttons below.
-    const narrow = board.w < 650,
-      top = board.h < 520 ? 62 : narrow ? 172 : 128,
-      low = (board.h < 520 ? 58 : 92) + (unlocked() ? (narrow && board.h >= 520 ? 96 : 62) : 0);
-    const scale = Math.min((board.w * (narrow ? 0.92 : 0.86)) / (x2 - x1), (board.h - top - low) / (y2 - y1), 0.8);
+    const narrow = board.w <= 650, short = board.h <= 520;
+    const top = short ? 53 : narrow ? 115 : 82;
+    // Keep a steady camera while the price preview wraps onto a second line.
+    const controls = board.w < 440 ? 127 : board.w < 901 ? 92 : 78;
+    const low = (short ? 63 : 77) + (unlocked() ? controls : 0);
+    const scale = Math.min((board.w * (narrow ? 0.92 : 0.86)) / (x2 - x1), Math.max(92, board.h - top - low) / (y2 - y1), 0.8);
     return { x: (x1 + x2) / 2, y: (y1 + y2) / 2 + (low - top) / 2 / scale, scale };
   }
 
@@ -282,10 +286,10 @@ const Atlas = (() => {
 
   // ---- what stands where
   function survey() {
-    if (plan?.regions === s.regions && plan.game === game) return plan;
-    const owned = game.areas();
-    // There is always a next town.
-    return (plan = { regions: s.regions, game, owned, next: Network.region(s.regions) });
+    const phase = game.market.phase;
+    if (plan?.regions === s.regions && plan.game === game && plan.phase === phase) return plan;
+    const owned = game.areas(), others = Villages.footprint(game).filter((a) => !a.owned);
+    return (plan = { regions: s.regions, game, phase, owned, others, frontier: others.filter((a) => a.edge) });
   }
   function woods() {
     if (grove?.revision === game.revision && grove.plan === plan) return grove.trees;
@@ -350,7 +354,7 @@ const Atlas = (() => {
   }
   function relief(area) {
     const k = Math.max(0.16, cam.scale);
-    for (const h of game.land(area.index).hills) {
+    for (const h of (area.index === undefined ? game.landAt(area.tile) : game.land(area.index)).hills) {
       const { steps, peaks } = Ground.slope(game.country, h);
       for (const { fill, rings } of steps) {
         ctx.fillStyle = fill;
@@ -425,7 +429,33 @@ const Atlas = (() => {
     return points.at(-1);
   }
 
-  function terrain(owned, next, trees) {
+  function village(area, tile) {
+    const v = game.market.view(tile), f = v.firm;
+    const rival = f && !f.acquired;
+    if (area.index !== undefined && !v.tier && !rival) return;
+    const k = clamp(cam.scale, 0.085, 1.5);
+    if (rival) {
+      const p = see(v.office);
+      for (const t of Network.adjacent(tile)) {
+        if (t >= tile || !f.tiles.includes(t)) continue;
+        road([p, see(game.market.survey(t).office)], Math.max(1.7, 6 * k), f.color);
+      }
+      ctx.setLineDash([4, 3]);
+      road([p, see(v.terminal), see(v.first)], Math.max(1.5, 4 * k), f.color);
+      ctx.setLineDash([]);
+      disc(p, Math.max(3, 11 * k), f.color, "#fff", 1.3);
+    }
+    const roofs = v.roofs.slice(0, v.households < 64 ? 12 : v.households < 256 ? 28 : 54);
+    for (const roof of roofs) {
+      const { x, y } = see(roof);
+      const height = v.households >= 256 ? 18 : 12;
+      ctx.fillStyle = "#fffdf4";
+      ctx.fillRect(x - 9*k, y - height*k, 19*k, (height+5)*k);
+      ctx.fillStyle = rival ? f.color : "#688488";
+      ctx.fillRect(x - 9*k, y - height*k, 19*k, 9*k);
+    }
+  }
+  function terrain(owned, others, trees) {
     const { w, h } = board;
     // Everybody else's land first, greyed out and ruled into plots.
     ctx.fillStyle = "#b4c5ce";
@@ -446,13 +476,17 @@ const Atlas = (() => {
     for (let x = 60 + W * Math.ceil((x1 - 60) / W); x < x2; x += W) rule({ x, y: y1 }, { x, y: y2 });
     for (let y = H * Math.ceil(y1 / H); y < y2; y += H) rule({ x: x1, y }, { x: x2, y });
     ctx.stroke();
-    if (next) {
-      const box = plot(next);
-      ctx.fillStyle = "#ffffff4d";
+    for (const area of others) {
+      const box = plot(area);
+      if (box[0] > w || box[0] + box[2] < 0 || box[1] > h || box[1] + box[3] < 0) continue;
+      const c = game.market.company(area.tile);
+      ctx.fillStyle = c ? c.color + "38" : area.edge ? "#ffffff5c" : "#ffffff18";
       ctx.fillRect(...box);
-      ctx.setLineDash([10, 8]);
-      ctx.strokeStyle = "#fff";
-      ctx.lineWidth = 2.5;
+      if (cam.scale > .075) relief(area);
+      if (!area.edge) continue;
+      ctx.setLineDash([6, 5]);
+      ctx.strokeStyle = c ? c.color : "#fff";
+      ctx.lineWidth = 1.5;
       ctx.strokeRect(...box);
       ctx.setLineDash([]);
     }
@@ -467,9 +501,11 @@ const Atlas = (() => {
     for (const a of owned) relief(a);
     for (const t of trees) if (t.ours) tree(t);
     ctx.restore();
+    for (const a of others) village(a, a.tile);
+    for (const a of owned) village(a, s.plots[a.index]);
   }
   function paint() {
-    const { owned, next } = survey(),
+    const { owned, others } = survey(),
       trees = woods();
     const w = board.w,
       h = board.h,
@@ -491,7 +527,7 @@ const Atlas = (() => {
       ctx = land.ctx;
       ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
       ctx.lineJoin = ctx.lineCap = "round";
-      terrain(owned, next, trees);
+      terrain(owned, others, trees);
       ctx = front;
     }
     ctx.drawImage(land.canvas, 0, 0, w, h);
@@ -564,29 +600,34 @@ const Atlas = (() => {
   }
   // The names are real buttons, so that they can be read out and tabbed to.
   function label() {
-    const { owned, next } = plan;
+    const { owned, frontier } = plan;
+    const [, , wide, high] = plot(owned[0]);
+    const compact = wide < 84 || high < 59, tight = wide < 152 || high < 96;
+    const census = game.market.census();
+    signs.style.setProperty("--town-width", Math.max(22, wide - 5) + "px");
     const html =
       owned
         .map((a) => {
-          const homes = game.homes().filter((n) => n.region === a.index);
-          const off = homes.filter((h) => game.needsTLS(h) || !game.served(h)).length;
-          return `<button data-area="${a.index}" class="${off ? "issue" : ""} ${picked.has(a.index) ? "picked" : ""} ${hover === a.index ? "near" : ""}"><b>${picked.has(a.index) ? icon("check") : ""}${townName(a.index)}</b><span>${icon("house")}${homes.length}</span>${off ? `<em>あと ${off} 軒</em>` : ""}</button>`;
-        })
-        .join("") + (next ? `<i>${icon("lock")}</i>` : "");
-    if (signs.dataset.html !== html) signs.innerHTML = signs.dataset.html = html;
-    // On a small screen two neighbours only have room for their names.
-    const wide = plot(owned[0])[2];
-    signs.classList.toggle("tight", wide < 118);
-    // In a wide country only the towns that need something say their name.
-    signs.classList.toggle("dense", owned.length > 9 && wide < 104);
-    [...owned, ...(next ? [next] : [])].forEach((a, i) => {
-      const [x, y, width, height] = plot(a),
-        el = signs.children[i],
-        half = el.offsetWidth / 2 + 6;
-      // The lock sits in the middle of whatever part of its plot is in view.
-      const [x2, y2] = [Math.min(x + width, board.w), Math.min(y + height, board.h)],
-        [cx, cy] = i < owned.length ? [x + width / 2, y] : [(Math.max(x, 0) + x2) / 2, (Math.max(y, 0) + y2) / 2];
-      el.style.transform = `translate(${clamp(cx, half, board.w - half)}px, ${cy}px) translate(-50%, -50%)`;
+          const v = census.towns.get(s.plots[a.index]);
+          const off = v.homes.length - v.connected;
+          const name = townName(a.index);
+          return `<button data-area="${a.index}" aria-label="${name}の設備を編集" class="${off ? "issue" : ""} ${picked.has(a.index) ? "picked" : ""} ${hover === a.index ? "near" : ""}"><b>${picked.has(a.index) ? icon("check") : ""}<span class="areaName">${name}</span><i>${a.index+1}</i></b><span>${icon("house")}${v.local || v.homes.length}</span>${off ? `<em>あと ${off} 軒</em>` : ""}</button>`;
+        }).join("") +
+      frontier.map((a) => {
+        const v = game.market.view(a.tile), name = plotName(a.tile);
+        const carrier = v.firm?.name;
+        return `<button data-frontier="${a.tile}" class="frontier" style="--company:${v.firm?.color || "#486877"}" aria-label="${name}　${v.households}世帯　${carrier || "未進出"}の詳細"><b>${compact ? "＋" : "＋ " + (carrier || name)}</b><small>${v.households} 戸</small></button>`;
+      }).join("");
+    if (signs.dataset.html !== html && !Hand.holds(signs)) signs.innerHTML = signs.dataset.html = html;
+    signs.classList.toggle("tiny", wide < 65 || high < 33);
+    signs.classList.toggle("tight", tight);
+    signs.classList.toggle("compact", compact);
+    const cells = [...owned, ...frontier];
+    cells.forEach((a, i) => {
+      const [x, y, width, height] = plot(a), el = signs.children[i];
+      if (!el) return;
+      const cx = x + width / 2, cy = i < owned.length ? y + Math.min(4, height * .09) : y + height / 2;
+      el.style.transform = `translate(${cx}px, ${cy}px) translate(-50%, -50%)`;
     });
   }
 
@@ -630,6 +671,7 @@ const Atlas = (() => {
     hud();
   }
   function hide() {
+    Villages.close();
     open = leaving = armed = pinned = false;
     picked.clear();
     drag = spot = judged = null;
@@ -706,7 +748,12 @@ const Atlas = (() => {
     } else if (kind === "press") {
       const index = at(e);
       if (index >= 0) visit(index);
-      else picked.clear();
+      else {
+        const p = place(e);
+        const area = Villages.onMap(game, back(p.x, p.y));
+        if (area) Villages.select(area.tile);
+        else { picked.clear(); Villages.close(); }
+      }
     }
   });
   canvas.addEventListener("pointercancel", () => (drag = null));
@@ -763,8 +810,14 @@ const Atlas = (() => {
       if (drag || leaving || armed || e.target.closest("#fleet,nav")) return;
       if (e.deltaY < 0) {
         const p = place(e);
-        const region = game.regionAt(back(p.x, p.y));
-        return visit(region?.index ?? hover);
+        const d = e.target.closest("button")?.dataset;
+        if (d?.area !== undefined) return visit(+d.area);
+        if (d?.frontier !== undefined) return Villages.select(+d.frontier);
+        const world = back(p.x, p.y), region = game.regionAt(world);
+        if (region) return visit(region.index);
+        const a = Villages.onMap(game, world);
+        if (a) return Villages.select(a.tile);
+        return;
       }
       if (e.deltaY > 0) {
         hide();
@@ -786,16 +839,19 @@ const Atlas = (() => {
         .filter((h) => !game.served(h))
         .map((h) => h.region),
     );
-    const html = [[0, 0, 0], [1, 0, 1], [0, 1, 3], [1, 1, 2]]
-      .map(([c, r, i]) => {
-        const x = 5 + c * 19.5,
-          y = 5 + r * 19.5;
-        const box = `<rect class="${i < s.regions ? "town" : "later"}" x="${x}" y="${y}" width="18.500" height="18.500" rx="2.500"/>`;
-        return i < s.regions
-          ? `${box}<path class="${poor.has(i) ? "poor" : "roof"}" d="M${x + 4.2} ${y + 9.4}L${x + 9.25} ${y + 4.4}L${x + 14.3} ${y + 9.4}H${x + 12.7}V${y + 14.2}H${x + 5.8}V${y + 9.4}Z"/>`
-          : box;
-      })
-      .join("");
+    // Fit the real footprint in the badge, including custom expansion
+    // directions. Keep the total accessible when a cell becomes tiny.
+    const cells = game.areas().map((a) => Villages.grid(a));
+    const xs = cells.map(([x]) => x), ys = cells.map(([, y]) => y);
+    const x1 = Math.min(...xs), y1 = Math.min(...ys);
+    const cols = 1 + Math.max(...xs) - x1, rows = 1 + Math.max(...ys) - y1;
+    const k = 39 / Math.max(cols, rows, 1);
+    const html = cells.map(([c, r], i) => {
+      const x = 24 + k * (c - x1 - cols / 2), y = 24 + k * (r - y1 - rows / 2);
+      return `<g transform="translate(${x} ${y}) scale(${k / 20})"><rect class="town" x="1" y="1" width="18" height="18" rx="2.5"/><path class="${poor.has(i) ? "poor" : "roof"}" d="M4 10l6 -6 6 6h-2v5H6v-5Z"/></g>`;
+    }).join("");
+    button.dataset.regions = s.regions;
+    button.setAttribute("aria-label", "地域マップ　" + s.regions + "町");
     const art = button.firstElementChild;
     if (art.dataset.html !== html) art.innerHTML = art.dataset.html = html;
     const blocked =
@@ -803,7 +859,7 @@ const Atlas = (() => {
       s.orders.filter((o) => o.phase === "waiting" && o.retryAt > 0 && game.parent(game.nodes.get(o.home))).length;
     button.classList.toggle("issue", blocked > 0);
     button.dataset.count = blocked;
-    button.title = blocked ? "届かない家が " + blocked + " 軒あります（M）" : "地域マップ（M）";
+    button.title = "地域マップ　" + s.regions + "町" + (blocked ? "・未開通 " + blocked + " 軒" : "") + "（M）";
   }
   return {
     badge,

@@ -43,6 +43,7 @@ const Realm = (() => {
   }
   function load(state) {
     net = main = null;
+    known = { key: "", map: new Map() };
     sel = draft = from = ghost = trail = compare = seen = null;
     debt = 0;
     tool = "select";
@@ -61,11 +62,16 @@ const Realm = (() => {
     if (net) neighbours();
     render(true);
   }
+  let nearRevision = -1;
   function neighbours() {
-    net.neighbours(s.delivered, linked(), game.homes().length);
+    nearRevision = game.revision;
+    census = performance.now();
+    const market = game.market.report();
+    net.neighbours(s.delivered, market.personal, game.homes().length, market);
   }
   // The town and the world pay from the same balance.
   function settle() {
+    if (net && !main && nearRevision !== game.revision) neighbours();
     if (!net || main || s.sandbox) return;
     if (s.points !== bank) net.s.money = Math.max(0, net.s.money + s.points - bank);
     s.points = bank = Math.floor(net.s.money);
@@ -79,7 +85,7 @@ const Realm = (() => {
       Globe.refresh();
     }
     settle();
-    if (!main && performance.now() - census > 700) (census = performance.now()), neighbours();
+    if (!main && (nearRevision !== game.revision || performance.now() - census > 700)) neighbours();
     else if (!main) net.neighbours(s.delivered, net.s.near.linked, net.s.near.total);
     debt = Math.min(debt + dt, 2.5);
     while (debt >= World.DT) {

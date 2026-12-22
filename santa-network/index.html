@@ -14,11 +14,12 @@
     <link rel="stylesheet" href="world.css" />
     <link rel="stylesheet" href="care.css" />
     <link rel="stylesheet" href="dispatch.css" />
+    <link rel="stylesheet" href="villages.css" />
   </head>
   <body class="opening">
     <main>
       <svg
-        id="map"
+        id="map" data-tool="select"
         xmlns="http://www.w3.org/2000/svg"
         role="application"
         aria-label="配送マップ。設備どうしをドラッグかタップでつなぎます。"
@@ -26,7 +27,8 @@
         <g id="terrain"></g>
         <g id="hills" aria-hidden="true"></g>
         <g id="woods" aria-hidden="true"></g>
-        <g id="regions" aria-hidden="true"></g>
+        <g id="villages"></g>
+        <g id="regions"></g>
         <g id="cells" aria-hidden="true"></g>
         <g id="tracks"></g>
         <g id="guide" aria-hidden="true"></g>
@@ -64,6 +66,7 @@
           <button data-act="orbit"><span data-icon="earth"></span>地球</button>
         </nav>
       </section>
+      <aside id="settlement" hidden aria-label="地域の詳細"></aside>
       <div id="frost" aria-hidden="true"></div>
       <div id="wireTip" role="status" hidden></div>
       <section id="orbit" aria-label="冬の地球" hidden>
@@ -249,6 +252,7 @@
     <script src="units.js"></script>
     <script src="equipment.js"></script>
     <script src="land.js"></script>
+    <script src="settlements.js"></script>
     <script src="engine.js"></script>
     <script src="diagnostics.js"></script>
     <script src="guide.js"></script>
@@ -271,6 +275,7 @@
     <script src="panels.js"></script>
     <script src="realm.js"></script>
     <script src="atlas.js"></script>
+    <script src="villages.js"></script>
     <script src="game.js"></script>
   </body>
 </html>

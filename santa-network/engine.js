@@ -3,6 +3,7 @@ const Network = (() => {
   "use strict";
   const hw = typeof module !== "undefined" ? require("./equipment.js") : Equipment;
   const { devices, portLimit } = hw;
+  const local = typeof module !== "undefined" ? require("./settlements.js") : Settlements;
   const land = typeof module !== "undefined" ? require("./land.js") : Land;
   const { dice, rise } = land;
   const TECH = [
@@ -107,6 +108,32 @@ const Network = (() => {
             ? [-ring, ring - 1 - (offset - leg * 2)]
             : [1 - ring + (offset - leg * 3), -ring];
     return { index, x: 600 + dx * AREA_W, y: 400 + dy * AREA_H };
+  }
+  // Saves index equipment by the order of opening. Geography is indexed
+  // separately, so a player can go west before east without moving a LAN.
+  function tileAt(x, y) {
+    const r = Math.max(Math.abs(x), Math.abs(y));
+    if (!r) return 0;
+    const start = (2 * r - 1) ** 2;
+    if (y === -r) return start + 7 * r + x - 1;
+    if (x === r) return start + r + y - 1;
+    if (y === r) return start + 3 * r - x - 1;
+    return start + 5 * r - y - 1;
+  }
+  function adjacent(tile) {
+    const c = region(tile), x = (c.x - 600) / AREA_W, y = (c.y - 400) / AREA_H;
+    return [tileAt(x - 1, y), tileAt(x, y - 1), tileAt(x + 1, y), tileAt(x, y + 1)];
+  }
+  function validPlots(s) {
+    if (s.plots === undefined) return s.regions <= s.nodes.length;
+    if (!Array.isArray(s.plots) || s.plots.length !== s.regions || s.plots[0] !== 0) return false;
+    const seen = new Set();
+    for (const id of s.plots) {
+      if (!Number.isSafeInteger(id) || id < 0 || id > (2 * s.regions + 1) ** 2 || seen.has(id)) return false;
+      if (id && !adjacent(id).some((other) => seen.has(other))) return false;
+      seen.add(id);
+    }
+    return true;
   }
   // The first town is flat and is where wiring is learned. Towns outside have
   // a ridge. The seed alone decides where, so opening the towns in another
@@ -507,6 +534,8 @@ const Network = (() => {
   class Game {
     constructor(state) {
       this.s = state || empty();
+      this.s.market ??= local.fresh();
+      this.s.plots ??= Array.from({ length: this.s.regions }, (_, i) => i);
       // Old saves retain all purchases and the equipment already available.
       if (!this.s.discovered) {
         this.s.discovered = {};
@@ -559,9 +588,12 @@ const Network = (() => {
       this.reindex();
       if (!this.s.sandbox && this.homes().length >= 6) this.s.discovered.radio = true;
     }
+    get market() {
+      return (this.development ??= new local.Market(this, Network));
+    }
     areas() {
       if (this.districts?.length !== this.s.regions)
-        this.districts = Array.from({ length: this.s.regions }, (_, i) => region(i));
+        this.districts = this.s.plots.map((tile, index) => ({ ...region(tile), index }));
       return this.districts;
     }
     // ---- the ground
@@ -583,6 +615,9 @@ const Network = (() => {
       return best;
     }
     land(index) {
+      return this.landAt(this.s.plots[index] ?? index);
+    }
+    landAt(index) {
       this.lands ??= [];
       return (this.lands[index] ??= {
         hills: this.s.seed === undefined ? [] : ridgeOf(this.s.seed, index, this.country),
@@ -669,8 +704,17 @@ const Network = (() => {
     regionAt(p) {
       return this.areas().find((a) => Math.abs(p.x - a.x) < AREA_W / 2 && Math.abs(p.y - a.y) < AREA_H / 2);
     }
-    openRegion() {
-      const area = region(this.s.regions++);
+    nextPlot() {
+      const held = new Set(this.s.plots);
+      let tile = 0;
+      while (held.has(tile)) tile++;
+      return tile;
+    }
+    openRegion(tile = this.nextPlot()) {
+      if (!Number.isSafeInteger(tile) || tile < 1 || this.s.plots.includes(tile) ||
+          !adjacent(tile).some((v) => this.s.plots.includes(v))) return null;
+      const area = { ...region(tile), index: this.s.regions++ };
+      this.s.plots.push(tile);
       this.s.rings = Math.max(
         this.s.rings,
         Math.ceil(Math.max(Math.abs(area.x - 600), Math.abs(area.y - 400)) / 144),
@@ -2326,7 +2370,7 @@ const Network = (() => {
         this.s.delivered++;
         this.townDelivery(o.home);
         this.s.lastDelivery = this.s.time;
-        const gain = tariff(this.homes().length) * (this.s.time < this.s.doubleUntil ? 2 : 1);
+        const gain = tariff(this.homes().length) * (this.s.time < this.s.doubleUntil ? 2 : 1) + this.market.reward(o.home);
         this.s.responseTime += o.age;
         this.s.recent.push(this.s.time);
         this.s.gains.push(gain);
@@ -2766,7 +2810,7 @@ const Network = (() => {
         [842, 467],
       ];
       if (area.index > 0) {
-        const old = region(area.index - 1);
+        const old = this.areas()[area.index - 1];
         const dx = Math.sign(old.x - area.x),
           dy = Math.sign(old.y - area.y);
         candidates.unshift([600 + dx * 298 + dy * 109, 400 + dy * 176 + dx * 68]);
@@ -2786,6 +2830,12 @@ const Network = (() => {
         this.ground({ x, y }) < 34 &&
         !this.placeError("home", x, y) && this.s.nodes.every((n) => dist({ x, y }, n) > 120);
       const locate = (a) => {
+        // A surveyed village becomes the very same address on opening.
+        // The first cross-town exercise has its own border-facing layout.
+        if (this.s.seed !== undefined && a.index > 1 && !this.homes().some((h) => h.region === a.index)) {
+          const { first } = this.market.survey(this.s.plots[a.index]);
+          if (vacant(first.x, first.y)) return [first.x, first.y];
+        }
         for (const [x0, y0] of candidates) {
           const x = x0 + a.x - 600,
             y = y0 + a.y - 400;
@@ -3639,7 +3689,7 @@ const Network = (() => {
       return null;
     if (
       !state.regions ||
-      state.regions > state.nodes.length ||
+      !validPlots(state) || !local.valid(state) ||
       state.routing > ROUTING.length ||
       state.rep > 100 ||
       state.security > TECH.length ||
@@ -3739,7 +3789,7 @@ const Network = (() => {
         if (!shared && ((n.asIndex !== n.region && n.asIndex !== -n.id) || providers.has(n.asIndex))) return null;
         providers.add(n.asIndex);
       }
-      const a = region(n.region);
+      const a = region(state.plots?.[n.region] ?? n.region);
       if (Math.abs(a.x - n.x) >= AREA_W / 2 || Math.abs(a.y - n.y) >= AREA_H / 2) return null;
       if (!hw.device(n)) {
         // Readdress only the first three clients from the old shared LAN.
@@ -4104,6 +4154,8 @@ const Network = (() => {
     MOVING_FEE,
     asName,
     region,
+    adjacent,
+    tileAt,
     AREA_W,
     AREA_H,
     HOMES_PER_AREA,

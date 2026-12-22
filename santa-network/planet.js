@@ -849,6 +849,16 @@ color=vec4(mix(c,sky,clamp((d-1.)*r+.5,0.,1.)),1.);}`;
   // is shorter than an octave. Only the planet needs faster travel, from a
   // street to a hemisphere. Retain the pointer target in both directions.
   const BRIDGE = 0.88, GEAR = 2.65, LANDING = 235 / RAD;
+  function nearestTown(p, eye) {
+    let chosen = null, near = 21;
+    for (const town of Realm.earth().towns) {
+      const q = eye.see(spot(town));
+      if (q.z < .01) continue;
+      const d = Math.hypot(p.x - q.x, p.y - q.y);
+      if (d < near) { near = d; chosen = town; }
+    }
+    return chosen;
+  }
   function scroll(step, p = middle()) {
     if (!step || blocked()) return;
     if (rise === 0 && step > 0) return board.magnify(board.zoom * Math.exp(step), p);
@@ -856,13 +866,14 @@ color=vec4(mix(c,sky,clamp((d-1.)*r+.5,0.,1.)),1.);}`;
     goal = flight = spin = null;
     if (!frame) last = now;
     if (rise === 1) {
-      // Centre on the first town when the pointer is over its marker. Near
-      // any other city the local houses of that city stay available.
+      // A fresh projection is essential during a trackpad burst. Pins still
+      // describe the previous animation frame and may now be a town away.
       const eye = lens(), home = eye.see(spot(HOME));
-      const at = step > 0 ? under(p, 22) : null;
-      const target = at?.startsWith("p") ? Realm.earth().towns[Number(at.slice(1))] : null;
-      const aimed = target?.id === 0 || (!target && home.z > 0 && Math.hypot(home.x - p.x, home.y - p.y) < 28);
-      const land = step > 0 && !Realm.practice && !Realm.draft && (aimed || (!target && resting() && Earth.angle(find(p) || cam, HOME) * cam.r * RAD < 90));
+      const target = step > 0 && level() >= 1 ? nearestTown(p, eye) : null;
+      const distance = home.z > 0 ? Math.hypot(home.x - p.x, home.y - p.y) : Infinity;
+      const aimed = target?.id === 0 || (!target && distance < 28);
+      const land = step > 0 && !Realm.practice && !Realm.draft &&
+        (aimed || (!target && resting() && distance < 80));
       const limit = land ? Math.max(0, Math.log(LANDING / cam.r) / GEAR) : Infinity;
       const used = Math.min(step, limit);
       if (used) {
@@ -1048,7 +1059,8 @@ color=vec4(mix(c,sky,clamp((d-1.)*r+.5,0.,1.)),1.);}`;
 
   function land(index) {
     if (Realm.practice) return notice("町に戻るには予行演習を終了してください");
-    if (index !== undefined) board.focusArea(index);
+    const dest = index ?? board.focusedArea;
+    if (dest !== undefined && game.areas()[dest]) board.focusArea(dest);
     else board.fit();
     travel(0);
   }

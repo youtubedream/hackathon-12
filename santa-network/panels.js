@@ -67,10 +67,14 @@ const Panels = (() => {
       ? `<p class="why ok">${icon("circle-check")}<span>全${n0(on)}世帯と双方向に通信できます</span></p>`
       : `<div class="why ${status.ok ? "warm" : "bad"}">${icon(status.ok ? "timer" : "circle-alert")}<span>${state}</span>${status.fix && !(status.fix.node === "p" + t.id && !status.fix.deal && !status.fix.dc) && !["pop", "deal"].includes(status.code) ? act("fix", "場所を見る") : ""}</div>${cure ? buy(net, "cure", cure.text, cure.price, "primary wide") : ""}`;
     const gauge = `<div class="reach"><b>${n0(on)}<small> / ${n0(t.households)} 世帯</small></b>${meter(on / t.households, on === t.households ? "full" : "")}</div>`;
+    const district = net.district(t.id);
+    const region = district?.on && net.s.regional && (net.s.regional.via || net.s.regional.direct > net.s.near.linked)
+      ? `<div class="facts">${fact("地域網から", "自社 " + n0(district.direct) + " ／ IX " + n0(district.via) + " 世帯")}</div>`
+      : "";
     if (!p && own === null) {
       const near = net.frontier(60).find((f) => f.t === t.id), option = net.choices(t.id), line = option[0]?.steps[0]?.plan?.list?.[0]?.line;
       const land = line ? [line.hill > 1 ? "山 +" + P(line.parts.hill) : "", line.rivers ? "川 " + line.rivers + " 本 +" + P(line.parts.river) : ""].filter(Boolean).join("、") || "平ら" : t.valley ? "高い山" : "海の向こう";
-      return head(t.village ? "house" : "route", t.name, place) + `<div class="facts">
+      return head(t.village ? "house" : "route", t.name, place) + (on ? gauge + region + strip : "") + `<div class="facts">
         ${fact("人口", n0(t.households) + " 世帯")}${fact("想定ピーク", Units.pps(Math.round((t.households * World.PER_HOME * 2 * World.EVE_PACE) / 5)))}
         ${fact("地形", land)}${near ? fact("近い拠点", net.towns[near.from].name + "　" + n0(near.km) + " km") : ""}</div>` +
         (net.s.isp ? road(net, t.id, option, sel.way) : `<p class="why">${icon("lock")}研究の「ISPになる」で、自社の PoP を置けます</p>${act("isp", "研究をひらく", "primary")}`);
@@ -85,7 +89,7 @@ const Panels = (() => {
     const offers = net.offers(t.id), mine = net.s.deals.filter((d) => d.at === t.id), dc = net.s.dcs[t.id];
     const list = [["parts", "設備"], ["lines", "線", net.portsUsed(t.id)], ...(offers.length || mine.length ? [["deals", "契約", mine.length]] : []), ...(dc || t.households > 500 ? [["dc", dc ? "DC" : "DC・配信"]] : [])];
     const now = list.some(([id]) => id === sel.tab) ? sel.tab : "parts";
-    return head("route", t.name, "PoP　" + World.asn("own") + "・" + place) + gauge + strip + (net.s.lines.length && !net.reachable(t.id) && !own ? "" : "") +
+    return head("route", t.name, "PoP　" + World.asn("own") + "・" + place) + gauge + region + strip +
       tabs(list, now) + `<div class="page">${{ parts, lines, deals, dc: centre }[now](net, t, p, sel)}</div>` + (net.reachable(t.id) ? probe(net, sel) : road(net, t.id, net.choices(t.id), sel.way));
   }
 

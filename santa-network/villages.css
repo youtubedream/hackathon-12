@@ -1,0 +1,71 @@
+/* District atlas. The roofs and label stems are fixed to map coordinates. */
+#villages { pointer-events: none; }
+#villages .nameplate { transform: scale(var(--pin)); }
+#villages .villageFlag { cursor: pointer; }
+#villages .villageFlag:focus-visible rect, #villages .villageFlag:hover rect { fill: #ffe699; stroke: #895420; }
+#map[data-tool="select"] #villages :is(.villageFlag,.hamlet) { pointer-events: auto; cursor: pointer; }
+#villages .hamlet { opacity: .86; }
+#villages .hamlet.established { opacity: .45; }
+#villages.closeUp .hamlet.established { opacity: .30; }
+#map.villageNames #regions .region-label, #villages.closeUp .served, #villages .distant { display:none; }
+#villages.wideArea .nameplate { transform: scale(calc(var(--pin) * .82)); }
+#map[data-tool="select"] #regions .region-label { pointer-events:auto; cursor:pointer; }
+#map[data-tool="select"] #regions .region-label:is(:hover, :focus-visible) { fill:#087264; text-decoration:underline; }
+#settlement {
+  position:absolute; z-index:7; right:var(--pad); bottom:var(--bottom); width:min(348px,calc(100vw - 2 * var(--pad)));
+  max-height:calc(100dvh - var(--top) - 100px); display:flex; flex-direction:column; overflow:hidden;
+  border-radius:7px; background:#fffef9; color:#253c46; font-size:13px; border-bottom:3px solid #adbfc4; box-shadow:0 5px 24px #1f303a36;
+}
+#settlement[hidden] { display:none; }
+#settlement .villageTitle { flex:none; display:flex; align-items:center; background:#263d49; color:#fff; padding:5px 5px 5px 14px; gap:10px; }
+#settlement .villageTitle h2 { font-size:17px; font-weight:780; margin:0; }
+#settlement .villageTitle span { color:#c0dedb; flex:1; font-size:12px; }
+#settlement button { font-size:13px; font-weight:730; color:white; min-height:37px; gap:7px; border-radius:4px; padding:4px 9px; }
+#settlement button:hover:enabled { filter:brightness(1.13); }
+#settlement .villageTitle button { width:36px; }
+#settlement .districtSheet { overflow-y:auto; overscroll-behavior:contain; padding:0 12px 10px; }
+#settlement dl { display:grid; grid-template-columns:1fr 1fr; gap:4px 14px; margin:10px 0 12px; }
+#settlement dl div { display:flex; justify-content:space-between; align-items:baseline; gap:4px; padding:3px 0; border-bottom:1px solid #dae3e5; }
+#settlement dt { color:#576d76; font-size:11.5px; }
+#settlement dd { margin:0; font-variant-numeric:tabular-nums; font-weight:740; }
+#settlement :is(.localActions,.firm) button { background:#087564; width:100%; margin-block:4px; }
+#settlement .localBid button { justify-content:space-between; padding-inline:11px; }
+#settlement .localBid button b { color:#ffe397; }
+#settlement .localBid button:disabled { color:#465963; background:#dce6e8; }
+#settlement .localBid button:disabled b { color:#67490a; }
+#settlement .firm { margin:10px 0 4px; padding-top:8px; border-top:3px solid var(--firm); }
+#settlement .firm > b { color:var(--firm); font-size:16px; }
+#settlement .firm button { background:var(--firm); }
+#settlement .firm .refuse { background:#e2e9eb; color:var(--ink); }
+#settlement p { margin:3px 1px 5px; font-size:12px; line-height:1.5; color:#6a513b; }
+#settlement .settled { color:#00725a; }
+#settlement footer { border-top:1px solid #ccd9dc; margin-top:10px; padding-top:9px; color:#46636c; font-size:12px; }
+.viewVillage :is(#fleet,#trafficLog:not(.expanded),#coach,.zoom,#growth) { visibility:hidden; pointer-events:none; }
+@media(max-width:740px), (max-height:500px) {
+  #settlement { right:8px; bottom:7px; max-height:min(64dvh,510px); width:min(348px,calc(100vw - 16px)); }
+  .viewVillage #dock { visibility:hidden; }
+}
+@media(max-height:500px) { #settlement { max-height:calc(100dvh - 18px); } }
+#atlas .signs .frontier { min-height:31px; gap:6px; font-size:12px; padding:4px 9px; border:1px solid var(--company); border-radius:6px; background:#fffef9ed; color:var(--company); box-shadow:0 2px 5px #19353e23; }
+#atlas .signs .frontier b { font-size:13px; }
+#atlas .signs .frontier small { font-size:12px; }
+#atlas .signs .frontier:is(:focus-visible,:hover) { background:#fdf2bf; color:#664a13; }
+#atlas .signs.tight .frontier { padding:3px 6px; }
+#atlas .signs.tight small { display:none; }
+#atlas .signs.compact .frontier { border-radius:50%; width:25px; min-height:25px; padding:0; }
+#atlas .signs.compact .frontier b { font-size:16px; }
+#atlas .signs.compact [data-area] { min-height:22px; font-size:10px; padding:1px 4px; border-radius:5px; }
+#atlas.aiming .signs button { pointer-events:none; }
+#atlas.aiming .frontier { visibility:hidden; }
+#atlas .signs [data-area] { max-width:var(--town-width); }
+#atlas .signs [data-area] b .areaName { display:inline; font:inherit; }
+#atlas .signs [data-area] b i { display:none; font-style:normal; }
+#atlas .signs.tiny [data-area] b .areaName { display:none; }
+#atlas .signs.tiny [data-area] b i { display:inline-block; }
+#atlas .signs.tight .frontier b { font-size:11px; }
+#atlas .signs .frontier b { white-space:nowrap; }
+#atlas .signs.tight .frontier { max-width:var(--town-width); }
+@media (max-height:520px) {
+  #fleet { bottom:calc(var(--bottom) + 48px); padding:4px 5px; }
+  #fleet p { max-height:2.8em; display:flex; flex-wrap:wrap; justify-content:center; gap:0 10px; }
+}

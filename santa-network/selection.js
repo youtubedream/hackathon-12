@@ -466,6 +466,10 @@ const Inspection = (() => {
     } else if (n.kind === "santa" && specialist()) {
       content = ["サーバー1台", "高速サーバー", "サーバーラック", "データセンター"][n.level];
     }
+    if (n.kind === "isp" && s.business && signal !== "upgrade") {
+      const v = game.market.view(s.plots[n.region]);
+      content = `<button data-frontier="${v.tile}">${townName(n.region)}　${v.local} 世帯・一括開通</button>` + (content.includes("<button") ? content : "");
+    }
     if (!content && hw.device(n))
       content = '<span class="deviceRole">' + devices[n.kind].hint + "</span>";
     if (signal !== "upgrade") content = Remedy.strip(n, content);

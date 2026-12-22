@@ -211,6 +211,7 @@ const World = (() => {
       this.s = state;
       this.earth = E.create(state.seed);
       this.towns = this.earth.towns;
+      this.assignDistricts();
       this.revision = 1;
       this.dirty = true;
       this.quiet = false;
@@ -291,6 +292,30 @@ const World = (() => {
     // ---- towns and what stands in a point of presence
     pop(t) {
       return this.s.pops[t] || null;
+    }
+    // Domestic households occupy the same 4,096 slots at both scales.
+    // Reserve homes that the player wires by hand first. Regional fibre,
+    // radio and peering cover further slots. A national PoP can reach the
+    // same homes, but two routes to a family do not create a second family.
+    assignDistricts() {
+      const { near, regional } = this.s;
+      let linked = near.linked, missing = near.total - linked;
+      let group = Math.max(0, (regional?.direct ?? linked) - linked);
+      let via = regional?.via ?? 0;
+      this.districts = new Map();
+      for (const id of this.earth.countries[0].towns) {
+        const n = this.towns[id].households;
+        const personal = Math.min(linked, n), gap = Math.min(missing, n - personal);
+        const added = Math.min(group, n - personal - gap), shared = Math.min(via, n - personal - gap - added);
+        linked -= personal;
+        missing -= gap;
+        group -= added;
+        via -= shared;
+        this.districts.set(id, { personal, gap, direct: personal + added, via: shared, on: personal + added + shared });
+      }
+    }
+    district(t) {
+      return this.districts.get(+t);
     }
     ownerOf(t) {
       return this.pop(t) ? "own" : this.towns[t].country && !this.towns[t].village ? "n" + this.towns[t].country : null;
@@ -782,6 +807,17 @@ const World = (() => {
     route(t, d) {
       const own = this.ownerOf(t),
         tree = this.tree(d);
+      // The access network is already wired on the regional map. Its
+      // gateway is the original town. It cannot transit traffic on behalf
+      // of an unconnected national PoP or provide seats it does not own.
+      const district = this.district(t);
+      if (Number(t) !== 0 && district?.on && !tree.has("p" + t)) {
+        const entry = this.route(0, d);
+        if (!entry.ok) return entry;
+        const km = E.km(this.towns[t], this.towns[0]);
+        const extend = (path) => ({ ...path, km: path.km + km, ms: path.ms + km / LIGHT + 0.6 });
+        return { ok: true, regional: true, fwd: extend(entry.fwd), back: extend(entry.back) };
+      }
       if (!own) return { ok: false, why: "pop" };
       if (own === "own") {
         const back = this.walk(tree, "p" + t);
@@ -828,7 +864,8 @@ const World = (() => {
         }
         for (const id of path.deals || []) add("d" + id);
       }
-      if (this.pop(t)) add("a" + t);
+      if (route.regional) add("r" + t);
+      else if (this.pop(t)) add("a" + t);
       return [...map];
     }
     flowing(path) {
@@ -849,8 +886,10 @@ const World = (() => {
     connected(t) {
       const n = this.towns[t].households, seats = this.seats(t);
       if (!this.reachable(t)) return 0;
-      const missing = t === 0 ? this.s.near.total - this.s.near.linked : 0;
-      return Math.max(0, (seats ? Math.min(n, seats.pon, seats.bng) : n) - missing);
+      const district = this.district(t);
+      if (!district) return seats ? Math.min(n, seats.pon, seats.bng) : n;
+      if (!seats || !this.tree(0).has("p" + t)) return district.on;
+      return Math.max(district.on, Math.min(n, seats.pon, seats.bng) - district.gap);
     }
     serves(t) {
       if (this.dirty) this.compute();
@@ -1339,7 +1378,7 @@ const World = (() => {
     order() {
       const s = this.s, e = s.event && !s.event.done ? s.event : null;
       for (const t of this.towns) {
-        const id = t.id, n = t.households - (id === 0 ? s.near.total : 0);
+        const id = t.id;
         const act = s.act[id] || 0;
         const hour = hourOf(s.clock, t.zone);
         if (act) {
@@ -1361,7 +1400,6 @@ const World = (() => {
             put((s.hold[key] ||= []), s.t, due, 1);
           }
         }
-        void n;
       }
     }
     // The nearest place that can really make it, counting the queue there.
@@ -1516,6 +1554,10 @@ const World = (() => {
         const d = this.deal(n);
         return d && this.dealUp(d) ? PORT[d.tier] : 0;
       }
+      if (id[0] === "r") {
+        // Each commissioned access group brings its last mile with it.
+        return (this.district(n)?.on || 0) * (this.s.tech.xgs ? 1.25 : 0.125);
+      }
       if (id[0] === "a") {
         const p = this.pop(n);
         return p ? 8 ** p.pon * (this.s.tech.xgs ? 10 : 1) : 0;
@@ -1541,6 +1583,13 @@ const World = (() => {
         }
         const t = key.split(":")[0];
         sum += n;
+        if (s.regional?.credit && this.district(t)?.via) {
+          const paid = (s.exchangeCount || 0) + n;
+          const bonus = Math.floor(paid / 5) * s.regional.credit;
+          s.exchangeCount = paid % 5;
+          s.exchangeEarned = (s.exchangeEarned || 0) + bonus;
+          s.money += bonus;
+        }
         s.tally ||= {};
         s.tally[t] = (s.tally[t] || 0) + n;
         const m = (s.mood[t] ||= [0, 0]);
@@ -1613,7 +1662,7 @@ const World = (() => {
         const id = t.id;
         s.rate[id] = (s.rate[id] || 0) * 0.8 + (s.tally?.[id] || 0) * 0.2;
         if (s.rate[id] < 0.001) delete s.rate[id];
-        const cap = Math.max(0, this.connected(id) - (id === 0 ? s.near.linked : 0)), now = s.act[id] || 0;
+        const cap = Math.max(0, this.connected(id) - (this.district(id)?.personal || 0)), now = s.act[id] || 0;
         const m = (s.mood[id] ||= [0, 0]);
         m[0] *= 0.8;
         m[1] *= 0.8;
@@ -1687,12 +1736,19 @@ const World = (() => {
       return r.length ? r.reduce((a, b) => a + b, 0) / r.length : 0;
     }
     // Houses of the first town report what they received by themselves.
-    neighbours(delivered, linked, total) {
+    neighbours(delivered, linked, total, regional = this.s.regional) {
       const s = this.s, n = Math.max(0, delivered - s.nearSeen);
       s.nearSeen = delivered;
       if (n && this.counting) (s.delivered += n), (s.beat = (s.beat || 0) + n);
       this.counting = true;
-      if (s.near.linked !== linked || s.near.total !== total) s.near = { linked, total };
+      const change = s.near.linked !== linked || s.near.total !== total ||
+        ["direct", "via", "credit"].some((key) => s.regional?.[key] !== regional?.[key]);
+      if (!change) return;
+      s.near = { linked, total };
+      if (regional) s.regional = { direct: regional.direct, via: regional.via, credit: regional.credit };
+      else delete s.regional;
+      this.assignDistricts();
+      this.touch();
     }
 
     // ---- Christmas Eve
@@ -1778,7 +1834,8 @@ const World = (() => {
       const place = this.towns[t], p = this.pop(t), seats = this.seats(t), n = place.households;
       const out = { t, ok: false, code: "", text: "", fix: null, route: null, dc: null };
       const say = (code, text, fix = null) => Object.assign(out, { code, text, fix });
-      if (!this.ownerOf(t)) return say("pop", "この町には、まだ拠点がありません", { act: "pop", node: "f" + t });
+      const district = this.district(t);
+      if (!this.ownerOf(t) && !district?.on) return say("pop", "この町には、まだ拠点がありません", { act: "pop", node: "f" + t });
       let route = null, dc = null;
       for (const d of Object.keys(this.s.dcs)) {
         const r = this.routes.get(t + ":" + d);
@@ -1812,14 +1869,16 @@ const World = (() => {
       }
       const stuck = [...route.fwd.lines, ...route.back.lines].map(([id]) => this.lines.get(id)).find((l) => !this.alive(l));
       if (stuck) return say("switching", "回線が切れたため、別の経路を探しています", { line: stuck.id });
-      if (seats) {
+      if (route.regional && district.on < n)
+        return say("regional", "地域網で" + district.on + "世帯に開通。残りは地域網の増設か、この町のPoPで開通できます");
+      if (seats && !route.regional && (district?.on ?? 0) < n) {
         const part = ["pon", "bng"].sort((a, b) => seats[a] - seats[b])[0];
         if (seats[part] < n) {
           const text = { pon: `光スプリッタに空き口がありません（${seats.pon} 世帯まで）`, bng: `BNG の加入者枠が満員です（${seats.bng} 契約まで）` }[part];
           return say(part, text, { node: "p" + t, part });
         }
       }
-      if (t === 0 && this.s.near.linked < this.s.near.total) return say("house", `つながっていない家が${this.s.near.total - this.s.near.linked}軒あります`, { town: true });
+      if (district?.gap) return say("house", `つながっていない家が${district.gap}軒あります`, { town: true });
       const need = GOODS.find((g) => !this.centres(t, g.id).length);
       if (need) {
         const at = Object.keys(this.s.dcs).map(Number).find((d) => this.power(d).limit) ?? dc;
@@ -2110,7 +2169,7 @@ const World = (() => {
         return l ? this.nameOf(l.a) + " — " + this.nameOf(l.b) : "撤去した線";
       }
       if (id[0] === "d") return this.deal(n) ? this.asName(this.deal(n).as) + "との契約" : "解約した契約";
-      return this.towns[n].name + "の PON";
+      return this.towns[n].name + (id[0] === "r" ? "の地域網" : "の PON");
     }
     // What tonight will ask of every country, against its narrowest line.
     forecast() {
@@ -2191,7 +2250,8 @@ const World = (() => {
       const key = this.revision + ":" + most;
       if (this.front?.key === key) return this.front.list;
       const mine = Object.keys(this.s.pops).map(Number);
-      const list = this.towns.filter((t) => !this.reachable(t.id)).map((t) => {
+      const list = this.towns.filter((t) => !this.reachable(t.id) ||
+        (this.district(t.id)?.on && !this.tree(0).has("p" + t.id) && this.connected(t.id) < t.households)).map((t) => {
         const from = mine.map((a) => ({ a, km: E.km(this.towns[a], t) })).sort((x, y) => x.km - y.km)[0];
         return { t: t.id, from: from.a, km: from.km, land: mine.some((a) => this.towns[a].land === t.land), peak: (t.households * PER_HOME * 2 * EVE_PACE) / 5 };
       });
@@ -2238,9 +2298,9 @@ const World = (() => {
     }
     // Steps that bring our own network to one of these towns.
     ways(key, targets) {
-      const held = targets.find((t) => this.pop(t) && this.reachable(t));
+      const held = targets.find((t) => this.pop(t) && this.tree(0).has("p" + t) && this.reachable(t));
       if (held !== undefined) return { at: held, steps: [] };
-      const mine = Object.keys(this.s.pops).map(Number).filter((t) => this.reachable(t));
+      const mine = Object.keys(this.s.pops).map(Number).filter((t) => this.tree(0).has("p" + t) && this.reachable(t));
       const near = targets.flatMap((t) => mine.filter((m) => this.towns[m].land === this.towns[t].land).map((m) => ({ t, km: E.km(this.towns[m], this.towns[t]) }))).sort((a, b) => a.km - b.km)[0];
       if (near) {
         if (this.pop(near.t)) return { at: near.t, steps: [this.joinStep(near.t, mine)] };
@@ -2436,6 +2496,13 @@ const World = (() => {
       if (!s || s.v !== VERSION || s.earth !== E.VERSION || !Number.isSafeInteger(s.seed) || s.seed < 0) return null;
       const finite = (n) => typeof n === "number" && Number.isFinite(n);
       if (![s.t, s.clock, s.money, s.delivered, s.lost, s.nextId].every(finite) || s.money < 0 || s.delivered < 0) return null;
+      const natural = (n) => Number.isSafeInteger(n) && n >= 0;
+      if (!natural(s.near?.total) || !natural(s.near.linked) || s.near.linked > s.near.total) return null;
+      if (s.regional !== undefined) {
+        const r = s.regional;
+        if (!r || ![r.direct, r.via, r.credit, s.exchangeCount ?? 0, s.exchangeEarned ?? 0].every(natural) ||
+            r.direct + r.via > 4096 || r.credit > 14 || (s.exchangeCount ?? 0) > 4) return null;
+      }
       const net = new Net(s), ids = new Set();
       const node = (n) => typeof n === "string" && (n[0] === "p" ? !!s.pops[n.slice(1)] && !!net.towns[n.slice(1)] : n[0] === "c" ? net.stations.has(Number(n.slice(1))) : n[0] === "b" && net.units.has(Number(n.slice(1))));
       const parcels = (list) => Array.isArray(list) && list.every((b) => Array.isArray(b) && finite(b[0]) && Number.isSafeInteger(b[1]) && b[1] > 0);

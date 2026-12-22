@@ -614,6 +614,7 @@ function hud() {
   Center.refresh();
   Jams.refresh();
   Atlas.badge();
+  Villages.update();
   Realm.render();
   Coach.update();
   Debug?.update();
@@ -626,6 +627,7 @@ function changeSpeed(v) {
   hud();
 }
 function resetSelection() {
+  Villages.close();
   pick = 0;
   src = null;
   moving = null;
@@ -1240,6 +1242,8 @@ document.addEventListener("click", (e) => {
   else if (d.focus) jump(+d.focus);
   else if (d.fleet) {
     Atlas.command(d.fleet);
+  } else if (d.frontier !== undefined) {
+    Villages.select(Number(d.frontier));
   } else if (d.area !== undefined) {
     Atlas.visit(Number(d.area));
   } else if (d.build) {
@@ -1698,6 +1702,7 @@ svg.addEventListener("pointerdown", (e) => {
   gesture = {
     p,
     n,
+    village: !panOnly && !src && !n && tool === "select" ? e.target.closest("[data-village]")?.dataset.village : undefined,
     id: e.pointerId,
     moved: false,
     panOnly,
@@ -1755,6 +1760,7 @@ function endPointer(e) {
   board.clearPreview();
   if (drag.panOnly || e.type === "pointercancel" || e.type === "lostpointercapture") return;
   const p = position(e);
+  if (!drag.moved && drag.village !== undefined) return Villages.select(Number(drag.village));
   if (!drag.moved || building()) tap(drag.n, p, e.shiftKey);
   else if (drag.start) {
     const b = dropTarget(p, drag.reach, drag.caught);
@@ -1799,6 +1805,11 @@ svg.addEventListener(
   { passive: false },
 );
 document.addEventListener("keydown", (e) => {
+  if (!modal && e.key === "Escape" && Villages.close()) return e.preventDefault();
+  if (!modal && (e.key === "Enter" || e.key === " ") && e.target.dataset?.village !== undefined) {
+    e.preventDefault();
+    return Villages.select(Number(e.target.dataset.village));
+  }
   if (e.key === "Escape" && !$("townOffer").hidden && !modal) {
     action("town-close");
     return;

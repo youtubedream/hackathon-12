@@ -574,7 +574,7 @@ async function exercise(width, height, mode) {
       check(apart(rect("#areaMap"), rect("#resizeLog")) && reachable("#resizeLog") && reachable("#areaMap"), "the map button and the log button do not touch");
       click("#areaMap");
       await landed();
-      const names = [...document.querySelectorAll("#atlas .signs button")];
+      const names = [...document.querySelectorAll("#atlas .signs [data-area]")];
       check(Atlas.open && names.length === 3 && names.every((b, i) => b.textContent.includes(townName(i))), "three towns are named");
       const boxes = names.map((b) => b.getBoundingClientRect());
       check(boxes.every((b) => b.left >= 0 && b.right <= width && b.top >= 0 && b.bottom <= height), "their names are on screen");
@@ -877,6 +877,72 @@ async function exercise(width, height, mode) {
       if (Atlas.open) keydown("Escape");
       for (let i = 0; i < 80 && Atlas.open; i++) await wait(50);
       check(!Atlas.open, "Escape lets go of the towns, then leaves the map");
+    }
+
+    // A non-spiral expansion stays in place through every map view.
+    {
+      const g = Network.fresh(true, 12);
+      g.connect(g.homes()[0], g.s.nodes[1]);
+      g.s.business = 2;
+      g.s.routing = 2;
+      g.s.works = 2;
+      const office = g.insertNode("isp", 780, 530, null, 0);
+      g.connect(office, g.s.nodes[1], undefined, true);
+      for (let i = 1; i < 4; i++) g.openRegion();
+      loadGame(g, 0, 1);
+      board.fit();
+      const rollAt = (el, p, deltaY) => el.dispatchEvent(new WheelEvent("wheel", {deltaY, clientX:p.x, clientY:p.y, bubbles:true, cancelable:true}));
+      const first = g.market.survey(7).first;
+      click("#areaMap");
+      await landed();
+      const offer = '#atlas [data-frontier="7"]';
+      check(reachable(offer) && !find(offer).disabled, "the fifth town can be selected without waiting for 21 households");
+      click(offer);
+      const start = '#settlement [data-local="start"]';
+      check(Villages.open && inView("#settlement") && !find(start).disabled, "the neighbour shows its demand, price and requirements");
+      check(["人口","未接続","通信需要","自前で進出"].every((v) => $("settlement").textContent.includes(v)), "this is a live surveyed district");
+      click(start);
+      check(s.regions === 5 && s.plots[4] === 7 && !Atlas.open && !Villages.open, "construction opens the requested district");
+      check(Network.dist(first, game.homes().at(-1)) < 0.01, "the surveyed house is now an editable endpoint");
+      for (const tile of [8,9,10,11]) check(!!game.market.expand(tile), "the adjacent town opens " + tile);
+      handleEvents();
+      board.fit();
+      hud();
+      check($("areaMap").querySelectorAll(".town").length === 9, "all nine towns have a place on the miniature");
+      const memory = JSON.stringify(s);
+      const currentWorld = JSON.stringify(Realm.net.s);
+      const again = Network.restore(JSON.parse(memory));
+      check(!!again, "irregular expansion can be saved");
+      loadGame(again, 0, 1, JSON.parse(currentWorld));
+      check(s.plots.join() === "0,1,2,3,7,8,9,10,11", "town identities survive reloading");
+      click("#areaMap");
+      await landed();
+      const edge = game.areas()[8], here = Atlas.screen(edge);
+      check(document.querySelectorAll("#atlas [data-area]").length === 9, "regional planning includes every opened plot");
+      rollAt(find("#atlas canvas"), here, -100);
+      for (let i=0; i<55 && Atlas.open; i++) await wait(50);
+      check(!Atlas.open && Network.dist(board.screen(edge),board.mid) < 95, "the wheel enters the ninth town, not the original one");
+      const home = game.homes().at(-1);
+      tapNode(home);
+      check(pick === home.id && !document.querySelector("#panel").hidden, "the house at the far edge can be inspected");
+      check(rect("#panel").bottom > height / 2, "inspection stays on the bottom rail");
+      setTool("select");
+      const before = board.screen(home);
+      for (let i=0; i<5; i++) rollAt(svg, before, -100);
+      for (let i=0; i<5; i++) rollAt(svg, before, 100);
+      check(Network.dist(board.screen(home),before) < .05, "a zoom round trip does not move the home");
+      const count = game.market.census().total, delivered = s.delivered;
+      Globe.launch();
+      for (let i=0; i<45 && Globe.rise !== 1; i++) await wait(50);
+      click('#worldDock [data-do="tool:town"]');
+      for (let i=0; i<50 && Globe.open; i++) await wait(50);
+      check(!Globe.open && Network.dist(board.screen(edge),board.mid)<95, "returning from Earth remembers the far town");
+      check(s.delivered === delivered && game.market.census().total === count, "zoom cannot grant a delivery or a subscriber");
+      click("#areaMap");
+      await landed();
+      click('#atlas [data-area="4"]');
+      for (let i=0; i<55 && Atlas.open; i++) await wait(50);
+      check(!Atlas.open && Network.dist(board.screen(game.areas()[4]),board.mid)<95, "the fifth town opens from the named map button");
     }
 
     // The towns never stop growing: no last house, one new family at a time,

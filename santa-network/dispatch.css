@@ -216,3 +216,33 @@ body .zoom {right:var(--pad);bottom:var(--bottom);gap:1px}
   #tools .tool .label,#worldDock .tool .label {font-size:11px}
 }
 @media(prefers-reduced-motion:reduce) {#sky {transition:none}}
+/* The world map shares the same single wallet and clock controls. */
+body.onGlobe #balance {
+  top:var(--top);left:var(--pad);min-width:0;width:max-content;padding:0;
+  border-radius:0;box-shadow:none;background:none;
+}
+body.onGlobe .controls { top:var(--top);right:var(--pad);padding:0;border-radius:7px; }
+body.onGlobe #cover { left:var(--pad);top:var(--hud-floor);border-radius:5px; }
+body.onGlobe #coach { top:calc(var(--hud-floor) + 96px); }
+body.onGlobe #eve { border-radius:6px; }
+#eve .score { min-width:0; }
+#eve .track { min-width:0; }
+@media(max-width:760px) {
+  body.onGlobe #cover { left:auto;right:var(--pad);top:calc(var(--top) + 48px); }
+  body.onGlobe #coach { top:calc(var(--top) + 107px); }
+  #eve .score b { font-size:20px; }
+  #eve .score span { font-size:12px; }
+}
+@media (max-height:520px) and (min-width:561px) {
+  body.onGlobe #cover { left:var(--pad);right:auto;top:calc(var(--top) + 72px);width:149px; }
+  body.onGlobe #eve, body.onGlobe #coach {
+    top:var(--top);left:calc(var(--pad) + max(178px, 26vw));width:min(340px,calc(100vw - max(178px, 26vw) - 160px));
+    max-width:none;transform:none;padding:7px 9px;font-size:11px;
+  }
+  #eve .score { gap:6px; }
+  #eve .score b { font-size:17px; }
+  #eve .score span { font-size:11px; }
+  #eve .score small { display:none; }
+  #eve .track { height:6px; }
+  body.onGlobe #coach { top:calc(var(--top) + 54px); }
+}

@@ -70,7 +70,8 @@ const nodeName = (n) =>
 const TOWN_NAMES =
   "もみの木町 ゆきだるま町 ほしぞら町 ひいらぎ町 すずの町 こおり町 そりみち町 だんろ町 てぶくろ町 となかい町 しらかば町 ろうそく町 くつした町 オーロラ町 つらら町 ふくろう町 まつぼっくり町 ココア町 りんご町 きつね町 マフラー町 うさぎ町 かがりび町 はつゆき町".split(" ");
 // After the last name they start again, as new parts of the same towns.
-const townName = (i) => {
+const townName = (i) => plotName(game?.s.plots[i] ?? i);
+const plotName = (i) => {
   const name = TOWN_NAMES[i % TOWN_NAMES.length],
     round = Math.floor(i / TOWN_NAMES.length);
   return round ? name + (round + 1) : name;
@@ -209,6 +210,7 @@ class Board {
     if (!area) return;
     this.tween = null;
     this.manual = true;
+    this.focusedArea = index;
     this.center = this.local(area);
     this.pan = { x: 0, y: 0 };
     const regionWidth = this.tall ? Network.AREA_H : Network.AREA_W;
@@ -314,6 +316,7 @@ class Board {
     const fontSize = clamp(10.5 / this.scale, 17, 79);
     this.svg.style.setProperty("--label-size", fontSize + "px");
     this.placeDistrictNames(fontSize * this.scale);
+    Villages.draw(this);
     this.checkOutside();
     this.onTransform?.();
   }
@@ -425,6 +428,10 @@ class Board {
   scroll(step, p) {
     if (!step || modal || s.ended) return;
     if (Globe.open) return Globe.scroll(step, p);
+    if (step > 0 && this.g.s.regions > 1) {
+      const region = this.g.regionAt(this.world(p || this.mid));
+      if (region) this.focusedArea = region.index;
+    }
     const next = this.zoom * Math.exp(step), floor = this.minZoom;
     this.magnify(Math.max(floor, next), p);
     if (next < floor) Globe.scroll(Math.log(next / floor), p);
@@ -436,6 +443,7 @@ class Board {
     this.magnify(this.zoom * factor);
   }
   fit() {
+    this.focusedArea = undefined;
     this.zoom = 1;
     this.pan = { x: 0, y: 0 };
     this.manual = false;
@@ -588,7 +596,7 @@ class Board {
   // How far a base station reaches, cut off at the edge of its town. The
   // inner circle is where the air runs at full speed.
   cell(site, preview = false) {
-    const center = this.local(Network.region(site.region)),
+    const center = this.local(this.g.areas()[site.region]),
       p = this.local(site);
     const w = this.tall ? Network.AREA_H : Network.AREA_W,
       h = this.tall ? Network.AREA_W : Network.AREA_H;
@@ -884,7 +892,7 @@ class Board {
       };
       const best = anchors.sort((a, b) => rank(a) - rank(b))[0];
       names.push({ y, choices: anchors.map((v) => x + v * w), last: null });
-      const mark = `<text class="region-label" text-anchor="middle" x="${x + best * w}" y="${y}" fill="#577781">${townName(area.index)}</text>`;
+      const mark = `<text class="region-label" role="button" tabindex="0" aria-label="${townName(area.index)}の開通状況" data-village="${this.g.s.plots[area.index]}" text-anchor="middle" x="${x + best * w}" y="${y}" fill="#577781">${townName(area.index)}</text>`;
       out += mark;
     }
     const drawing =
