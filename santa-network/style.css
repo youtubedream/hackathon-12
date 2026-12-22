@@ -133,7 +133,7 @@ main {
 #map[data-pan-button="left"] {
   cursor: grab;
 }
-#map:is([data-tool="link"], [data-tool="santa"], [data-tool="router"]) {
+#map:is([data-tool="isp"], [data-tool="ix"], [data-tool="santa"]) {
   cursor: crosshair;
 }
 #map[data-tool="erase"] {
@@ -176,14 +176,14 @@ main {
 .ghost.invalid {
   opacity: 0.53;
 }
-#map:is([data-tool="router"], [data-tool="santa"]) .station {
+#map:is([data-tool="isp"], [data-tool="ix"], [data-tool="santa"]) .station {
   cursor: crosshair;
 }
 #dotgrid {
   opacity: 0;
   transition: opacity 0.25s;
 }
-#map:is([data-tool="santa"], [data-tool="router"]) #dotgrid {
+#map:is([data-tool="isp"], [data-tool="ix"], [data-tool="santa"]) #dotgrid {
   opacity: 0.61;
 }
 .station,
@@ -210,6 +210,7 @@ main {
   fill: #9de4c2;
 }
 .station.bad .halo {
+  opacity: 1;
   fill: #ffc1b9;
 }
 #map.drawing #guide {
@@ -775,8 +776,7 @@ main {
 .tool.active[data-tool="erase"] {
   box-shadow: inset 0 -3px #f0644d;
 }
-#specialties button,
-.tool[data-tool="router"] {
+#specialties button {
   touch-action: none;
 }
 #dock.lifting #specialties {
@@ -1323,7 +1323,7 @@ dialog[data-view="areas"] > .secondary {
     --pad: 17px;
     --top: max(15px, env(safe-area-inset-top));
     --bottom: max(12px, env(safe-area-inset-bottom));
-    --cell: min(65px, calc((100vw - 36px) / 6));
+    --cell: min(65px, calc((100vw - 36px) / 7));
     --height: 61px;
   }
   .wallet {
@@ -1494,7 +1494,7 @@ dialog[data-view="areas"] > .secondary {
 @media (max-width: 370px) {
   :root {
     --pad: 12px;
-    --cell: calc((100vw - 26px) / 6);
+    --cell: calc((100vw - 26px) / 7);
     --height: 55px;
   }
   #growth #ticks {
@@ -2205,3 +2205,118 @@ dialog[data-view="stats"] .close {
     visibility: hidden;
   }
 }
+
+.routeRow {
+  padding: 12px 0;
+  border-top: 1px solid var(--edge);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.routeRow small {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+  margin-top: 6px;
+}
+
+/* Follow the selected letter or parcel in its actual direction. */
+#map.tracing .track:not(.selected) { opacity: .22; }
+#map.tracing .track.selected .rail { stroke: #0a8385; }
+#map.tracing .track.selected .halo { stroke: #0a8385; }
+#map.tracing .station.selected .halo { fill: #b3e5dc; }
+#map.tracing .station:not(.selected) { opacity: .56; }
+#map.tracing .station:hover { opacity: 1; }
+.traceTabs, .traceNav {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.traceTabs {
+  padding: 3px;
+  gap: 3px;
+  background: #dfebed;
+  border-radius: 7px;
+}
+.traceTabs button, .traceNav button {
+  min-height: 42px;
+  border-radius: 5px;
+  font-size: 14px;
+  gap: 6px;
+}
+.traceTabs button { flex: 1; color: var(--ink); }
+.traceTabs button[aria-pressed=true] {
+  background: white;
+  box-shadow: 0 1px 4px #26394420;
+  color: #096d73;
+}
+.traceStops {
+  margin: 20px 0;
+  display: flex;
+  overflow-x: auto;
+}
+.traceStops button {
+  flex: 1 0 55px;
+  flex-direction: column;
+  justify-content: flex-start;
+  position: relative;
+  gap: 6px;
+  color: #637984;
+  font-size: 11px;
+  padding: 2px 0;
+  white-space: normal;
+}
+.traceStops button:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  top: 22px;
+  height: 3px;
+  left: calc(50% + 20px);
+  width: calc(100% - 40px);
+  background: #cddde0;
+}
+.traceStops button.passed::after { background: #108184; }
+.traceStops span {
+  border-radius: 50%;
+  width: 41px;
+  height: 41px;
+  display: grid;
+  place-items: center;
+  background: #e4edef;
+}
+.traceStops .icon { width: 23px; height: 23px; }
+.traceStops [aria-current=step], .traceStops .passed { color: #096d73; }
+.traceStops .passed span { background: #d2ece8; }
+.traceStops [aria-current=step] span { background: #096d73; color: white; }
+.traceDecision {
+  padding: 14px 16px;
+  border-left: 4px solid #16918f;
+  background: #e8f4f2;
+  color: #365360;
+  font-size: 13px;
+  line-height: 1.65;
+  min-height: 124px;
+}
+.traceDecision small { font: 12px ui-monospace, monospace; }
+.traceDecision b { display: block; color: var(--ink); margin: 5px 0; font-size: 17px; }
+.traceNav { justify-content: space-between; margin: 16px 0 6px; font-size: 13px; }
+.traceNav button { padding: 0 16px; color: var(--ink); background: #e3ecee; }
+.traceNav button:last-child { background: #096d73; color: white; }
+.traceNav button:disabled { opacity: .48; }
+#dock [data-tool="ix"] { touch-action: none; }
+#map[data-tool="move"] .station:is(.isp, .ix) { cursor: move; }
+
+#wireHint {
+  position: fixed;
+  z-index: 12;
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+  background: #096d60;
+  color: white;
+  padding: 7px 12px;
+  font-size: 13px;
+  font-weight: 700;
+  border-radius: 6px;
+  white-space: nowrap;
+  box-shadow: 0 2px 6px #182a3433;
+}
+#wireHint.error { background: #b6322c; }

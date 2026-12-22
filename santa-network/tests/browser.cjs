@@ -145,13 +145,13 @@ async function exercise(width, height) {
         "×" +
         board.h,
     );
-    const [santa, r, h] = s.nodes;
+    const [santa, r, h, business] = s.nodes;
     check(
       game.homes().length === 1 &&
-        s.nodes.length === 3 &&
-        s.links.length === 1 &&
+        s.nodes.length === 4 &&
+        s.links.length === 2 &&
         !game.parent(h) &&
-        game.parent(santa) === r,
+        game.parent(santa) === business,
       "one family and a separate LAN",
     );
     check(
@@ -161,8 +161,8 @@ async function exercise(width, height) {
     checkIcons();
     check(panButton === "middle" && panMap(0) === 0, "empty left drag does not move the map by default");
     check(
-      panMap(1, "mouse", r) > 20 && !pick && !src && s.links.length === 1,
-      "wheel drag over a router pans without wiring",
+      panMap(1, "mouse", r) > 20 && !pick && s.links.length === 2,
+      "wheel drag over a isp pans without wiring",
     );
     check(panMap(0, "touch") > 20, "touch panning remains independent of the mouse");
     click("#menu");
@@ -203,7 +203,17 @@ async function exercise(width, height) {
     const h2 = game.homes()[1];
     tapNode(h2);
     tapNode(r);
-    check(game.parent(h2) === r, "two taps connect the second house");
+    check(!game.parent(h2), "two taps only inspect endpoints");
+    click("#panel .close");
+    board.fit();
+    pointer("down", board.screen(h2), $("node" + h2.id));
+    pointer("move", board.screen(business));
+    check($("wireHint").textContent.includes("個人ISP") && $("node" + r.id).classList.contains("candidate"),
+      "drag shows eligible providers and explains a wrong market");
+    pointer("up", board.screen(business));
+    check(!game.parent(h2), "business access rejects a house");
+    drag(h2, r);
+    check(game.parent(h2) === r, "drag connects the second house");
     step(() => game.homes().length === 3);
     const h3 = game.homes()[2];
     check(
@@ -265,7 +275,7 @@ async function exercise(width, height) {
       "the first specialist completes the tutorial",
     );
     board.fit();
-    drag(second, r);
+    drag(second, business);
     drag(h4, r);
     check(game.route(h4)?.dst === second.id, "console order reaches its own specialist");
     tapNode(second);
@@ -317,21 +327,18 @@ async function exercise(width, height) {
     );
     check(
       svg.classList.contains("selectedCable") &&
-        $("node" + r.id).classList.contains("selected") &&
+        $("node" + business.id).classList.contains("selected") &&
         $("node" + second.id).classList.contains("selected"),
       "the selected cable marks both endpoints",
     );
     tapNode(r);
     check(!svg.classList.contains("selectedCable"), "selecting a station clears cable highlighting");
-    const policy = find("[data-policy=game]");
-    policy.value = String(second.id);
-    policy.dispatchEvent(new Event("change", { bubbles: true }));
-    check(
-      r.policy.game === second.id && !document.querySelector("#commands [data-act=remove]"),
-      "starter router supports forwarding but cannot be removed",
-    );
-    policy.value = "0";
-    policy.dispatchEvent(new Event("change", { bubbles: true }));
+    click("#commands [data-act=routes]");
+    check(find(".routeRow").textContent.includes("172.16."), "ISP exposes its prefix table");
+    click("#modal .close");
+    tapNode(h4);
+    check(!document.querySelector("[data-policy=game]") && !document.querySelector("#commands [data-act=remove]"),
+      "a single specialist needs no destination selector");
     click("#panel .close");
     board.fit();
     checkIcons();
@@ -591,10 +598,66 @@ async function exercise(width, height) {
     click("[data-act=new]");
     click("[data-act=retry]");
     check(
-      s.opening && s.points === 0 && s.delivered === 0 && s.nodes.length === 3 && !modal,
+      s.opening && s.points === 0 && s.delivered === 0 && s.nodes.length === 4 && !modal,
       "explicit reset restores the opening state",
     );
     checkIcons();
+    const [, originalISP, firstHome, corporate] = s.nodes;
+    tapNode(firstHome);
+    check(!game.parent(firstHome) && s.opening, "inspection does not start the game");
+    click("#panel .close");
+    board.fit();
+    drag(firstHome, originalISP);
+    step(() => s.delivered >= 6, 100);
+    const alternate = game.homes()[1];
+    const drop = (selector, kind) => {
+      const button = find(selector);
+      const q = board.screen(validSite(kind));
+      pointer("down", center(selector), button);
+      pointer("move", q, button);
+      check(!!document.querySelector(".ghost." + kind), kind + " preview");
+      pointer("up", q, button);
+      board.fit();
+      return s.nodes.at(-1);
+    };
+    click("[data-tool=isp]");
+    check(!modal && visible(find("[data-build=business]")), "ISP choices fit");
+    const extra = drop("[data-build=residential]", "isp");
+    check(extra.market === "residential" && !game.neighbors(extra).length, "ISP starts disconnected");
+    drag(alternate, extra);
+    check(!game.route(alternate), "access alone supplies no inter-ISP route");
+    check(visible(find("[data-tool=ix]")) && rect("#tools").width <= width, "IX fits the toolbar");
+    const ix = drop("[data-tool=ix]", "ix");
+    const balance = s.points;
+    drag(extra, ix);
+    check(!game.route(alternate) && game.members(ix).length === 1, "IX needs a second member");
+    drag(ix, corporate);
+    check(game.members(ix).length === 2 && s.points === balance - 10, "each line buys one port");
+    click("[data-tool=move]");
+    const positionBefore = ix.x + "," + ix.y;
+    const moveTo = board.screen(validSite("ix"));
+    pointer("down", board.screen(ix), $("node" + ix.id));
+    pointer("move", moveTo);
+    check(!!document.querySelector("#preview > path") && !!document.querySelector(".ghost.ix"),
+      "move preview includes attached lines");
+    pointer("up", moveTo);
+    check(positionBefore !== ix.x + "," + ix.y && game.members(ix).length === 2, "move keeps IX wires");
+    board.fit();
+    tapNode(alternate);
+    click("#commands [data-act=routes]");
+    check(find(".traceStops").textContent.includes("IX"), "trace shows IX");
+    check(document.querySelectorAll(".routeArrow").length === 4, "each link shows the selected direction");
+    check(find(".traceDecision").textContent.includes(game.ipv4(s.nodes[0])), "show the IPv4 destination");
+    click(".traceNav button:last-child");
+    check(find(".traceDecision").textContent.includes("IX"), "explain the next hop");
+    click("[data-leg='1']");
+    check(find(".traceDecision").textContent.includes(game.ipv4(alternate)), "return packet is addressed to home");
+    checkFit("packet trace");
+    click("#modal .close");
+    click("#panel .close");
+    board.fit();
+    drag(extra, corporate);
+    check(game.route(alternate).route.length === 3 && !modal, "direct peer via drag");
     const offline = new OfflineAudioContext(1, 24000, 24000);
     const sounds = await Promise.all(
       Object.values(SOUNDS).map((clip) => {

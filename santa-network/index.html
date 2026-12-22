@@ -16,7 +16,7 @@
         id="map"
         xmlns="http://www.w3.org/2000/svg"
         role="application"
-        aria-label="配送マップ。子供の家からルーターへドラッグ、または両端を順に選ぶと回線をつなげます。"
+        aria-label="配送マップ。家から個人ISP、サンタから法人ISPへドラッグして接続します。接続済みの家を押すと経路を確認できます。"
       >
         <g id="terrain"></g>
         <g id="regions" aria-hidden="true"></g>
@@ -62,6 +62,7 @@
       <div id="modeTag"></div>
       <div id="notice" role="status"></div>
       <div id="hint"></div>
+      <div id="wireHint" hidden></div>
       <button hidden id="risk" data-act="security"></button>
       <button id="growth" data-act="stats" title="次の家までの配達数">
         <span id="goaltext" class="goaltext">次の家まで</span>

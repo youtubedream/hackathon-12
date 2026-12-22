@@ -12,7 +12,7 @@ function checkpoints() {
   assert.ok(
     g.connect(
       g.homes()[0],
-      g.s.nodes.find((n) => n.kind === "router"),
+      g.s.nodes.find((n) => n.kind === "isp"),
     ),
   );
   const state = {};
@@ -42,10 +42,10 @@ function enterScene(scene) {
   if (scene === "inspect") Inspection.open(s.nodes.find((n) => n.kind === "santa" && !n.starter));
   if (scene === "remove") {
     setTool("erase");
-    const router = s.nodes
-      .filter((n) => n.kind === "router" && game.canRemove(n))
+    const santa = s.nodes
+      .filter((n) => n.kind === "santa" && game.canRemove(n))
       .sort((a, b) => game.neighbors(b).length - game.neighbors(a).length)[0];
-    Dismantle.preview(router, router);
+    Dismantle.preview(santa, santa);
   }
   if (scene === "research") {
     show("security");

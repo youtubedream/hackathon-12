@@ -91,7 +91,7 @@ const Reports = (() => {
                     `<button class="waitEntry${urgent ? " urgent" : ""}" ${g.s.ended ? "disabled" : `data-jump="${home.id}"`}>
             ${icon(home.job, home.job)}
             <b>家 ${home.id}</b>
-            <span>${multi ? Network.asName(home.region) : Network.name(home.job)}</span>
+            <span>${multi ? "地域 " + (home.region + 1) : Network.name(home.job)}</span>
             <span>${status[state]}</span>
             <strong>${Math.floor(age)} 秒</strong>
             ${g.s.ended ? "" : icon("chevron-right")}

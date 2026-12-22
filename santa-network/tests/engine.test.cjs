@@ -20,15 +20,15 @@ function simple() {
   const g = new Game(empty());
   g.s.points = 1000;
   g.s.nextHome = 1e6;
-  const a = g.add("router", 210, 255, null, true),
-    b = g.add("router", 335, 255, null, true);
+  const a = g.add("isp", 210, 255, null, true),
+    b = g.add("isp", 335, 255, "business", true);
   const h = g.add("home", 85, 255, "game", true),
     wrong = g.add("santa", 205, 115, "toy", true);
   const santa = g.add("santa", 455, 255, "game", true);
   const access = g.connect(h, a),
     trunk = g.connect(a, b),
     lan = g.connect(b, santa);
-  g.connect(a, wrong);
+  g.connect(b, wrong);
   return { g, a, b, h, santa, wrong, access, trunk, lan };
 }
 function until(g, predicate, seconds = 80) {
@@ -36,23 +36,23 @@ function until(g, predicate, seconds = 80) {
   assert.ok(predicate(), "simulation condition timed out at " + g.s.time.toFixed(2) + "s");
 }
 function first(g = fresh(), reverse = false) {
-  const [santa, router, home] = g.s.nodes;
-  const access = reverse ? g.connect(home, router) : g.connect(router, home);
+  const [santa, isp, home] = g.s.nodes;
+  const access = reverse ? g.connect(home, isp) : g.connect(isp, home);
   assert.ok(access);
-  return { g, santa, router, home, access };
+  return { g, santa, isp, home, access };
 }
-test("the initial map waits indefinitely with one child, one router and just the Santa LAN", () => {
+test("the initial map waits indefinitely with one child, two peered ISPs and the Santa access line", () => {
   for (const sandbox of [false, true]) {
     const g = fresh(sandbox),
       s = g.s;
     assert.deepEqual(
       s.nodes.map((n) => n.kind),
-      ["santa", "router", "home"],
+      ["santa", "isp", "home", "isp"],
     );
     assert.equal(s.points, 0);
-    assert.equal(s.links.length, 1);
-    assert.equal(g.parent(s.nodes[0]), s.nodes[1]);
-    assert.equal(g.address(s.nodes[0]), "10.0.2.2");
+    assert.equal(s.links.length, 2);
+    assert.equal(g.parent(s.nodes[0]), s.nodes[3]);
+    assert.equal(g.address(s.nodes[0]), "10.0.1.2");
     assert.equal(g.parent(s.nodes[2]), undefined);
     assert.ok(s.opening && !s.started);
     assert.equal(g.unlocked("build"), false);
@@ -91,7 +91,7 @@ test("first drag works either way at zero points and reverses into the same guid
   }
 });
 test("delivery milestones grow the map at 3, 6, 10 and unlock the matching construction tools", () => {
-  const { g, router } = first();
+  const { g, isp } = first();
   const expected = [
     [3, "toy"],
     [6, "toy"],
@@ -112,23 +112,23 @@ test("delivery milestones grow the map at 3, 6, 10 and unlock the matching const
     assert.equal(g.unlocked("build"), true);
     assert.equal(g.unlocked("specialization"), threshold >= 6);
     assert.equal(g.growth().done, 0);
-    assert.ok(g.connect(home, router));
+    assert.ok(g.connect(home, isp));
   }
   assert.equal(g.s.points, 85);
   assert.equal(g.s.rep, 100);
   assert.ok(g.s.time < 50);
   assert.equal(g.route(g.homes().at(-1)), null);
   const gameSanta = g.add("santa", 630, 185, "game");
-  assert.ok(gameSanta && g.connect(gameSanta, router));
+  assert.ok(gameSanta && g.connect(gameSanta, g.nodes.get(4)));
   assert.equal(g.s.points, 20);
   assert.equal(g.route(g.homes().at(-1)).dst, gameSanta.id);
   const gameHome = g.homes().at(-1);
   until(g, () => g.s.events.some((e) => e.type === "delivered" && e.id === gameHome.id), 20);
 });
 test("the first two cables can be restored at zero cost, even after a lost letter", () => {
-  const { g, router, home, santa, access } = first();
+  const { g, isp, home, santa, access } = first();
   g.tick();
-  assert.equal(g.remove(router), false);
+  assert.equal(g.remove(isp), false);
   assert.equal(g.remove(santa), false);
   assert.equal(g.remove(home), false);
   assert.ok(g.remove(access));
@@ -137,14 +137,14 @@ test("the first two cables can be restored at zero cost, even after a lost lette
   assert.equal(g.s.lost, 1);
   assert.equal(g.s.requests, 1);
   assert.equal(g.s.points, 0);
-  assert.ok(g.connect(santa, router));
-  assert.ok(g.connect(router, home));
+  assert.ok(g.connect(santa, g.nodes.get(4)));
+  assert.ok(g.connect(isp, home));
   until(g, () => g.s.delivered === 1, 15);
   assert.equal(g.s.points, 10);
   assert.equal(g.s.requests, 1);
 });
 test("a waiting letter is not sent or counted until a path exists; retries do not produce income", () => {
-  const { g, access, router, home } = first();
+  const { g, access, isp, home } = first();
   g.remove(access);
   pass(g, 25);
   assert.equal(g.s.requests, 0);
@@ -154,7 +154,7 @@ test("a waiting letter is not sent or counted until a path exists; retries do no
   assert.equal(g.homes().length, 1);
   assert.equal(g.s.orders.length, 1);
   assert.equal(g.request(home), g.pending(home));
-  const newEdge = g.connect(home, router);
+  const newEdge = g.connect(home, isp);
   until(g, () => g.s.delivered === 1);
   assert.equal(g.rate(), 10 / 30);
   assert.ok(g.remove(newEdge));
@@ -210,7 +210,7 @@ test("home/santa are endpoints only, duplicate connections fail, ports and costs
   assert.ok(g.connect(extra, a));
   g.s.points = 0;
   assert.equal(g.upgrade(b), false);
-  assert.equal(g.add("router", 800, 200), null);
+  assert.equal(g.connect(a, g.add("isp", 800, 200)), null);
   assert.equal(g.buyTech(), false);
 });
 test("LAN addresses are unique and unaffected by unrelated cable removal", () => {
@@ -225,7 +225,7 @@ test("LAN addresses are unique and unaffected by unrelated cable removal", () =>
 });
 test("Dijkstra handles cycles, pinned destinations, load balancing and unreachable servers", () => {
   const { g, h, santa, a, b, lan } = simple();
-  const c = g.add("router", 330, 360, null, true),
+  const c = g.add("isp", 330, 360, "business", true),
     alt = g.add("santa", 455, 360, "game", true);
   g.connect(a, c);
   g.connect(c, b);
@@ -233,16 +233,16 @@ test("Dijkstra handles cycles, pinned destinations, load balancing and unreachab
   assert.equal(g.route(h).dst, santa.id);
   g.s.orders.push({ at: santa.id, phase: "working", dst: santa.id, gift: false, route: [] });
   assert.equal(g.route(h).dst, alt.id);
-  a.policy.game = santa.id;
+  h.policy.game = santa.id;
   assert.equal(g.route(h).dst, santa.id);
   g.remove(lan);
   assert.equal(g.route(h), null);
-  a.policy.game = 0;
+  h.policy.game = 0;
   assert.equal(g.route(h).dst, alt.id);
 });
 test("a job change drains accepted work and invalidates the outdated manual rule", () => {
   const { g, santa, h, a } = simple();
-  a.policy.game = santa.id;
+  h.policy.game = santa.id;
   pass(g, 1);
   g.changeJob(santa, "toy");
   assert.equal(santa.job, "game");
@@ -251,15 +251,15 @@ test("a job change drains accepted work and invalidates the outdated manual rule
   pass(g, 15);
   assert.equal(santa.job, "toy");
   assert.equal(g.s.delivered, 1);
-  assert.equal(a.policy.game, 0);
+  assert.equal(h.policy.game, 0);
 });
 test("costs, upgrades and refunds balance including any attached links", () => {
   const g = new Game(empty());
   g.s.points = 1000;
-  const a = g.add("router", 120, 220),
+  const a = g.add("isp", 120, 220, "business"),
     b = g.add("santa", 320, 170, "toy"),
     c = g.connect(a, b);
-  assert.equal(g.s.points, 895);
+  assert.equal(g.s.points, 935);
   for (let i = 0; i < 3; i++) assert.ok(g.upgrade(c));
   assert.equal(capacity(c), 8);
   assert.equal(g.upgrade(c), false);
@@ -339,11 +339,11 @@ test("six simulated minutes of expansion and rewiring preserve capacity, account
   const g = fresh(true),
     s = g.s;
   for (let sec = 0; sec < 360; sec++) {
-    const routers = s.nodes.filter((n) => n.kind === "router");
+    const isps = s.nodes.filter((n) => n.kind === "isp");
     for (const h of g.homes().filter((n) => !g.parent(n))) {
-      let r = routers.find((n) => !g.connectError(h, n));
+      let r = isps.find((n) => !g.connectError(h, n));
       if (!r) {
-        r = routers.find((n) => n.level < 3);
+        r = isps.find((n) => n.level < 3);
         if (r) g.upgrade(r);
       }
       if (r) g.connect(h, r);
@@ -422,8 +422,8 @@ test("stale, truncated and invalid saves are rejected without a renderer excepti
 });
 test("a direct wire detours around a house, with consistent lengths and octilinear turns", () => {
   const g = new Game(empty(true));
-  const a = g.add("router", 200, 200);
-  const b = g.add("router", 600, 200);
+  const a = g.add("isp", 200, 200);
+  const b = g.add("isp", 600, 200);
   const blocker = g.add("home", 405, 200, "toy");
   const path = g.plan(a, b);
   assert.deepEqual(g.plan(b, a), path.slice().reverse());
@@ -439,7 +439,7 @@ test("a direct wire detours around a house, with consistent lengths and octiline
 });
 test("two diagonal destinations on the same bearing do not share an invisible stretch", () => {
   const g = new Game(empty(true));
-  const r = g.add("router", 200, 200);
+  const r = g.add("isp", 200, 200);
   const near = g.add("home", 330, 330, "game"),
     far = g.add("home", 530, 530, "game");
   g.connect(r, near);

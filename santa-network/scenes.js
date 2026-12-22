@@ -15,7 +15,7 @@ const Results = (() => {
     if (!home) return TECH.some((t) => penalty.cause === t[3]) ? "配送網全体" : "";
     if (penalty.reason === "removed") return "配達中の回線を撤去";
     if (penalty.reason === "full") return "待ち列が満杯";
-    if (!game.parent(home)) return "ルーター未接続";
+    if (!game.parent(home)) return "ISP未接続";
     if (!game.route(home)) return "配送経路なし";
     if (penalty.reason === "timeout") return "62 秒で時間切れ";
     if (penalty.reason === "late") return "35 秒を超過";
@@ -78,7 +78,7 @@ const Results = (() => {
       const nearest =
         game.parent(h) ||
         s.nodes
-          .filter((n) => n.kind === "router")
+          .filter((n) => n.kind === "isp")
           .sort((a, b) => Network.dist(h, a) - Network.dist(h, b))[0];
       const gateway = board.local(nearest || h);
       const close = Math.min(
@@ -137,7 +137,7 @@ function demonstrate(topic) {
       <rect x="${-size / 2}" y="${-size / 2}" width="${size}" height="${size - 1}" rx="${round ? size / 2 : 10}" fill="#fff" stroke="${tint}" stroke-width="3"/>` +
         use(glyph, 0, -1, size * 0.67, tint, 2.4),
     );
-  const router = (x, y = 56) => box(x, y, "routerfill");
+  const isp = (x, y = 56) => box(x, y, "globe");
   const blue = COLORS.game,
     red = COLORS.toy,
     green = "#098664",
@@ -178,12 +178,12 @@ function demonstrate(topic) {
     ).join("");
   let scene;
   if (topic === "connect") {
-    const first = "M286 56 H166";
+    const first = "M286 56 H205";
     scene =
-      road(36, 56, 165, red) +
+      road(36, 56, 115, red) + road(115, 56, 205, "#188490") +
       line(first, red, 'class="demoCable" pathLength="1"') +
       server(36, 56, red) +
-      router(165) +
+      box(115, 56, "globe", "#984b13") + box(205, 56, "house", "#185882") +
       use("cabin", 291, 56, 47, red) +
       `<g class="demoFinger" transform="translate(230 72)">${use("handpt", 0, 0, 29, INK)}</g>`;
   } else if (topic === "specialists") {
@@ -194,7 +194,7 @@ function demonstrate(topic) {
       line(lower, blue) +
       moving(upper, packet(false), 3.2, 1) +
       moving(lower, packet(false), 3.2, 2.6) +
-      router(35) +
+      isp(35) +
       server(286, 26, red) +
       server(286, 86) +
       sign(246, 11, "toy", red, 20) +
@@ -205,7 +205,7 @@ function demonstrate(topic) {
       road(165, 56, 295, red) +
       line("M35 56 H295", "white", 'stroke-dasharray="3 10"').replace('width="7"', 'width="3"') +
       house(35) +
-      router(165) +
+      box(99, 56, "house", "#185882") + isp(213) +
       server(295) +
       `<circle cx="165" cy="56" r="37" stroke="${red}" fill="none" class="demoDial" stroke-width="5" transform="rotate(-90 165 56)" pathLength="1"/>` +
       sign(197, 80, "eraser", red, 28);
@@ -222,7 +222,7 @@ function demonstrate(topic) {
       moving(direct, packet(false), 3.6) +
       moving("M292 56 H39", packet(true), 3.6, 1.8) +
       sides +
-      router(165);
+      box(110, 56, "house", "#185882") + box(220, 56, "globe", "#984b13");
   } else if (topic === "routing-0" || topic === "routing-3") {
     const detour =
       "M29 56 H80 Q86 56 93 63 L112 82 Q118 88 127 88 H202 Q211 88 218 81 L236 63 Q243 56 251 56 H301";
@@ -240,30 +240,29 @@ function demonstrate(topic) {
       issue +
       line(detour, blue) +
       moving(detour, packet(topic === "routing-3"), 3.7, 1.34) +
-      router(33) +
-      router(297);
+      isp(33) +
+      isp(297);
   } else if (topic === "routing-1") {
-    const zones = [51, 165, 279]
-      .map(
-        (x, i) =>
-          `<circle cx="${x}" cy="56" r="48" stroke="#b7d6d7" stroke-width="1.6" stroke-dasharray="4 4" fill="#e9f4f2"/><text x="${x}" y="25" text-anchor="middle" font-size="12" fill="#527c86">AS ${i + 1}</text>`,
-      )
-      .join("");
+    const viaIX = "M46 38 L165 87 L284 38";
     scene =
-      zones +
-      road(51, 61, 279, "#188490") +
-      road(51, 61, 279, "white").replace('width="7"', 'width="2"') +
-      moving("M54 61H279", packet(false), 3, 2) +
-      router(51, 61) +
-      router(165, 61) +
-      router(279, 61);
+      road(46, 38, 284, "#188490") +
+      line(viaIX, "#188490") +
+      moving("M46 38H284", packet(false), 3, 2) +
+      moving(viaIX, packet(false), 4, 1) +
+      box(46, 38, "house", "#185882") +
+      box(284, 38, "globe", "#984b13") +
+      `<path d="M165 63L189 87L165 111L141 87Z" fill="#197c86"/>
+        <g text-anchor="middle" font-weight="bold" font-size="13" fill="${INK}">
+          <text x="165" y="19">直接ピアリング</text>
+          <text x="46" y="84">個人ISP</text><text x="284" y="84">法人ISP</text>
+          <text x="165" y="92" fill="white">IX</text></g>`;
   } else if (topic === "routing-2") {
     scene =
       pipe +
       object(62, 56, packet(false)) +
       object(94, 56, packet(false)) +
       moving("M40 22H105 L139 56 H292", packet(false) + sign(8, -11, "timer", red, 15), 3, 1.3) +
-      router(165) +
+      isp(165) +
       server(303) +
       `<text x="67" y="94" font-size="14" text-anchor="middle" fill="${INK}">20 秒</text>`;
   } else if (topic === "security-0" || topic === "security-4") {
@@ -391,7 +390,7 @@ const Research = (() => {
   }
   function description() {
     if (topic === "ip") {
-      return `${demonstrate("ip")}<h3>IP 通信</h3><p>ルーターが手紙を専門のサンタに届け、同じ道をプレゼントが戻ります。</p><span class="researched">${icon("check")}導入済み</span>`;
+      return `${demonstrate("ip")}<h3>IP 通信</h3><p>家が宛先を選び、ISPは宛先のネットワークへ手紙を転送します。返信の経路はサンタ側で決まります。</p><span class="researched">${icon("check")}導入済み</span>`;
     }
     const [k, num] = topic.split("-"),
       i = +num;
@@ -499,34 +498,34 @@ const Handbook = (() => {
     [
       "wire",
       "最初の回線",
-      "家からルーターへ",
+      "ISPと契約する",
       "connect",
-      "子供の家からルーターへ線を引きます。家とルーターを順に押しても接続できます。",
-      "サンタ側の回線は接続済み。最初の1本は無料です。",
+      "家から水色の個人ISPへドラッグします。指を離すと契約が成立します。最初の1本は無料です。",
+      "家とサンタにはルーターが内蔵されています。サンタはオレンジの法人ISPにつながり、両ISPは直接ピアリング済みです。",
     ],
     [
       "mail",
       "配達",
-      "手紙とプレゼント",
+      "手紙の経路をたどる",
       "ip",
       "手紙を受け取ったサンタがプレゼントを作ります。子供の家に届くと 10 pt。1軒が同時に出せる手紙は1通です。",
-      "配達が3件、6件、10件になると、新しい家が現れます。",
+      "つながった家を押すと矢印が出ます。「経路」→「次へ」で、どこに送るかを1区間ずつ見てみましょう。",
     ],
     [
       "santa",
       "サンタ",
       "専門のサンタを増やす",
       "specialists",
-      "初めてゲーム機の注文が来たら、光る「サンタ」から「ゲーム機」を選びます。地図に置いて、ルーターにつなぎます。",
+      "初めてゲーム機の注文が来たら、光る「サンタ」から「ゲーム機」を選びます。地図に置いたら、サンタから法人ISPへ線を引きます。",
       "6件配達すると設置できます。10件目からゲーム機の注文が来ます。",
     ],
     [
-      "routerfill",
+      "globe",
       "混雑",
       "転送先と処理能力",
       "routing-0",
-      "機器の周りに並ぶ点は待ち列です。点が増えたら機器を強化するか、ルーターで希望品ごとの転送先を変えます。",
-      "接続済みの家から別のルーターへ線を引くと、回線の強さを保ってつなぎ替えられます。",
+      "機器の周りに並ぶ点は待ち列です。点が増えたら機器を強化するか、家で注文先のサンタを変えます。",
+      "接続済みの家やサンタから同じ種類の別のISPへ線を引くと、回線の強さを保ってつなぎ替えられます。",
     ],
     [
       "eraser",
@@ -538,11 +537,11 @@ const Handbook = (() => {
     ],
     [
       "map",
-      "地域",
-      "地域どうしをつなぐ",
+      "ISP・IX",
+      "直接ピアリングとIX経由",
       "routing-1",
-      "9軒目から新しい地域が加わります。家と同じ地域にルーターを置き、隣の地域のルーターとつなぎます。",
-      "地域をまたぐ回線は青緑の二重線です。研究で BGP-4 を導入すると、別の地域を経由できます。",
+      "ISP同士に線を引くと直接ピアリングします。IX経由にするには、両方のISPから同じIXへ1本ずつ線を引きます。",
+      "下の「ISP」の個人・法人や「IX」を地図へドラッグして追加します。「移動」で位置を変えても配線は残ります。家の「経路」で通り道を確認しましょう。",
     ],
     [
       "flask-conical",
@@ -565,7 +564,7 @@ const Handbook = (() => {
   function shortcuts() {
     return `<dl>${[
       ["Space", "一時停止・再開"],
-      ["1〜6", "建設欄の道具を選択"],
+      ["1〜7", "建設欄の道具を選択"],
       ["Shift", "押しながら連続設置"],
       ["Q / Esc / 右クリック", "操作を解除"],
       [

@@ -25,7 +25,10 @@ function audit(g) {
     assert.equal(g.nodes.get(o.dst).job, g.nodes.get(o.home).job);
     const asPath = g.asPath(g.nodes.get(o.home), o.gift ? o.route.slice().reverse() : o.route);
     assert.equal(asPath.length, new Set(asPath).size);
-    assert.ok(s.routing >= 2 || asPath.length <= 2);
+    for (const id of o.route) {
+      const link = g.links.get(id);
+      if (link.rs !== undefined) assert.ok(link.rs, "an IX path requires active exchange");
+    }
     let id = o.gift ? o.dst : o.home;
     for (const hop of o.route) {
       const e = g.links.get(hop);
@@ -41,7 +44,7 @@ test(`${minutes} minutes in normal mode preserve the budget, correct specialist,
   assert.ok(
     g.connect(
       g.homes()[0],
-      g.s.nodes.find((n) => n.kind === "router"),
+      g.s.nodes.find((n) => n.kind === "isp"),
     ),
   );
   for (let second = 0; second < minutes * 60; second++) {
@@ -71,6 +74,6 @@ test(`${minutes} minutes in normal mode preserve the budget, correct specialist,
     assert.ok(s.delivered > 100000);
   }
   t.diagnostic(
-    `${g.homes().length} homes in ${s.regions} ASes, ${s.delivered} delivered, ${s.rep} reputation, ${s.security} protections`,
+    `${g.homes().length} homes in ${s.regions} regions, ${s.delivered} delivered, ${s.rep} reputation, ${s.security} protections`,
   );
 });

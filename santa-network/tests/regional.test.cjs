@@ -5,10 +5,11 @@ const { Game, empty, fresh, restore, ROUTING, DT, asName, region } = require("..
 
 function mesh() {
   const g = new Game(empty(true));
-  const a = g.add("router", 270, 260);
-  const b = g.add("router", 480, 260);
-  const c = g.add("router", 480, 410);
-  const d = g.add("router", 680, 330);
+  const a = g.add("isp", 270, 260);
+  const b = g.add("isp", 480, 260);
+  const c = g.add("isp", 480, 410);
+  const d = g.add("isp", 680, 330, "business");
+  b.asn = c.asn = d.asn = a.asn;
   const h = g.add("home", 100, 320, "toy");
   const t = g.add("santa", 890, 320, "toy");
   const access = g.connect(h, a);
@@ -42,53 +43,59 @@ test("districts open in a continuous spiral and never move a LAN", () => {
   assert.equal(asName(32), "AS64512");
   for (const n of g.s.nodes) assert.equal(n.region, g.regionAt(n).index);
 });
-test("the ninth home requires a local gateway, then a direct interconnect works without transit", () => {
+test("the ninth home can use a remote ISP, then a direct interconnect works without transit", () => {
   const g = fresh(true);
   for (let i = 0; i < 7; i++) g.spawn();
   assert.equal(g.s.regions, 1);
   g.spawn();
   const h = g.homes().at(-1),
-    router = g.nodes.get(2);
+    isp = g.nodes.get(2);
   assert.equal(h.region, 1);
-  assert.match(g.connectError(h, router), /同じ地域/);
-  const remote = g.add("router", 1500, 495);
+  assert.equal(g.connectError(h, isp), "");
+  const business = g.nodes.get(4);
+  const remote = g.add("isp", 1500, 495);
   assert.equal(g.connect(g.nodes.get(1), remote), null);
-  const peer = g.connect(remote, router);
+  const peer = g.connect(remote, business);
   assert.ok(g.peering(peer));
   assert.ok(g.connect(h, remote));
   const server = g.add("santa", 740, 545, h.job, true);
-  assert.ok(g.connect(server, router));
+  assert.ok(g.connect(server, business));
   const path = g.route(h);
-  assert.deepEqual(g.asPath(h, path.route), [1, 0]);
+  assert.deepEqual(g.asPath(h, path.route), [remote.asn, business.asn]);
   assert.ok(restore(structuredClone(g.s)));
 });
-test("BGP-4 permits transit, prefers fewer AS hops and rejects an AS loop", () => {
+test("peers do not provide transit, customer routes propagate and AS loops are rejected", () => {
   const g = new Game(empty(true));
-  const a = g.add("router", 960, 420);
+  const a = g.add("isp", 960, 420);
   const h = g.add("home", 800, 420, "game");
   g.connect(h, a);
   g.openRegion();
-  const b = g.add("router", 1270, 495);
+  const b = g.add("isp", 1270, 495);
   const ab = g.connect(a, b);
   g.openRegion();
-  const c = g.add("router", 1470, 980);
+  const c = g.add("isp", 1470, 980, "business");
   const t = g.add("santa", 1600, 1100, "game");
   g.connect(c, t);
-  g.connect(b, c);
+  const bc = g.connect(b, c);
   assert.equal(g.route(h), null);
   assert.ok(g.buyRouting());
   assert.equal(g.route(h), null);
   assert.ok(g.buyRouting());
+  assert.equal(g.route(h), null, "research cannot turn a peer into a transit provider");
+  ab.customer = a.id;
+  bc.customer = c.id;
+  g.revision++;
   assert.deepEqual(g.asPath(h, g.route(h).route), [0, 1, 2]);
   const ac = g.connect(a, c);
   assert.deepEqual(g.asPath(h, g.route(h).route), [0, 2]);
-  const separate = g.add("router", 930, 675);
+  const separate = g.add("isp", 930, 675, "business");
+  separate.asn = a.asn;
   const local = g.add("santa", 680, 680, "game");
   g.connect(separate, local);
   g.connect(b, separate);
-  a.policy.game = local.id;
+  h.policy.game = local.id;
   assert.equal(g.route(h), null, "route [0,1,0] must be rejected");
-  a.policy.game = 0;
+  h.policy.game = 0;
   assert.ok(g.remove(ac));
   assert.ok(g.route(h).route.includes(ab.id));
   advance(g, 30);
@@ -102,7 +109,7 @@ test("OSPF costs choose the less congested of two local routes", () => {
   g.buyRouting();
   assert.ok(g.route(h).route.includes(ac.id));
 });
-test("DiffServ gives waiting time priority to urgent letters only on routers", () => {
+test("DiffServ gives waiting time priority to urgent letters only on isps", () => {
   const { g, a, t } = mesh();
   const normal = { entered: 1, age: 4 },
     urgent = { entered: 2, age: 20 };
@@ -167,8 +174,8 @@ test("a home can change gateway with zero budget without duplicating orders or l
   const g = fresh(true);
   const [santa, r, h] = g.s.nodes;
   const old = g.wire(h, r);
-  const next = g.add("router", 910, 610);
-  assert.ok(g.wire(r, next));
+  const next = g.add("isp", 910, 610);
+  assert.ok(g.wire(g.parent(santa), next));
   g.upgrade(old);
   g.s.sandbox = false;
   g.tick();
@@ -191,10 +198,10 @@ test("a failed change of gateway leaves all connections, money and live orders u
   const g = fresh(true);
   const [t, r, h] = g.s.nodes;
   g.wire(h, r);
-  const local = g.add("router", 940, 570);
+  const local = g.add("isp", 940, 570);
   for (let i = 0; i < 6; i++) g.connect(local, g.add("home", 970, 110 + i * 55, "game", true));
   g.openRegion();
-  const far = g.add("router", 1460, 650);
+  const far = g.add("isp", 1460, 650, "business");
   g.tick();
   const original = JSON.stringify(g.s);
   for (const p of [far, local, t, h, r, null]) {
@@ -226,7 +233,7 @@ test("a redundant backbone only explores each connected AS once before reaching 
   const g = new Game(empty(true));
   const vertex = (i) => {
     const a = i ? g.openRegion() : region(0);
-    return g.add("router", a.x, a.y, null, true);
+    return g.add("isp", a.x, a.y, null, true);
   };
   let join = vertex(0);
   const h = g.add("home", 380, 400, "toy", true);
@@ -243,10 +250,11 @@ test("a redundant backbone only explores each connected AS once before reaching 
       [a, end],
       [b, end],
     ])
-      assert.ok(g.connect(u, v, 0.5));
+      g.connect(u, v, 0.5).customer = v.id;
     join = end;
   }
   const t = g.add("santa", join.x + 150, join.y, "toy", true);
+  join.market = "business";
   g.connect(join, t, 0.5);
   g.buyRouting();
   g.buyRouting();
@@ -259,13 +267,13 @@ test("a redundant backbone only explores each connected AS once before reaching 
   const route = g.route(h);
   assert.equal(route.dst, t.id);
   assert.equal(g.asPath(h, route.route).length, stages * 2 + 1);
-  assert.ok(g.contiguousAreas());
-  const isolated = g.add("router", 870, 400, null, true);
+  const before = g.forwarding(join);
+  const isolated = g.add("isp", 870, 400, null, true);
   const wire = g.connect(isolated, join, 0.5);
-  assert.ok(wire);
-  assert.equal(g.contiguousAreas(), false, "local split invalidates fast path");
+  assert.notEqual(g.forwarding(join), before);
+  assert.ok(g.forwarding(join).has(isolated.id));
   g.remove(wire);
-  assert.equal(g.contiguousAreas(), true, "topology cache invalidated after removal");
+  assert.ok(!g.forwarding(join).has(isolated.id));
 });
 
 test("extended AS numbers avoid reserved and repeated identifiers; LAN octets remain valid", () => {
@@ -276,7 +284,7 @@ test("extended AS numbers avoid reserved and repeated identifiers; LAN octets re
   assert.equal(asName(1055), "AS4200000000");
   const g = new Game(empty(true));
   g.s.nextId = 123456;
-  const r = g.add("router", 500, 360),
+  const r = g.add("isp", 500, 360, "business"),
     s = g.add("santa", 240, 360, "game");
   g.connect(s, r);
   const parts = g.address(s).split(".").map(Number);
@@ -334,4 +342,159 @@ test("a final loss remembers its house and cause across a save, with compatibili
   delete data.lastPenalty.home;
   delete data.lastPenalty.reason;
   assert.ok(restore(data));
+});
+
+test("an IX switches between participating ISPs without adding its own district to AS_PATH", () => {
+  const g = fresh(true);
+  const [santa, local, home] = g.s.nodes;
+  g.connect(home, local);
+  g.openRegion();
+  g.openRegion();
+  const remote = g.add("isp", 1400, 420);
+  const child = g.add("home", 1540, 420, "toy");
+  const ix = g.add("ix", 1440, 1020);
+  const third = g.add("isp", 1650, 1020);
+  assert.equal(g.connect(ix, child), null);
+  assert.equal(g.connect(santa, ix), null);
+  assert.equal(g.connect(ix, g.add("ix", 1730, 1210)), null);
+  const access = g.connect(child, remote);
+  const uplink = g.connect(remote, ix);
+  assert.equal(g.route(child), null);
+  const downlink = g.connect(ix, g.parent(santa));
+  g.connect(ix, third);
+  assert.deepEqual(g.members(ix), [remote.asn, g.parent(santa).asn, third.asn]);
+  assert.ok(uplink.rs && downlink.rs);
+  const { route } = g.route(child);
+  assert.deepEqual(route, [access.id, uplink.id, downlink.id, g.neighbors(santa)[0].id]);
+  assert.deepEqual(g.asPath(child, route), [remote.asn, g.parent(santa).asn]);
+  const order = g.request(child);
+  for (let i = 0; i < 600 && order.at !== ix.id; i++) g.tick();
+  assert.equal(order.at, ix.id);
+  const resumed = restore(structuredClone(g.s));
+  assert.ok(resumed);
+  for (let i = 0; i < 600 && resumed.pending(child); i++) resumed.tick();
+  assert.ok(!resumed.pending(child));
+  assert.equal(resumed.s.lost, 0);
+  assert.ok(g.remove(ix));
+  assert.equal(g.route(child), null);
+  assert.equal(g.pending(child).phase, "waiting");
+  assert.ok(g.route(home));
+});
+
+test("v3 sites migrate to ISPs and endpoint routers keep their LAN on reconnection", () => {
+  const state = fresh(true).s;
+  state.nodes.pop();
+  state.links.pop();
+  state.links[0].b = 2;
+  state.links[0].path.at(-1).x = state.nodes[1].x;
+  state.links[0].len = state.links[0].path.slice(1).reduce((total, p, i) =>
+    total + require("../engine.js").dist(p, state.links[0].path[i]), 0);
+  delete state.nodes[1].market;
+  state.nodes[1].kind = "router";
+  const g = restore(structuredClone(state));
+  const [santa, isp, home] = g.s.nodes;
+  assert.equal(isp.kind, "isp");
+  assert.equal(g.router(isp), null);
+  assert.equal(g.router(santa).isp.market, "business");
+  assert.equal(g.router(home).isp, undefined);
+  g.connect(home, isp);
+  const before = g.router(home);
+  const next = g.add("isp", 910, 610);
+  assert.ok(g.wire(home, next));
+  assert.deepEqual(g.router(home), { ...before, isp: next });
+  assert.notEqual(g.address(home), g.address(santa));
+});
+
+test("access markets are enforced in either direction, including changes of provider", () => {
+  const g = fresh(true);
+  const [t, a, h, b] = g.s.nodes;
+  assert.ok(g.wire(h, a));
+  const original = structuredClone(g.s);
+  for (const [u, v] of [[h,b], [b,h], [t,a], [a,t]]) {
+    assert.equal(g.wire(u,v), null);
+    assert.equal(g.connect(u,v), null);
+  }
+  assert.deepEqual(g.s, original);
+  const next = g.add("isp", 880, 600, "business");
+  assert.ok(g.wire(next,t));
+  assert.equal(g.route(h), null);
+  g.wire(a, next);
+  assert.equal(g.route(h).dst, t.id);
+  const saved = structuredClone(g.s);
+  saved.nodes.at(-1).market = "residential";
+  assert.equal(restore(saved), null);
+});
+
+test("direct peering takes priority, shared IX remains when direct peering is removed", () => {
+  const g = fresh();
+  const [t, a, h, b] = g.s.nodes;
+  const direct = g.s.links[1];
+  g.wire(a, h);
+  const ix = g.add("ix", 580, 630);
+  assert.equal(g.wire(a, ix), null);
+  g.s.points = 10;
+  const first = g.wire(a, ix), second = g.wire(ix, b);
+  assert.equal(g.s.points, 0);
+  assert.ok(g.route(h).route.includes(direct.id));
+  g.remove(direct);
+  assert.deepEqual(g.pathTo(h,t).slice(1,-1), [first.id, second.id]);
+  assert.deepEqual(g.pathTo(t,h).slice(1,-1), [second.id, first.id]);
+  g.remove(second);
+  assert.equal(g.route(h), null);
+  assert.ok(g.wire(a,b));
+  assert.ok(g.route(h));
+});
+
+test("moving a provider or IX keeps live links, IPv4 and upgrades across saves", () => {
+  const g = fresh(true);
+  const [t, a, h, b] = g.s.nodes;
+  const line = g.wire(h,a);
+  g.upgrade(line);
+  const ip = g.ipv4(h);
+  const ix = g.add("ix", 670, 600);
+  g.wire(ix, a);
+  g.wire(ix, b);
+  g.remove(g.s.links[1]);
+  advance(g, 1);
+  const original = structuredClone(g.s);
+  assert.equal(g.move(a,t.x,t.y), false);
+  assert.equal(g.move(h,200,600), false);
+  assert.deepEqual(g.s, original);
+  assert.ok(g.move(a,810,510));
+  assert.ok(g.move(ix,490,660));
+  assert.equal(g.ipv4(h),ip);
+  assert.equal(line.level,1);
+  const saved = restore(structuredClone(g.s));
+  assert.ok(saved);
+  advance(saved, 15);
+  assert.ok(saved.s.delivered);
+});
+
+test("IPv4 assignments migrate, survive unrelated edits and follow an access-line change", () => {
+  const { prefix } = require("../engine.js");
+  const g = fresh(true);
+  const [server, isp, home] = g.s.nodes;
+  g.connect(home, isp);
+  const state = structuredClone(g.s);
+  for (const n of state.nodes) delete n.subnet;
+  for (const e of state.links) delete e.host;
+  const migrated = restore(state);
+  assert.ok(migrated);
+  const [t, a, h] = migrated.s.nodes;
+  assert.equal(prefix(a), "172.16.0.0/24");
+  assert.equal(migrated.ipv4(t), "172.16.1.2");
+  assert.equal(migrated.ipv4(h), "172.16.0.2");
+  const lan = migrated.address(h);
+  const other = migrated.add("isp", 920, 560);
+  assert.ok(migrated.wire(h, other));
+  assert.equal(migrated.address(h), lan);
+  assert.equal(migrated.ipv4(h), "172.16.2.2");
+  assert.equal(migrated.ipv4(t), g.ipv4(server));
+  const saved = structuredClone(migrated.s);
+  assert.ok(restore(structuredClone(saved)));
+  saved.nodes.at(-1).subnet = a.subnet;
+  assert.equal(restore(saved), null);
+  const conflict = structuredClone(g.s);
+  conflict.links[1].host = conflict.links[0].host;
+  assert.equal(restore(conflict), null);
 });

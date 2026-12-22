@@ -19,7 +19,10 @@ test("the portable HTML is self-contained, reproducible and has no visible title
   const licenseFiles = fs
     .readdirSync(path.join(__dirname, "../assets/licenses"))
     .filter((f) => f.endsWith(".txt"));
-  assert.equal(page.match(/<details>/g).length, licenseFiles.length + 4);
+  const licenses = page.match(/<template id="bundledLicenses">[\s\S]*?<\/template>/)[0];
+  const references = page.match(/<template id="guiReferences">[\s\S]*?<\/template>/)[0];
+  assert.equal(licenses.match(/<details>/g).length, licenseFiles.length + 1);
+  assert.equal(references.match(/<details>/g).length, 3);
   const scripts = [...page.matchAll(/<script>([\s\S]*?)<\/script>/g)];
   assert.equal(scripts.length, 8);
   for (const [, script] of scripts) assert.doesNotThrow(() => new Script(script));

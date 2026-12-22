@@ -13,8 +13,8 @@ const tr = (p) => `translate(${p.x} ${p.y})`;
 const point = (a, b, t) => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
 const ease = (t) => t * t * (3 - 2 * t);
 const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+const xy = (p) => p.x + " " + p.y;
 function curved(points) {
-  const xy = (p) => p.x + " " + p.y;
   let path = "M" + xy(points[0]);
   for (let i = 1; i < points.length - 1; i++) {
     const a = points[i - 1],
@@ -32,8 +32,8 @@ function curved(points) {
   return path + " L" + xy(points.at(-1));
 }
 const nodeName = (n) =>
-  n.kind === "router"
-    ? "ルーター " + n.id
+  n.kind === "isp" ? Network.providerName(n) : n.kind === "ix"
+    ? "IX " + n.id
     : n.kind === "home"
       ? "子供の家 " + n.id
       : Network.name(n.job) + "サンタ";
@@ -43,7 +43,7 @@ const packet = (gift) =>
     : `<rect x="-11" y="-9" width="22" height="18" rx="3" fill="white"/>${use("mail", 0, 0, 26, INK, 2.2)}`;
 
 // Keep camera transforms outside the graph. A zoom never changes distances,
-// service times, the chosen router or the path of a package in flight.
+// service times, the chosen isp or the path of a package in flight.
 class Board {
   constructor(game) {
     this.g = game;
@@ -64,7 +64,7 @@ class Board {
     const xs = pts.map((p) => p.x),
       ys = pts.map((p) => p.y);
     // Fit the active network, including enough room past the last house
-    // to build its access router. A single home near a new AS border must
+    // to build its access isp. A single home near a new AS border must
     // not force the whole empty district into the frame.
     if (this.g.s.regions > 1) {
       const dx = (this.tall ? Network.AREA_H : Network.AREA_W) / 2;
@@ -516,7 +516,7 @@ class Board {
       geometry.push(
         this.g.plan(
           this.g.homes()[0],
-          this.g.s.nodes.find((n) => n.kind === "router"),
+          this.g.s.nodes.find((n) => n.market === "residential"),
         ),
       );
     const routes = geometry.map((points) => {
@@ -575,7 +575,7 @@ class Board {
       return;
     }
     const a = this.g.homes()[0],
-      b = this.g.s.nodes.find((n) => n.kind === "router");
+      b = this.g.s.nodes.find((n) => n.market === "residential");
     const pts = this.g.plan(a, b).map((p) => this.local(p));
     const d = curved(pts),
       u = this.unit;
@@ -608,7 +608,7 @@ class Board {
   station(n) {
     const c = COLORS[n.job],
       free = !this.g.neighbors(n)?.length;
-    const intro = this.g.s.nodes.length === 3 && n.id !== 0;
+    const intro = this.g.s.nodes.length === 4 && n.id !== 0;
     let html = "",
       rad = 35,
       label,
@@ -635,14 +635,23 @@ class Board {
           <path d="M-10 -17H10Q22 -17 22 -6V5Q22 15 11 15H5L0 21L-5 15H-11Q-22 15 -22 5V-6Q-22 -17 -10 -17Z" fill="#fff" stroke="${c}" stroke-width="2.7" stroke-linejoin="round"/></g>
           ${use(n.job, 0, -1, 29, c)}
         </g>`;
-    } else if (kind === "router") {
-      label = "ルーター";
+    } else if (kind === "ix") {
+      label = "IX";
+      labelY = 54;
+      rad = 39;
+      html = `<circle class="halo" r="41" fill="#bcdfdf"/>
+        <path d="M0 -34L31 -17V18L0 35L-31 18V-17Z" fill="#197c86" stroke="${INK}" stroke-width="4" stroke-linejoin="round"/>
+        ${use("network", 0, -9, 26, "#fff")}
+        <text text-anchor="middle" y="20" font-size="17" font-weight="900" fill="white">IX</text>`;
+    } else if (kind === "isp") {
+      const business = n.market === "business";
+      label = intro || !n.id ? (business ? "法人ISP" : "個人ISP") : nodeName(n);
       labelY = 54;
       rad = 39;
       html = `<rect class="halo" x="-40" y="-40" width="80" height="80" rx="24" fill="#c9dce1"/>
         <rect x="-29" y="-25" width="58" height="58" rx="15" fill="#a3b6be" stroke="${INK}" stroke-width="4"/>
-        <rect x="-29" y="-29" width="58" height="57" rx="15" fill="#fff" stroke="${INK}" stroke-width="4"/>
-        ${use("wifi", 0, -10, 28, INK)}
+        <rect x="-29" y="-29" width="58" height="57" rx="15" fill="${business ? "#ffe7ca" : "#d8efff"}" stroke="${INK}" stroke-width="4"/>
+        ${use(business ? "globe" : "house", 0, -10, 27, business ? "#984b13" : "#185882")}
         <rect x="-19" y="3" width="38" height="14" rx="5" fill="${INK}"/>
         <circle cx="-10" cy="10" r="2.5" fill="${led}"/><circle cx="-2" cy="10" r="2.5" fill="${led}"/>
         <rect x="7" y="8.3" width="7" height="3.4" rx="1.7" fill="white"/>`;
@@ -658,16 +667,17 @@ class Board {
         <circle cx="30" cy="29" r="16" stroke="#fff" stroke-width="3" fill="${c}"/>
         ${use(n.job, 30, 29, 22, "#fff")}`;
     }
-    const labelX = this.tall ? (kind === "santa" ? -79 : kind === "router" ? 75 : 0) : 0;
+    const labelX = this.tall ? (kind === "santa" ? -79 : kind === "isp" ? 75 : 0) : 0;
     if (this.tall) labelY = kind === "home" ? 47 : 5;
     if (n.level)
       html += `<g transform="translate(24 -27)"><circle r="11" fill="${INK}" stroke="white" stroke-width="2"/><text text-anchor="middle" fill="white" y="4" font-size="12" font-weight="900">${n.level + 1}</text></g>`;
     const meter =
-      kind === "router"
+      kind === "isp"
         ? `<path d="M0 -35 H15Q35 -35 35 -15V16Q35 37 15 37H-15Q-35 37 -35 16V-15Q-35 -35 -15 -35Z"`
         : `<circle r="${rad}" transform="rotate(-90)"`;
     const mark =
-      kind === "router"
+      kind === "ix" ? '<path d="M0 -36L36 0L0 36L-36 0Z" fill="#197c86" stroke="white" stroke-width="6"/>'
+      : kind === "isp"
         ? `<rect width="49" height="49" x="-24.5" y="-24.5" rx="7" fill="white" stroke="${INK}" stroke-width="12"/>`
         : kind === "home"
           ? `<circle r="20" fill="${c}" stroke="white" stroke-width="5"/>`
@@ -677,6 +687,7 @@ class Board {
         <g class="body"><circle r="${rad}" fill="transparent"/>${html}
         ${meter} class="meter" pathLength="1" stroke-width="4" stroke-linecap="round" fill="none" visibility="hidden"/>
         <g class="queue"></g>
+        ${!intro && kind === "isp" ? `<text y="52" font-size="14" font-weight="700" text-anchor="middle" stroke="#f6f9f8" stroke-width="4" paint-order="stroke" fill="${INK}">${label}</text>` : ""}
         ${intro ? `<text class="placeLabel" text-anchor="middle" x="${labelX}" y="${labelY}">${label}</text>` : ""}
       </g></g>`;
   }
@@ -760,7 +771,7 @@ class Board {
       };
       const best = anchors.sort((a, b) => rank(a) - rank(b))[0];
       names.push({ y, choices: anchors.map((v) => x + v * w), last: null });
-      const mark = `<text class="region-label" text-anchor="middle" x="${x + best * w}" y="${y}" fill="#577781">${Network.asName(area.index)}</text>`;
+      const mark = `<text class="region-label" text-anchor="middle" x="${x + best * w}" y="${y}" fill="#577781">地域 ${area.index + 1}</text>`;
       if (area.index) {
         const grove = [
           [0.1, 0.69],
@@ -843,10 +854,10 @@ class Board {
     let stations = "";
     for (const n of this.g.s.nodes) {
       const signature = [
-        n.job,
+        n.x, n.y, n.job,
         n.level,
         !this.g.neighbors(n).length,
-        this.g.s.nodes.length === 3,
+        this.g.s.nodes.length === 4,
         this.wishes.get(n.id)?.angle,
       ].join("|");
       const old = this.dialMap.get(n.id);
@@ -908,15 +919,35 @@ class Board {
       $("node" + cable.b)?.classList.add("selected");
     }
     const home = this.g.nodes.get(id);
+    this.svg.classList.remove("tracing");
+    this.svg.querySelectorAll(".routeArrow").forEach((n) => n.remove());
     if (home?.kind === "home") {
       const order = this.g.pending(home);
       const route = order?.route.length ? order : this.g.route(home);
-      for (const e of route?.route || []) $("line" + e)?.classList.add("selected");
+      let at = route?.gift ? route.dst : home.id;
+      this.svg.classList.toggle("tracing", !!route?.route.length);
+      for (const id of route?.route || []) {
+        const edge = this.g.links.get(id), path = this.paths.get(id);
+        const direction = at === edge.a ? 1 : -1;
+        at = Network.other(edge, at);
+        $("node" + at)?.classList.add("selected");
+        if (!path) continue;
+        path.el.classList.add("selected");
+        const mid = path.len / 2;
+        const p = path.rail.getPointAtLength(mid);
+        const q = path.rail.getPointAtLength(mid + direction);
+        const angle = Math.atan2(q.y - p.y, q.x - p.x) * 180 / Math.PI;
+        path.el.insertAdjacentHTML("beforeend",
+          `<g class="routeArrow" transform="${tr(p)} rotate(${angle}) scale(${this.unit})" pointer-events="none">
+          <circle r="11" fill="#096d73" stroke="white" stroke-width="2"/>
+          <path d="M-2.5 -5 3 0 -2.5 5" fill="none" stroke="white" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></g>`);
+      }
       $("node" + route?.dst)?.classList.add("selected");
     }
   }
   clearPreview() {
     this.svg.classList.remove("drawing");
+    $("wireHint").hidden = true;
     if (this.replacing) {
       this.replacing.classList.remove("replacing");
       this.replacing = null;
@@ -924,25 +955,37 @@ class Board {
     $("preview").replaceChildren();
     for (const el of this.svg.querySelectorAll(".candidate,.bad")) el.classList.remove("bad", "candidate");
   }
-  preview(a, p, b, path, invalid) {
+  preview(a, p, b, path, invalid, label) {
     this.clearPreview();
     this.svg.classList.add("drawing");
-    if (b) $("node" + b.id).classList.add(invalid ? "bad" : "candidate");
-    if (a.kind === "home" && this.g.parent(a)) {
-      this.replacing = $("line" + this.g.neighbors(a)[0].id);
+    for (const target of this.g.s.nodes)
+      if (target !== a && !this.g.wireError(a, target)) $("node" + target.id).classList.add("candidate");
+    if (b && invalid) $("node" + b.id).classList.add("bad");
+    if (label) {
+      const hint = $("wireHint");
+      hint.textContent = label;
+      hint.classList.toggle("error", invalid);
+      hint.hidden = false;
+      const inset = hint.offsetWidth / 2 + 6;
+      hint.style.left = clamp(p.x, inset, this.w - inset) + "px";
+      hint.style.top = (p.y > 115 ? p.y - 73 : p.y + 73) + "px";
+    }
+    const client = a.job ? a : b?.job ? b : null;
+    if (client && this.g.parent(client)) {
+      this.replacing = $("line" + this.g.neighbors(client)[0].id);
       this.replacing?.classList.add("replacing");
     }
     const color = invalid
       ? "#cf3933"
-      : b && a.region !== b.region
+      : b && (a.kind === "ix" || b.kind === "ix" || (a.kind === "isp" && b.kind === "isp" && a.asn !== b.asn))
         ? "#2c8895"
         : COLORS[a.job || b?.job || "trunk"];
     const d = curved((path || Network.bends(a, b || this.world(p), 0.5)).map((p) => this.local(p)));
     $("preview").innerHTML =
       `<path d="${d}" stroke="${color}" stroke-width="${6 * this.unit}" fill="none" stroke-dasharray="9 8" stroke-linecap="round"/>`;
   }
-  ghost(kind, p, bad, job) {
-    const sample = { ...p, id: 0, kind, job: kind === "santa" ? job : null, level: 0 };
+  ghost(kind, p, bad, job, moving = null) {
+    const sample = { ...p, id: 0, kind, market: job, job: kind === "santa" ? job : null, level: 0 };
     const html = this.station(sample);
     const preview = $("preview");
     preview.innerHTML = html;
@@ -951,6 +994,13 @@ class Board {
     body.removeAttribute("role");
     body.removeAttribute("tabindex");
     body.removeAttribute("aria-label");
+    if (moving) {
+      const ends = this.g.neighbors(moving).map((e) => this.g.nodes.get(Network.other(e, moving.id)));
+      const from = xy(this.local(p));
+      const d = ends.map((end) => "M" + from + "L" + xy(this.local(end))).join(" ");
+      if (d) body.insertAdjacentHTML("beforebegin",
+        `<path d="${d}" stroke="${bad ? "#cf3933" : "#197c86"}" stroke-width="${4 * this.unit}" stroke-dasharray="9 8" fill="none"/>`);
+    }
     body.classList.add("ghost");
     body.classList.toggle("invalid", bad);
     if (bad)
@@ -1046,7 +1096,7 @@ class Board {
         queue.innerHTML = stuck
           ? `<circle cx="21" cy="-14" r="10" fill="#da473a"/><text x="21" y="-10" text-anchor="middle" fill="white">!</text>`
           : count
-            ? `<g transform="translate(${n.kind === "router" ? 0 : -8} ${n.kind === "router" ? 44 : 57})">${Array.from({ length: count }, (_, i) => `<circle cx="${(i - (count - 1) / 2) * 10}" r="4" fill="${count >= Network.queueLimit(n) - 1 ? COLORS.toy : INK}"/>`).join("")}</g>`
+            ? `<g transform="translate(${!n.job ? 0 : -8} ${!n.job ? 39 : 57})">${Array.from({ length: count }, (_, i) => `<circle cx="${(i - (count - 1) / 2) * 10}" r="4" fill="${count >= Network.queueLimit(n) - 1 ? COLORS.toy : INK}"/>`).join("")}</g>`
             : "";
       }
     }
