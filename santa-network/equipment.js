@@ -170,7 +170,7 @@ const Equipment = (() => {
   // Equipment follows the problems encountered. A contract lends two sites of
   // another company. Sites of one's own need the research "become an ISP".
   const allowed = (s, kind) =>
-    !devices[kind]?.retired &&
+    Object.hasOwn(devices, kind) && !devices[kind].retired &&
     (s.sandbox ||
       (kind === "isp" ? s.business > 0 : !!s.discovered[kind]) ||
       (kind === "router" && (!!s.discovered.build || s.spares?.router > 0)));

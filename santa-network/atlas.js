@@ -27,6 +27,7 @@ const Atlas = (() => {
   let picked = new Set(),
     drag = null,
     armed = false,
+    pinned = false,
     spot = null;
 
   // ---- camera: the point in the middle of the screen, and the scale
@@ -59,8 +60,26 @@ const Atlas = (() => {
     return { x: (x1 + x2) / 2, y: (y1 + y2) / 2 + (low - top) / 2 / scale, scale };
   }
 
-  // ---- one base station for every chosen town
-  const unlocked = () => hw.allowed(s, "radio");
+  // ---- construction palette. Pick once, then repeat with other equipment.
+  const menu = $("fleetKind");
+  const unlocked = () => game.buildOptions().length > 0;
+  function options() {
+    const keys = game.buildOptions(), stamp = keys.join("/");
+    if (menu.dataset.keys !== stamp) {
+      const selected = menu.value;
+      menu.dataset.keys = stamp;
+      menu.replaceChildren(...keys.map((key) => {
+        const [kind, job] = key.split(":");
+        return new Option(partName({ kind, job }), key);
+      }));
+      menu.value = keys.includes(selected) ? selected : keys.includes("radio") ? "radio" : keys[0];
+    }
+  }
+  menu.addEventListener("change", () => {
+    if (picked.size) armed = true;
+    judged = null;
+    tray();
+  });
   // The middle of the plot under the pointer is zero. The other towns get
   // the same distance from their own middle.
   function aim(p) {
@@ -74,8 +93,12 @@ const Atlas = (() => {
   let judged = null;
   function forecastPlan() {
     if (!spot || !picked.size) return null;
-    const key = [spot.dx, spot.dy, [...picked].join(), game.revision, s.points, s.nodes.length, s.links.length].join("/");
-    if (judged?.key !== key) judged = { key, plan: game.bulkPlan("radio", [...picked].sort((a, b) => a - b), spot.dx, spot.dy) };
+    const [kind, job = null] = menu.value.split(":");
+    const key = [menu.value, s.works, s.autoWire, spot.dx, spot.dy, [...picked].join(), game.revision, s.nextId, s.spares.router, s.spares.santa].join("/");
+    if (judged?.key !== key) {
+      judged = { key, plan: game.bulkPlan(kind, [...picked].sort((a, b) => a - b), spot.dx, spot.dy, job) };
+    }
+    judged.plan.short = !game.canPay(judged.plan.needed);
     return judged.plan;
   }
   function unselect() {
@@ -96,20 +119,21 @@ const Atlas = (() => {
     }
     const failed = bulk.sites.length - bulk.ready.length,
       built = game.buildBulk(bulk);
-    armed = false;
+    if (!built.length) {
+      judged = null;
+      notice("地図が変わりました。新しい見積もりを確認してください", true);
+      return;
+    }
+    armed = pinned = false;
     spot = null;
-    if (!built.length) return;
-    const loose = built.filter((n) => !game.uplink(n)).length,
-      served = built.reduce((sum, n) => sum + game.radioLoad(n), 0);
-    picked.clear();
+    const loose = built.filter((n) => !game.neighbors(n).length).length,
+      served = bulk.kind === "radio" ? built.reduce((sum, n) => sum + game.radioLoad(n), 0) : 0;
     finish(
-      `基地局を ${built.length} か所に設置` +
-        (served ? `　${served} 軒が電波でつながりました` : "") +
-        (loose ? `　あと ${loose} か所がつながっていません。` : "") +
-        (failed ? `　${failed} か所には設置できませんでした。` : ""),
-      0,
-      true,
-      "build",
+      partName(built[0]) + "を " + built.length + " か所に設置" +
+        (served ? "　無線で開通 " + served + " 軒" : "") +
+        (loose ? "　未接続 " + loose + " か所" : "") +
+        (failed ? "　見送り " + failed + " か所" : ""),
+      0, true, "build",
     );
     handleEvents();
   }
@@ -117,52 +141,54 @@ const Atlas = (() => {
     if (act === "all") picked = new Set(game.areas().map((a) => a.index));
     else if (act === "clear") {
       picked.clear();
-      armed = false;
+      armed = pinned = false;
       spot = null;
     } else if (act === "build") establish();
-    else if (act === "radio") {
+    else if (act === "place") {
       if (!picked.size) picked = new Set(game.areas().map((a) => a.index));
       armed = !armed;
+      pinned = false;
       spot = null;
     }
+    tray();
   }
   function tray() {
-    root.classList.toggle("aiming", armed || drag?.kind === "radio" || drag?.kind === "box");
+    root.classList.toggle("aiming", armed || drag?.kind === "place" || drag?.kind === "box");
     fleet.hidden = !unlocked() || leaving;
     if (fleet.hidden) return;
-    const bulk = forecastPlan(),
-      note = fleet.querySelector("p"),
-      [all, radio, build, clear] = ["all", "radio", "build", "clear"].map((id) => fleet.querySelector(`[data-fleet="${id}"]`)),
-      each = game.price("radio");
-    let text = "町をドラッグで囲むと基地局をまとめて置けます。";
+    options();
+    const [kind, job] = menu.value.split(":");
+    const bulk = forecastPlan(), note = fleet.querySelector("p"),
+      [all, place, build, clear] = ["all", "place", "build", "clear"].map((id) => fleet.querySelector(`[data-fleet="${id}"]`));
+    let text = "町をドラッグで囲んで一括設置";
     if (bulk) {
-      const reasons = bulk.sites.filter((v) => v.error).map((v) => townName(v.region) + "は「" + v.error + "」");
-      const joins = bulk.ready.reduce((sum, v) => sum + (v.peers.length || v.kept ? v.homes.length : 0), 0),
+      const reasons = bulk.sites.filter((v) => v.error).map((v) => townName(v.region) + "　" + v.error);
+      const joins = bulk.ready.reduce((sum, v) => sum + (v.peers.length ? v.homes.length : 0), 0),
         shade = bulk.ready.reduce((sum, v) => sum + v.shade.length, 0),
-        loose = s.works >= 1 && s.autoWire ? bulk.ready.filter((v) => !v.peers.length && !v.kept).length : 0;
-      text =
-        [
-          `<b>${bulk.ready.length} か所に設置</b>`,
-          bulk.evicted ? `<em>取り壊す家 ${bulk.evicted} 軒</em>` : "",
-          joins ? `${joins} 軒がつながる` : "",
-          shade ? `<em>山で圏外 ${shade} 軒</em>` : "",
-          loose ? `<em>未接続 ${loose} か所</em>` : "",
-          s.sandbox ? "" : "合計 " + Units.yen(bulk.price),
-          bulk.short ? `<em>あと ${Units.yen(bulk.price - game.spendable())}</em>` : "",
-        ]
-          .filter(Boolean)
-          .join("　") + (reasons.length ? `<small>${reasons.join("　")}</small>` : "");
-    } else if (armed || drag?.kind === "radio") text = picked.size > 1 ? `選んだ ${picked.size} つの町の同じ位置に建てます。` : "置く場所を選びましょう";
-    else if (picked.size) text = `${picked.size} つの町を選択中。基地局を地図にドラッグしよう。`;
+        loose = bulk.ready.filter((v) => !v.peers.length).length;
+      const remove = bulk.ready.filter((v) => v.under).map((v) => townName(v.region) + "の家 " + v.under.id + (v.cut ? "（撤去 " + v.cut + " 本）" : ""));
+      text = [
+        `<b>${bulk.ready.length} か所</b>`,
+        s.sandbox ? "無料" : `本体${bulk.evicted ? "・移転精算" : ""} ${Units.yen(bulk.body)}　回線 ${Units.yen(bulk.wire)}　<b>合計 ${Units.yen(bulk.price)}</b>`,
+        joins ? "無線 " + joins + " 軒" : "",
+        shade ? `<em>山で圏外 ${shade} 軒</em>` : "",
+        loose ? `<em>未接続 ${loose} か所</em>` : "",
+        bulk.short ? `<em>あと ${Units.yen(bulk.needed - game.spendable())}</em>` : "",
+      ].filter(Boolean).join("　") +
+        (remove.length ? "<small>取り壊し　" + remove.join("、") + "</small>" : "") +
+        (reasons.length ? "<small>" + reasons.join("　") + "</small>" : "");
+    } else if (armed || drag?.kind === "place") text = `選択中の ${picked.size} 町で、同じ位置に置きます。地図を押して見積もりを確認`;
+    else if (picked.size) text = `${picked.size} 町を選択中　設備を地図にドラッグ`;
+    if (s.works < 1) text += "<small>研究で「AUTO配線」を解放できます</small>";
     if (note.dataset.html !== text) note.innerHTML = note.dataset.html = text;
     all.hidden = picked.size === s.regions || armed;
-    radio.setAttribute("aria-pressed", armed);
-    const price = s.sandbox ? "" : Units.yen(each) + (picked.size > 1 ? " × " + picked.size : "");
-    const tag = radio.querySelector("b");
-    if (tag.dataset.html !== price) tag.innerHTML = tag.dataset.html = price;
-    build.hidden = !(armed && spot);
+    place.setAttribute("aria-pressed", armed);
+    const html = icon(kind === "santa" ? "santa" : devices[kind].icon) + (armed ? "中止" : s.sandbox ? "配置" : Units.yen(game.price(kind)));
+    if (place.dataset.html !== html) place.innerHTML = place.dataset.html = html;
+    place.setAttribute("aria-label", partName({ kind, job }) + (armed ? "の配置を中止" : "を配置"));
+    build.hidden = !(armed && pinned && spot);
     build.disabled = !bulk?.ready.length || bulk.short;
-    clear.hidden = !picked.size;
+    clear.hidden = !picked.size || armed;
   }
   const setLabel = (el, text) => {
     if (el.textContent !== text) el.textContent = text;
@@ -190,11 +216,11 @@ const Atlas = (() => {
     if (!bulk) return;
     for (const site of bulk.sites) {
       const shape = { level: 0, ...site };
-      if (!site.error) cell(shape, true);
+      if (!site.error && site.kind === "radio") cell(shape, true);
       const p = see(site);
-      for (const v of site.peers) {
+      for (const path of site.paths) {
         ctx.setLineDash([8, 6]);
-        road(Network.bends(site, v, 0.5).map(see), 4 * k, "#d98a12");
+        road(path.map(see), 4 * k, "#d98a12");
         ctx.setLineDash([]);
       }
       if (!site.error)
@@ -227,7 +253,8 @@ const Atlas = (() => {
           ctx.setLineDash([]);
         }
       ctx.globalAlpha = site.error ? 0.55 : 0.94;
-      machine(p, site.error ? { ...devices.radio, color: "#8b979d" } : devices.radio, k * 1.12);
+      const spec = site.kind === "santa" ? { color: COLORS[site.job], icon: "santa" } : devices[site.kind];
+      machine(p, site.error ? { ...spec, color: "#8b979d" } : spec, k * 1.12);
       ctx.globalAlpha = 1;
       const badge = site.error ? "#d8322c" : site.under ? "#c0541d" : "";
       if (!badge) continue;
@@ -603,7 +630,7 @@ const Atlas = (() => {
     hud();
   }
   function hide() {
-    open = leaving = armed = false;
+    open = leaving = armed = pinned = false;
     picked.clear();
     drag = spot = judged = null;
     fly = null;
@@ -656,7 +683,7 @@ const Atlas = (() => {
     const p = place(e);
     drag = { kind: armed ? "aim" : "press", id: e.pointerId, a: p, b: p, touch: e.pointerType !== "mouse" };
     canvas.setPointerCapture(e.pointerId);
-    if (armed) spot = aim(p);
+    if (armed) { pinned = false; spot = aim(p); }
   });
   canvas.addEventListener("pointermove", (e) => {
     const p = place(e);
@@ -666,16 +693,16 @@ const Atlas = (() => {
       drag.b = p;
       if (drag.kind === "press" && unlocked() && Network.dist(drag.a, p) > 8) drag.kind = "box";
       if (drag.kind === "aim") spot = aim(p);
-    } else if (armed && e.pointerType === "mouse") spot = aim(p);
+    } else if (armed && !pinned && e.pointerType === "mouse") spot = aim(p);
   });
   canvas.addEventListener("pointerup", (e) => {
     if (drag?.id !== e.pointerId) return;
-    const { kind, touch, a, b } = drag;
+    const { kind } = drag;
     if (kind === "box") picked = enclosed();
     drag = null;
     if (kind === "aim") {
-      // A finger covers what it points at. It gets to see the result first.
-      if (spot && (!touch || Network.dist(a, b) > 8)) establish();
+      spot = aim(place(e));
+      pinned = !!spot;
     } else if (kind === "press") {
       const index = at(e);
       if (index >= 0) visit(index);
@@ -685,10 +712,10 @@ const Atlas = (() => {
   canvas.addEventListener("pointercancel", () => (drag = null));
   canvas.addEventListener("pointerleave", () => {
     hover = -1;
-    if (armed && !drag && spot && matchMedia("(hover: hover)").matches) spot = null;
+    if (armed && !pinned && !drag && spot && matchMedia("(hover: hover)").matches) spot = null;
   });
-  // The station itself can be dragged from the tray onto a chosen town.
-  const handle = fleet.querySelector('[data-fleet="radio"]');
+  // The selected part can be dragged from the tray onto a chosen town.
+  const handle = fleet.querySelector('[data-fleet="place"]');
   let carried = false;
   handle.addEventListener("pointerdown", (e) => {
     if (e.button || drag) return;
@@ -701,7 +728,7 @@ const Atlas = (() => {
     const p = place(e);
     if (drag.kind === "hold") {
       if (Network.dist(drag.a, p) < 8) return;
-      drag.kind = "radio";
+      drag.kind = "place";
       carried = true;
       armed = false;
       if (!picked.size) picked = new Set(game.areas().map((a) => a.index));
@@ -710,10 +737,12 @@ const Atlas = (() => {
   });
   const drop = (e) => {
     if (drag?.id !== e.pointerId) return;
-    const held = drag.kind === "radio";
+    const held = drag.kind === "place";
     drag = null;
-    if (held && spot && e.type === "pointerup") establish();
-    spot = null;
+    if (held) {
+      spot = e.type === "pointerup" ? aim(place(e)) : null;
+      armed = pinned = !!spot;
+    }
   };
   for (const event of ["pointerup", "pointercancel", "lostpointercapture"]) handle.addEventListener(event, drop);
   // The click after a drag must not arm the tool as well.

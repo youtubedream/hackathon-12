@@ -52,8 +52,9 @@
           <p role="status"></p>
           <div>
             <button data-fleet="all">全部の町を選ぶ</button>
-            <button data-fleet="radio" aria-pressed="false"><span data-icon="tower"></span>基地局<b></b></button>
-            <button data-act="auto" role="switch" hidden><span data-icon="auto"></span>AUTO<b>配線</b><i></i></button>
+            <select id="fleetKind" aria-label="一括設置する設備"></select>
+            <button data-fleet="place" aria-pressed="false"></button>
+            <button data-act="auto" role="switch" hidden><span data-icon="auto"></span>AUTO配線<b>OFF</b><i></i></button>
             <button data-fleet="build" hidden><span data-icon="check"></span>設置する</button>
             <button data-fleet="clear" aria-label="選択を解除"><span data-icon="x"></span></button>
           </div>
@@ -126,7 +127,7 @@
         <nav id="hardware" aria-label="ネットワーク設備" hidden>
           <div id="deviceList"></div>
           <p id="deviceHint"></p>
-          <button id="autoWire" data-act="auto" role="switch" hidden><span data-icon="auto"></span>AUTO<b>配線</b><i></i></button>
+          <button id="autoWire" data-act="auto" role="switch" hidden><span data-icon="auto"></span>AUTO配線<b>OFF</b><i></i></button>
         </nav>
         <nav id="tools" aria-label="建設ツール"></nav>
       </div>

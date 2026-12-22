@@ -761,7 +761,7 @@ async function exercise(width, height, mode) {
       board.focusArea(0);
       await wait(320);
       click('[data-tool="router"]');
-      check(!visible($("autoWire")), "no switch before the research");
+      check(visible($("autoWire")) && $("autoWire").disabled && $("autoWire").title.includes("研究"), "explains how to unlock automatic wiring");
       check(visible(find('[data-device="radio"]')), "the station is on the palette");
       s.works = 2;
       hud();
@@ -835,7 +835,7 @@ async function exercise(width, height, mode) {
       bar("all").click();
       await wait(120);
       check(document.querySelectorAll("#atlas .signs button.picked").length === 3, "all three towns are chosen");
-      bar("radio").click();
+      bar("place").click();
       await landed();
       const canvas = find("#atlas canvas");
       const base = game.areas()[1];
@@ -859,7 +859,13 @@ async function exercise(width, height, mode) {
       const text = $("fleet").textContent;
       check(text.includes("3 か所") && text.includes("合計"), "with the number and the price: " + text);
       const plan = game.bulkPlan("radio", [0, 1, 2], ...(() => { const q = Atlas.world(p); return [q.x - base.x, q.y - base.y]; })());
+      const toggle = find('#fleet [data-act="auto"]');
       const money = s.points;
+      toggle.click();
+      check(!s.autoWire && $("autoWire").getAttribute("aria-checked") === "false" && s.points === money, "AUTO OFF is shared and does not commit a preview");
+      toggle.click();
+      await wait(85);
+      check(s.autoWire && !bar("build").hidden, "switching the estimate keeps its placement");
       bar("build").click();
       check(game.radios.length === plan.ready.length && new Set(game.radios.map((n) => n.region)).size === game.radios.length, "one station in each town");
       const places = game.radios.map((n) => { const a = game.areas()[n.region]; return Math.round(n.x - a.x) + "," + Math.round(n.y - a.y); });

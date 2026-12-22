@@ -187,7 +187,7 @@ const riskNow = () =>
     : null;
 const atRisk = () => (s.announced && game.defense(s.risk, s.warningHome).status !== "blocked") || !!riskNow();
 const specialist = () => game.unlocked("specialization");
-const available = () => Object.keys(devices).filter((k) => hw.allowed(s, k));
+const available = () => game.buildOptions().filter((k) => Object.hasOwn(devices, k));
 // The one part that is shown before it can be used, with what it needs.
 const lockedPart = () => (game.unlocked("research") && !hw.allowed(s, "isp") && !game.teachingISP() ? "isp" : "");
 const toolOpen = (id) =>
@@ -250,8 +250,13 @@ function deviceHint(kind) {
 function updateHardware() {
   $("hardware").hidden = !hardwareOpen;
   for (const b of document.querySelectorAll('[data-act="auto"]')) {
-    b.hidden = s.works < 1;
-    b.setAttribute("aria-checked", s.autoWire);
+    b.hidden = false;
+    b.disabled = s.works < 1;
+    const on = !b.disabled && s.autoWire;
+    b.setAttribute("aria-checked", on);
+    b.title = b.disabled ? "研究の「AUTO配線」で解放" : "建設時に近くの設備へつなぐ";
+    b.setAttribute("aria-label", "AUTO配線 " + (b.disabled ? b.title : on ? "ON" : "OFF"));
+    b.querySelector("b").textContent = b.disabled ? "要研究" : on ? "ON" : "OFF";
   }
   const category = $("tools").querySelector('[data-tool="router"]');
   if (!category) return;
@@ -1123,6 +1128,7 @@ function action(act) {
       if (n && !modal && !Dismantle.holding) Dismantle.preview(n, Inspection.anchor);
       break;
     case "auto":
+      if (s.works < 1) break;
       s.autoWire = !s.autoWire;
       hud();
       save();

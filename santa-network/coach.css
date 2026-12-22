@@ -946,15 +946,15 @@ body:has(#giftWaiting:not([hidden])) #debug {
 #fleet button:disabled {
   opacity: 0.45;
 }
-#fleet [data-fleet="radio"] {
+#fleet [data-fleet="place"] {
   background: #2778b5;
   color: #fff;
   cursor: grab;
 }
-#fleet [data-fleet="radio"]:hover:enabled {
+#fleet [data-fleet="place"]:hover:enabled {
   background: #1f6699;
 }
-#fleet [data-fleet="radio"][aria-pressed="true"] {
+#fleet [data-fleet="place"][aria-pressed="true"] {
   box-shadow: 0 0 0 3px #f0a92d;
 }
 #fleet [data-fleet="build"] {
@@ -984,61 +984,26 @@ body:has(#giftWaiting:not([hidden])) #debug {
   margin-right: 6px;
   vertical-align: -2px;
 }
-@media (max-width: 380px) {
-  #fleet {
-    padding: 6px;
-  }
-  #fleet div {
-    gap: 4px;
-  }
-  #fleet button {
-    gap: 5px;
-    padding: 0 7px !important;
-    font-size: 12px;
-  }
+#atlas.aiming .signs > * { opacity: 0.28; pointer-events: none; }
+#fleet { border-radius: 9px; border-bottom: 3px solid #b6c6c9; }
+#fleet p { max-height: min(17vh, 100px); overflow-y: auto; font-size: 13px; }
+#fleet > div { flex: none; justify-content: center; flex-wrap: wrap; }
+#fleetKind { appearance: auto; font: inherit; font-size: 13px; font-weight: 760; color: var(--ink); padding: 0 8px; border: 1px solid #b9cbd0; background: #f5f8f8; border-radius: 6px; height: 42px; }
+#fleet button { border-radius: 6px; padding: 0 10px; }
+#fleet button[data-act=auto] .icon { display: none; }
+#fleet button[data-act=auto]:disabled { opacity: 1; color: #576971; }
+[data-act=auto] b { margin: 0; font-size: 11px; }
+@media (max-width: 900px) {
+  #fleet { flex-direction: column; padding: 7px; gap: 5px; text-align: center; }
+  #fleet p { font-size: 12px; }
+  #fleet button { padding: 0 7px; gap: 4px; }
 }
-/* The names make room for the spot that is being chosen. */
-#atlas.aiming .signs > * {
-  opacity: 0.3;
-  pointer-events: none;
-}
-@media (max-width: 760px) {
-  #fleet {
-    flex-direction: column;
-    gap: 6px;
-    width: calc(100vw - 16px);
-    padding: 8px;
-    text-align: center;
-  }
-  #fleet p {
-    font-size: 13px;
-  }
-  #fleet button {
-    padding: 0 11px;
-  }
-  #fleet [data-act="auto"] b {
-    display: none;
-  }
-  #fleet:has([data-fleet="build"]:not([hidden])) [data-act="auto"] {
-    display: none;
-  }
-}
-/* A phone on its side is short of height, not of width. */
-@media (max-width: 760px) and (max-height: 519px) {
-  #fleet {
-    flex-direction: row;
-    justify-content: space-between;
-    gap: 10px;
-    padding: 6px 6px 6px 14px;
-    text-align: left;
-  }
-  #fleet p {
-    font-size: 12px;
-    line-height: 1.35;
-  }
-  #fleet:has([data-fleet="build"]:not([hidden])) [data-fleet="radio"] b {
-    display: none;
-  }
+@media (max-width: 555px), (max-height: 450px) {
+  #fleet { bottom: calc(var(--bottom) + 53px); padding: 5px; }
+  #fleet button, #fleetKind { height: 35px; font-size: 12px; }
+  #fleet > div { gap: 4px; }
+  #fleet p { max-height: 3em; line-height: 1.4; }
+  #fleet [data-act=auto] i, #fleet button .icon:not([data-fleet=clear] .icon) { display: none; }
 }
 .onAtlas :is(#dock, #growth, #trafficLog, #coach, #hint, .help, .zoom, #alert, #giftWaiting, #townOffer, #orbit) {
   visibility: hidden !important;

@@ -1560,50 +1560,110 @@ const Network = (() => {
     autoConnect(n, { peers, prices } = this.autoPlan(n)) {
       return peers.map((v, i) => this.connect(n, v, undefined, false, prices[i])).filter(Boolean);
     }
-    // One part at the same spot of several towns. Every town is judged for
-    // itself, and nothing is built until the whole of it can be paid.
-    bulkPlan(kind, towns, dx, dy) {
-      const sites = towns.map((region) => {
-        const area = this.areas()[region],
-          x = area.x + dx,
-          y = area.y + dy;
-        const shape = { id: this.s.nextId, kind, level: 0, region, x, y };
-        const site = { region, x, y, under: null, price: this.price(kind), peers: [], prices: [], homes: [], shade: [] };
-        site.error = this.placeError(kind, x, y, shape);
-        // Free ground first. A house only moves when it is in the way.
-        const under = site.error && this.coverTarget({ x, y });
-        if (under?.kind === "home") {
-          const plan = this.coverPlan(under, kind, null, null, false);
-          Object.assign(site, { x: under.x, y: under.y, under, price: plan.price, error: plan.error });
+    // The building shelf and the district map share the same research gates.
+    buildOptions() {
+      if (this.s.opening || this.s.ended) return [];
+      const kinds = Object.keys(devices).filter((k) => hw.allowed(this.s, k));
+      if (this.unlocked("specialization")) kinds.push("santa:toy", "santa:game");
+      return kinds;
+    }
+    // Try a whole batch in order. Earlier towns can use a spare, fill a PoP's
+    // last port or change the least expensive route to a later town.
+    bulkPlan(kind, towns, dx, dy, job = null) {
+      const sim = new Game(JSON.parse(JSON.stringify({
+        ...this.s, points: 1e12, events: [], history: [], recent: [], gains: [], traffic: [], junk: [], log: [], ops: [],
+      })));
+      sim.scenery = this.country;
+      sim.lands = this.lands;
+      const key = kind === "santa" ? kind + ":" + job : kind;
+      const allowed = this.buildOptions().includes(key);
+      const auto = this.s.works >= 1 && this.s.autoWire;
+      const sites = [];
+      let body = 0, wire = 0, needed = 0;
+      for (const region of new Set(towns)) {
+        const area = this.areas()[region];
+        if (!Number.isInteger(region) || !area || !Number.isFinite(dx) || !Number.isFinite(dy)) continue;
+        const x = area.x + dx, y = area.y + dy;
+        const site = {
+          kind, job, region, x, y, under: null, edge: 0, kept: 0, cut: 0,
+          body: sim.price(kind), wire: 0, peers: [], prices: [], paths: [], homes: [], shade: [],
+        };
+        sites.push(site);
+        if (!allowed) {
+          site.error = this.lockError(kind);
+          continue;
+        }
+        const shape = { id: sim.s.nextId, kind, level: 0, region, x, y };
+        site.error = sim.placeError(kind, x, y, shape);
+        const under = site.error && sim.coverTarget(shape);
+        const edge = auto && !under && sim.spliceTarget(kind, shape);
+        if (under?.kind === "home" && under.region === region) {
+          const swap = sim.coverPlan(under, kind, job, null, false);
+          Object.assign(site, {
+            x: under.x, y: under.y, under: this.nodes.get(under.id), body: swap.price,
+            kept: swap.keep.length, cut: swap.cut.length, error: swap.error,
+          });
           Object.assign(shape, { x: under.x, y: under.y });
-          site.kept = plan.keep.length;
         } else if (under) site.error = "ほかの設備があります";
-        if (!site.error && !site.kept) {
-          const auto = this.autoPlan(shape);
-          Object.assign(site, { peers: auto.peers, prices: auto.prices });
-          site.price += auto.price;
+        else if (edge && sim.regionAt(shape)?.index === region) {
+          site.error = sim.spliceError(kind, edge, x, y);
+          site.edge = edge.id;
+          site.wire = COST.link;
         }
+        if (site.error) continue;
         if (kind === "radio") {
-          site.homes = this.radioCandidates(shape).filter((h) => h !== under).slice(0, hw.radioSlots(shape));
-          site.shade = this.radioShade(shape).filter((h) => h !== under);
+          const live = (h) => this.nodes.get(h.id);
+          site.homes = sim.radioCandidates(shape).filter((h) => h !== under).slice(0, hw.radioSlots(shape)).map(live);
+          site.shade = sim.radioShade(shape).filter((h) => h !== under).map(live);
         }
-        return site;
-      });
+        const n = sim.installSite(site);
+        if (!n) {
+          site.error = "ここには設置できません";
+          continue;
+        }
+        if (auto && !site.edge && !sim.neighbors(n).length) sim.autoConnect(n);
+        const lines = sim.neighbors(n).filter((e) => e.medium !== "radio");
+        for (const e of lines) {
+          const id = other(e, n.id);
+          site.peers.push(this.nodes.get(id) || sim.nodes.get(id));
+          site.paths.push(sim.path(e));
+          if (!site.edge && !site.kept) {
+            site.prices.push(e.spent);
+            site.wire += e.spent;
+          }
+        }
+        site.price = site.body + site.wire;
+        body += site.body;
+        wire += site.wire;
+        needed = Math.max(needed, body + wire);
+      }
       const ready = sites.filter((v) => !v.error);
-      const price = ready.reduce((sum, v) => sum + v.price, 0);
-      return { kind, sites, ready, price, evicted: ready.filter((v) => v.under).length, short: !this.canPay(price) };
+      return {
+        kind, job, dx, dy, auto, sites, ready, body, wire, price: body + wire,
+        evicted: ready.filter((v) => v.under).length, needed, short: !this.canPay(needed),
+      };
+    }
+    installSite(site) {
+      const { kind, job, x, y, under, edge } = site;
+      if (under) return this.cover(this.nodes.get(under.id), kind, job);
+      if (edge) return this.splice(kind, this.links.get(edge), x, y);
+      return this.add(kind, x, y, job);
     }
     buildBulk(plan) {
       if (plan.short || !plan.ready.length) return [];
-      const built = [];
-      for (const site of plan.ready) {
-        const { x, y, under } = site;
-        const n = under ? this.cover(under, plan.kind) : this.add(plan.kind, x, y, null);
-        if (!n) continue;
-        built.push(n);
-        this.autoConnect(n, site);
-      }
-      return built;
+      // The map can keep running while the player reads the quote. Never
+      // accept a different charge, skipped town or demolition on a stale click.
+      const fresh = this.bulkPlan(plan.kind, plan.sites.map((v) => v.region), plan.dx, plan.dy, plan.job);
+      const signature = (p) => JSON.stringify([p.auto, p.ready.map((v) => [
+        v.region, v.x, v.y, v.under?.id, v.edge, v.kept, v.cut, v.body, v.wire, v.peers.map((n) => n.id),
+      ])]);
+      if (fresh.short || signature(fresh) !== signature(plan)) return [];
+      return fresh.ready.map((site) => {
+        const n = this.installSite(site);
+        if (!site.edge && !site.kept && site.peers.length)
+          this.autoConnect(n, { peers: site.peers.map((v) => this.nodes.get(v.id)), prices: site.prices });
+        return n;
+      });
     }
     path(e) {
       return e.path || bends(this.nodes.get(e.a), this.nodes.get(e.b), e.bend);
