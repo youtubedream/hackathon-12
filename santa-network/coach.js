@@ -66,23 +66,31 @@ const Coach = (() => {
     return lost && lost.key !== quiet ? lost : null;
   }
   function update() {
-    const a = modal || s.ended || Globe.open || Atlas.open ? null : advice();
+    // Above the clouds the advice is about the world, below about the town.
+    const far = Globe.open;
+    let a = modal || s.ended || Atlas.open || (far && Globe.rise < 1) ? null : far ? Realm.advice() : advice();
+    if (far && a && Realm.quiet(a.key)) a = null;
     const aiming = building() || !!paletteDrag,
       drawer = hardwareOpen || shelf;
     // Choosing a part and pressing a line belong to the advice, other work does not.
     const busy = !s.guide && ((!!pick && !a?.press) || !$("townOffer").hidden || (aiming && !a?.spot) || tool === "erase" || tool === "move");
-    if (!a || busy) {
+    if (!a || (busy && !far)) {
       box.hidden = true;
       shown = "";
       pointTool("");
       board.advise(null);
       return;
     }
-    if (shown !== a.key + a.say) {
+    // The card of a raid says the same and has the button for it.
+    const doubled = a.key === "firewall" && Alarm.shown;
+    if (doubled) {
+      box.hidden = true;
+      shown = "";
+    } else if (shown !== a.key + a.say) {
       const fresh = !shown || box.hidden;
       shown = a.key + a.say;
       box.dataset.key = a.key;
-      box.innerHTML = `<span class="face">${icon("santa")}</span><p>${a.say}</p><button data-act="tip-close" aria-label="閉じる">${icon("x")}</button>`;
+      box.innerHTML = `<span class="face">${icon("santa")}</span><p>${a.say}</p>${a.go ? `<button class="lead" data-do="${a.go}">見る</button>` : ""}<button data-act="tip-close" aria-label="閉じる">${icon("x")}</button>`;
       box.hidden = false;
       if (!reduced.matches)
         box.animate(
@@ -92,7 +100,7 @@ const Coach = (() => {
           { duration: 200, easing: "ease-out" },
         );
     }
-    if (aiming) pointTool("");
+    if (aiming || far) pointTool("");
     else if (a.press && pick) pointTool(a.press);
     else pointTool(drawer && a.also ? a.also : a.tool);
     board.advise(
@@ -106,7 +114,8 @@ const Coach = (() => {
     );
   }
   function next() {
-    if (s.guide) {
+    if (Globe.open) Realm.hush(box.dataset.key);
+    else if (s.guide) {
       learned();
       waiting = { key: box.dataset.key, since: Infinity };
     } else if (tip) tip = null;
@@ -140,11 +149,11 @@ const Night = (() => {
   const { NIGHT, GIFT_TIMES, RUSH } = Network;
   const at = (t) => (100 * t) / NIGHT + "%";
   const gifts = {
-    budget: ["coin", "配達の予算", "すぐに +100 pt"],
+    budget: ["coin", "配達の予算", `すぐに ${Units.yen(100, "+")}`],
     lines: ["wire", "太い回線", "回線をすべて1段階強化"],
     santas: ["santa", "お手伝いの妖精", "サンタを全員1段階強化"],
     rep: ["heartfull", "お礼のカード", "評判を +25"],
-    double: ["star", "ボーナスタイム", "45秒間、ポイント2倍"],
+    double: ["star", "ボーナスタイム", "45秒間、もらえるお金が2倍"],
     shield: ["shield-check", "トナカイの見回り", "悪い子を1回追い返す"],
   };
   bar.innerHTML = `${icon("moon")}<span class="track"><i class="gone"></i>
@@ -159,6 +168,8 @@ const Night = (() => {
     hud() {
       const on = game.night && !s.cleared;
       bar.hidden = !on;
+      // After the night the way to the rest of the world is in its place.
+      $("abroad").hidden = !(s.sandbox ? game.homes().length >= Network.PACE : s.cleared) || Globe.open || !!modal;
       const pending = $("giftWaiting");
       pending.hidden = !s.gift || !!modal;
       document.body.classList.toggle("rush", on && game.rush());
@@ -210,8 +221,8 @@ const Night = (() => {
           <span>${icon("heartfull")}<b>${s.rep}</b><small>評判</small></span>
           <span>${icon("shield-check")}<b>${format(s.filtered)}</b><small>捨てたにせ手紙</small></span>
         </div>
-        <div class="choices">${button("retry", icon("rotate-ccw") + "次の聖夜へ", "primary continue")}
-        ${button("close", "このまま続ける")}</div>`;
+        <div class="choices">${button("orbit", icon("earth") + "世界へ道をのばす", "primary continue")}
+        ${button("close", "この町を見る")}${button("confirm", "別の世界で最初から")}</div>`;
     },
   };
   // Dusk to deep night and back, never so dark that a label is hard to read.

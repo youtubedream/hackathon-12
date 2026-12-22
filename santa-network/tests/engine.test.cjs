@@ -14,7 +14,6 @@ const {
   bends,
   restore,
   HOME_GAP,
-  MAX_HOMES,
   REWARD,
   FIRST_HOMES,
   ALLOWANCE,
@@ -190,13 +189,11 @@ test("houses arrive one at a time, a new town waits for the last line, and they 
   wire();
   until(g, () => g.homes().length === 5, 5);
   assert.equal(g.homes()[4].region, 1);
-  assert.equal(MAX_HOMES, 12);
   const sand = fresh(true);
   sand.start();
-  while (sand.spawn());
-  assert.equal(sand.homes().length, MAX_HOMES);
+  while (sand.homes().length < 12) assert.ok(sand.spawn());
   assert.equal(sand.s.regions, 3);
-  assert.ok(sand.growth().full);
+  assert.ok(sand.spawn(), "twelve houses are not the end");
 });
 test("the first Santa, router and cables can all be taken down and restored at zero cost", () => {
   const spare = first();
@@ -380,7 +377,11 @@ test("research shortens the pause between letters and a deployed firewall comple
     g.s.time = g.s.nextRisk;
     g.threats();
   }
+  // A flood is judged when it is over and nothing is held up any more.
+  g.s.time = g.s.attack.until;
+  g.threats();
   assert.equal(g.s.blocked, 5);
+  assert.equal(g.s.incidents, 0);
   assert.equal(g.s.rep, 100);
 });
 test("unprotected incident warning, damage, delayed request, timeout and terminal state", () => {
@@ -393,11 +394,14 @@ test("unprotected incident warning, damage, delayed request, timeout and termina
   assert.equal(g.s.rep, 96);
   pass(g, 60);
   assert.equal(g.s.announced, true, "a warning comes before the first attack");
-  assert.equal(g.s.incidents, 0);
+  assert.equal(g.s.raids, 0);
   pass(g, 14);
-  assert.equal(g.s.incidents, 1);
+  assert.equal(g.s.raids, 1);
+  assert.equal(g.s.incidents, 0, "an attack that reaches nobody is no accident");
   assert.ok(g.s.lost >= 1);
-  pass(g, 700);
+  // A town that nobody helps loses its last trust before sunrise.
+  g.s.rep = 12;
+  pass(g, 150);
   assert.equal(g.s.rep, 0);
   assert.equal(g.s.ended, true);
   const time = g.s.time;
@@ -409,9 +413,8 @@ test("sandbox ignores money and does not end; suburbs grow past the starting dis
   g.s.points = 0;
   assert.ok(g.buyTech());
   assert.ok(g.upgrade(g.nodes.get(1)));
-  while (g.spawn());
+  while (g.homes().length < 12) assert.ok(g.spawn());
   assert.equal(g.s.regions, 3);
-  assert.equal(g.homes().length, MAX_HOMES);
   pass(g, 90);
   assert.equal(g.s.rep, 100);
   assert.equal(g.s.ended, false);
@@ -537,7 +540,7 @@ test("the next family needs one present for every house so far", () => {
   const { g } = first(fresh(true));
   for (let n = 1; n < 4; n++) {
     assert.equal(g.homes().length, n);
-    assert.deepEqual(g.growth(), { n, full: false, done: 0, total: n, remaining: n });
+    assert.deepEqual(g.growth(), { n, done: 0, total: n, remaining: n });
     g.s.delivered += n;
     g.s.nextHome = 0;
     for (const h of g.homes()) if (!g.parent(h)) g.connect(h, g.nodes.get(2));

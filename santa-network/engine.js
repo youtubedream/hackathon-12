@@ -3,6 +3,8 @@ const Network = (() => {
   "use strict";
   const hw = typeof module !== "undefined" ? require("./equipment.js") : Equipment;
   const { devices, portLimit } = hw;
+  const land = typeof module !== "undefined" ? require("./land.js") : Land;
+  const { dice, rise } = land;
   const TECH = [
     ["ファイアウォール", 1994, 45, "大量の手紙（DoS）", "brick-wall"],
     ["TLS", 1999, 70, "手紙の盗み見", "lock-keyhole"],
@@ -19,7 +21,7 @@ const Network = (() => {
       "BGP-4",
       1994,
       60,
-      "ISP どうしが「うちを通れば届く」と教え合います。IX、上位 ISP、ほかの町の ISP を通り抜ける配達ができるようになります。",
+      "通信会社どうしが「うちを通れば届く」と教え合います。IX やトランジット、ほかの会社の PoP を通り抜ける配達ができるようになります。",
       "network",
     ],
     ["DiffServ", 1998, 110, "出してから20秒以上たった手紙を、ルーターの待ち列で先に通します。", "list-ordered"],
@@ -37,9 +39,32 @@ const Network = (() => {
       "rebuild",
     ],
   ];
+  // From a customer of a provider to a provider. The contract lends two sites
+  // of another company. This one allows sites of one's own, in any town.
+  const BUSINESS = [
+    [
+      "ISPになる",
+      0,
+      120,
+      "自分でインターネット接続サービスを提供し、各地域に自社の接続拠点（PoP）を設置できるようになります。",
+      "route",
+    ],
+    [
+      "管理センター",
+      0,
+      160,
+      "全部の町の設備・IP の空き・警告を1つの画面で見て、その場で直せます。家も近くの設備へワンタッチでつなげます。",
+      "chart-no-axes-column",
+    ],
+  ];
+  // Every site a player builds belongs to this one company, and both sites
+  // of the contract belong to the company that owns the first number.
+  const OWN_AS = 100,
+    CONTRACT_AS = 0;
   // What automatic wiring plugs each part into, the best match first.
   const PLUGS = {
-    radio: ["router", "isp", "olt", "switch"],
+    splitter: ["olt"],
+    radio: ["router", "isp", "olt", "splitter", "switch"],
     santa: ["router", "switch"],
     switch: ["router", "isp"],
     dns: ["router", "isp", "switch"],
@@ -49,11 +74,22 @@ const Network = (() => {
     ix: ["isp"],
     transit: ["isp"],
   };
-  // A town stays small enough that every house is a decision. Saves from
+  // A young town is small enough that every house is a decision. Saves from
   // before this limit keep their eight houses per district.
+  const BRIDGE = (width) => (width > 30 ? 4 : 2),
+    // Metres of climb per unit of map that count as steep, and how many
+    // steep units cost one point more.
+    STEEP = 0.7,
+    DIG = 30,
+    // Antennas stand on a mast, and under the roof of a house.
+    MAST = 26,
+    ROOF = 6;
   const HOMES_PER_AREA = 4,
+    CROWDED = 8,
     LEGACY_HOMES = 8,
-    MAX_HOMES = 12,
+    // Twelve houses set the pace. From there on families keep coming for
+    // ever, one for every twelve presents: twice the PPS, twice as many.
+    PACE = 12,
     AREA_W = 1080,
     AREA_H = 800;
   // Stable square spiral: newly opened districts never move an existing LAN.
@@ -72,6 +108,61 @@ const Network = (() => {
             : [1 - ring + (offset - leg * 3), -ring];
     return { index, x: 600 + dx * AREA_W, y: 400 + dy * AREA_H };
   }
+  // The first town is flat and is where wiring is learned. Towns outside have
+  // a ridge. The seed alone decides where, so opening the towns in another
+  // order changes nothing.
+  function ridges(seed, index, attempt = 0) {
+    if (seed === undefined || !index) return [];
+    const a = region(index),
+      roll = dice(seed * 7919 + index + attempt * 104729),
+      level = index % 2 === 0;
+    return [
+      {
+        x: Math.round(a.x + (level ? -40 + roll() * 130 : 105 + roll() * 90)),
+        y: Math.round(a.y + (level ? -20 + roll() * 70 : -60 + roll() * 120)),
+        turn: (level ? 0 : Math.PI / 2) + (roll() - 0.5) * 0.7,
+        long: 175 + Math.round(roll() * 55),
+        wide: 44 + Math.round(roll() * 14),
+        height: 100 + Math.round(roll() * 7) * 10,
+      },
+    ];
+  }
+  // Santa, his router and the first house stand in the same places in every
+  // world. The water goes round them, and round the mountains.
+  const STARTERS = [
+    { x: 400, y: 315 },
+    { x: 600, y: 427 },
+    { x: 800, y: 350 },
+  ];
+  const plot = (index) => ({ ...region(index), w: AREA_W, h: AREA_H });
+  // The river goes round the ridges of the first towns. Further out the river
+  // was there first, and a ridge stands where it leaves room, if anywhere.
+  function ridgeOf(seed, index, country) {
+    if (index < PACE / HOMES_PER_AREA) return ridges(seed, index);
+    for (let attempt = 0; attempt < 8; attempt++) {
+      const [h] = ridges(seed, index, attempt),
+        c = Math.cos(h.turn),
+        d = Math.sin(h.turn);
+      const free = [-1.5, -1, -0.5, 0, 0.5, 1, 1.5].every((u) =>
+        [-1.7, 0, 1.7].every((v) => !country.wet({ x: h.x + u * h.long * c - v * h.wide * d, y: h.y + u * h.long * d + v * h.wide * c }, 24)),
+      );
+      if (free) return [h];
+    }
+    return [];
+  }
+  function countryOf(seed, turn) {
+    const near = Array.from({ length: PACE / HOMES_PER_AREA }, (_, i) => i);
+    return land.create(seed ?? 1, turn, {
+      keep: STARTERS,
+      ridges: near.flatMap((i) => ridges(seed, i)),
+      towns: near.map(plot),
+      grid: { x: 600 - AREA_W / 2, y: 400 - AREA_H / 2, w: AREA_W, h: AREA_H },
+    });
+  }
+  const crossing = (a, b, p, q) => {
+    const side = (o, m, n) => (m.x - o.x) * (n.y - o.y) - (m.y - o.y) * (n.x - o.x);
+    return side(a, b, p) > 0 !== side(a, b, q) > 0 && side(p, q, a) > 0 !== side(p, q, b) > 0;
+  };
   // Reserve the two documentation ranges, then use private ASN space.
   const asName = (index) =>
     index < 0
@@ -90,6 +181,9 @@ const Network = (() => {
     link: 5,
   };
   const REWARD = 10;
+  // Carrying more costs less apiece, so a larger town pays less for each
+  // present. All of it together still grows with every house.
+  const tariff = (homes) => Math.max(4, Math.round(REWARD * Math.sqrt(12 / Math.max(12, homes))));
   // The player first builds a working network by hand, three houses and two
   // Santas. It becomes the town in which the night begins.
   const FIRST_HOMES = 3,
@@ -107,13 +201,29 @@ const Network = (() => {
     RISK_GAP = 44,
     WARNING = 14;
   // Presents delivered by dawn, less what the reputation lost.
-  const RANKS = [265, 215, 140];
+  const RANKS = [300, 215, 140];
   const FLOOD_TIME = 14,
     FLOOD_GAP = 0.3;
   const LATE = 35,
+    // A letter this old means that something is overloaded: nobody moves in
+    // until it is cleared, well before the first family complains.
+    SLOW = 22,
     TIMEOUT = 62,
     RATE_WINDOW = 30;
   const ISP_FEE = 40;
+  // Addresses for subscribers. A site starts with a few, the company keeps a
+  // reserve for all its sites, and more can be bought by the block.
+  const POOL = 4,
+    POOL_STEP = 8,
+    RESERVE = 16,
+    BLOCK = 16,
+    BLOCK_PRICE = 40;
+  // A queue counts as a jam once a real letter has waited this long in it,
+  // and is over when nobody has waited for a while.
+  const JAM = 3,
+    JAM_CALM = 3,
+    LOOK = 0.5;
+  const OPS = 160;
   // Compensation for a family that has to move out of the way.
   const MOVING_FEE = 20;
   const X = 1200,
@@ -123,6 +233,7 @@ const Network = (() => {
   // the last point from jumping to zero at every whole-second boundary.
   const sampleSecond = (t) => Math.max(0, Math.ceil(t - 1e-7) - 1);
   const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+  const point = (a, b, t) => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
   const other = (e, id) => (e.a === id ? e.b : e.a);
   const capacity = (e) =>
     e.medium === "radio"
@@ -331,6 +442,7 @@ const Network = (() => {
       outside: null,
       routing: 0,
       works: 0,
+      business: 0,
       autoWire: true,
       // Families that made room for equipment. Old records still name them.
       gone: [],
@@ -368,7 +480,19 @@ const Network = (() => {
       announced: false,
       consoleIntroduced: false,
       warningHome: 0,
+      warningEdge: 0,
       attack: null,
+      // After a flood the letters it held up are still on their way.
+      wake: null,
+      raids: 0,
+      // The raid during which the player chose a speed of their own.
+      brisk: 0,
+      leaks: 0,
+      reserve: RESERVE,
+      blocks: 0,
+      jams: [],
+      faults: [],
+      ops: [],
       log: [],
       queries: 0,
       cacheHits: 0,
@@ -380,9 +504,9 @@ const Network = (() => {
     n.host = n.kind === "home" ? 128 : 2;
     while (used.has(n.host)) n.host++;
   }
-  // Keep the historic number for the first ISP on a map tile. Other
-  // providers use the same unique private range as transit providers.
-  function assignISP(n, providers) {
+  // Older towns gave every site a company of its own, and keep them: the
+  // routes in such a save depend on it. New sites join the player's company.
+  function legacyISP(n, providers) {
     n.asIndex = providers.has(n.region) ? -n.id : n.region;
   }
   function provider(n) {
@@ -407,6 +531,18 @@ const Network = (() => {
         this.s[k] ??= 0;
       this.s.guide ??= false;
       this.s.works ??= 0;
+      // Whoever could already build sites keeps that right.
+      this.s.business ??= this.s.discovered.isp ? 1 : 0;
+      if (this.s.sandbox) this.s.business = BUSINESS.length;
+      this.s.wake ??= null;
+      for (const k of ["brisk", "leaks", "blocks"]) this.s[k] ??= 0;
+      this.s.raids ??= (this.s.incidents || 0) + (this.s.blocked || 0);
+      this.s.reserve ??= RESERVE;
+      for (const k of ["jams", "faults", "ops"]) this.s[k] ??= [];
+      // A site from before had no limit. It keeps every subscriber it has.
+      for (const n of this.s.nodes)
+        if (n.kind === "isp" && n.pool === undefined)
+          n.pool = Math.max(POOL, this.s.nodes.filter((h) => h.kind === "home" && h.region === n.region).length);
       this.s.autoWire ??= true;
       this.s.gone ??= [];
       this.s.grown ??= this.s.delivered;
@@ -419,11 +555,13 @@ const Network = (() => {
       // before recording started in that game.
       this.s.history ??= [];
       this.s.warningHome ??= 0;
+      this.s.warningEdge ??= 0;
       this.s.attack ??= null;
       this.s.log ??= [];
       this.s.queries ??= 0;
       this.s.cacheHits ??= 0;
       this.s.historyFrom ??= sampleSecond(this.s.time);
+      this.s.ground ??= this.dryGround();
       this.reindex();
       if (!this.s.sandbox && this.homes().length >= 6) this.s.discovered.radio = true;
     }
@@ -431,6 +569,85 @@ const Network = (() => {
       if (this.districts?.length !== this.s.regions)
         this.districts = Array.from({ length: this.s.regions }, (_, i) => region(i));
       return this.districts;
+    }
+    // ---- the ground
+    get country() {
+      return (this.scenery ??= countryOf(this.s.seed, this.s.ground));
+    }
+    // Every seed has many courses for its river. A town from before the river
+    // moved takes the first one that leaves all of its houses dry.
+    dryGround() {
+      const { nodes, seed } = this.s;
+      if (nodes.length <= STARTERS.length) return 0;
+      let best = 0,
+        least = Infinity;
+      for (let turn = 0; turn < 40 && least; turn++) {
+        const country = countryOf(seed, turn),
+          drowned = nodes.filter((n) => country.wet(n, 24)).length;
+        if (drowned < least) (least = drowned), (best = turn);
+      }
+      return best;
+    }
+    land(index) {
+      this.lands ??= [];
+      return (this.lands[index] ??= {
+        hills: this.s.seed === undefined ? [] : ridgeOf(this.s.seed, index, this.country),
+        rivers: this.s.seed === undefined ? [] : this.country.within(plot(index)),
+      });
+    }
+    // Water that a house or a station would stand in.
+    inWater(p, kind) {
+      return this.s.seed !== undefined && this.country.wet(p, kind === "home" || kind === "santa" ? 30 : 22);
+    }
+    ground(p) {
+      if (this.s.seed === undefined) return 0;
+      let m = 0;
+      for (const a of this.areas()) {
+        if (Math.abs(a.x - p.x) > AREA_W || Math.abs(a.y - p.y) > AREA_H) continue;
+        for (const h of this.land(a.index).hills) m += rise(h, p);
+      }
+      return m;
+    }
+    // A ridge between the mast and the roof stops the signal, however near
+    // the two are. From the top of the ridge both sides are in view.
+    shaded(site, home) {
+      if (this.s.seed === undefined || site.region !== home.region || !this.land(site.region).hills.length) return false;
+      const from = this.ground(site) + MAST,
+        to = this.ground(home) + ROOF,
+        n = Math.ceil(dist(site, home) / 12);
+      for (let i = 1; i < n; i++) if (this.ground(point(site, home, i / n)) > from + ((to - from) * i) / n) return true;
+      return false;
+    }
+    // What the ground adds to a cable that really runs along this path.
+    groundwork(path) {
+      const out = { bridges: 0, steep: 0, price: 0 };
+      if (this.s.seed === undefined || !path) return out;
+      const xs = path.map((p) => p.x),
+        ys = path.map((p) => p.y);
+      const [x1, x2, y1, y2] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+      const rivers = this.areas()
+        .filter((a) => a.x + AREA_W > x1 && a.x - AREA_W < x2 && a.y + AREA_H > y1 && a.y - AREA_H < y2)
+        .flatMap((a) => this.land(a.index).rivers);
+      for (let i = 1; i < path.length; i++) {
+        const a = path[i - 1],
+          b = path[i],
+          d = dist(a, b);
+        for (const { width, lake, path: water } of rivers)
+          for (let j = 1; j < water.length; j++)
+            // A cable goes into a lake and out again, which is one crossing.
+            if (crossing(a, b, water[j - 1], water[j])) (out.bridges += lake ? 0.5 : 1), (out.price += BRIDGE(width));
+        const n = Math.ceil(d / 15);
+        let last = this.ground(a);
+        for (let k = 1; k <= n; k++) {
+          const next = this.ground(point(a, b, k / n));
+          if ((Math.abs(next - last) * n) / d > STEEP) out.steep += d / n;
+          last = next;
+        }
+      }
+      out.bridges = Math.ceil(out.bridges);
+      out.steep = Math.round(out.steep);
+      out.price += Math.ceil(out.steep / DIG);
+      return out;
     }
     regionAt(p) {
       return this.areas().find((a) => Math.abs(p.x - a.x) < AREA_W / 2 && Math.abs(p.y - a.y) < AREA_H / 2);
@@ -520,6 +737,13 @@ const Network = (() => {
         log.splice(type === "delivered" && first < 16 ? first : 0, 1);
       }
     }
+    // What happened to the network itself and what was done about it: plain
+    // facts with the part they are about. The log and the panels write them out.
+    op(type, data = {}) {
+      const { ops, time } = this.s;
+      ops.push({ no: (ops.at(-1)?.no ?? 0) + 1, time, type, ...data });
+      if (ops.length > OPS) ops.shift();
+    }
     needsTLS(home) {
       return home.https === true && this.s.security < 2;
     }
@@ -584,6 +808,7 @@ const Network = (() => {
       this.s.queries++;
       if (hit) this.s.cacheHits++;
       else if (id) this.nodes.get(id).cache[home.job] = this.s.time + 30;
+      if (!hit) this.harm(3, home.id);
       delete order.lookup;
       return true;
     }
@@ -637,31 +862,38 @@ const Network = (() => {
           ? "unwired"
           : needsTLS
             ? "tls"
-            : o.lookup
-              ? "dns"
-              : unreachable
-                ? "unreachable"
-                : o.late
-                  ? "late"
-                  : o.phase === "working" && o.at === o.dst
-                    ? "working"
-                    : o.phase === "queued" || o.phase === "ready"
-                      ? "queue"
-                      : o.phase === "waiting"
-                        ? "waiting"
-                        : o.gift
-                          ? "delivering"
-                          : "request";
+            : !this.hasAddress(h)
+              ? "address"
+              : o.lookup
+                ? "dns"
+                : unreachable
+                  ? "unreachable"
+                  : o.late
+                    ? "late"
+                    : o.phase === "working" && o.at === o.dst
+                      ? "working"
+                      : o.phase === "queued" || o.phase === "ready"
+                        ? "queue"
+                        : o.phase === "waiting"
+                          ? "waiting"
+                          : o.gift
+                            ? "delivering"
+                            : "request";
         list.push({
           home: h,
           age: o?.age || 0,
           state,
-          urgent: !connected || needsTLS || unreachable || !!o?.late,
+          urgent: !connected || needsTLS || unreachable || !this.hasAddress(h) || !!o?.late,
         });
       }
       return list.sort(
         (a, b) => Number(b.urgent) - Number(a.urgent) || b.age - a.age || a.home.id - b.home.id,
       );
+    }
+    // Presents per second of game time over the last half minute. Buying
+    // something never lowers it, and pausing does not either.
+    pps() {
+      return this.s.recent.length / Math.min(RATE_WINDOW, Math.max(1, this.s.time));
     }
     rate() {
       const span = Math.min(RATE_WINDOW, Math.max(1, this.s.time));
@@ -677,6 +909,11 @@ const Network = (() => {
     }
     get night() {
       return !this.s.sandbox && !this.s.guide && this.s.perTown !== undefined;
+    }
+    // The night is over and the town looks after itself. What it earns goes
+    // on into the network of the whole planet.
+    get calm() {
+      return this.s.cleared && this.night;
     }
     // Seconds since 18:00.
     get clock() {
@@ -701,14 +938,38 @@ const Network = (() => {
       if (tip) this.event("tip", { topic: tip });
     }
     checkPorts(n) {
+      // Two houses on one OLT are enough to see why ports run out.
+      if (n.kind === "olt" && this.neighbors(n).filter((e) => e.medium === "fiber").length > 1) this.discover("splitter");
       if (n.kind !== "router" || this.s.sandbox || this.s.guide) return;
       if (portLimit(n) - this.neighbors(n).length <= 1) this.discover("switch", "switch");
     }
     spendable() {
-      return Math.max(0, this.s.points - this.ispWires().length * COST.link);
+      return Math.max(0, this.s.points - this.keptFor(this.ispWires()));
+    }
+    // Moving the line of a wired house is free, so nothing is kept for that.
+    keptFor(wires) {
+      return wires.filter(([a]) => a.kind !== "home" || !this.parent(a)).length * COST.link;
     }
     canPay(cost, forISP = false) {
       return this.s.sandbox || (forISP ? this.s.points : this.spendable()) >= cost;
+    }
+    // Whether a line between two parts makes a suggested one unnecessary: it
+    // is that line, or the last piece of a way round by other equipment.
+    completes([x, y], a, b) {
+      if ((a === x && b === y) || (a === y && b === x)) return true;
+      if (x.kind === "home" || a.kind === "home" || b.kind === "home") return false;
+      const at = (n, goal) => this.reaches(n, (v) => v === goal);
+      return (at(a, x) && at(b, y)) || (at(b, x) && at(a, y));
+    }
+    // What may be spent on this one line. A suggested line may use everything,
+    // and so may one that brings the first family abroad to a Santa.
+    budgetFor(a, b) {
+      const wires = this.ispWires();
+      if (!wires.length || wires.some((w) => this.completes(w, a, b))) return this.s.points;
+      const [home, peer] = a.kind === "home" ? [a, b] : [b, a];
+      if (home.id !== this.s.outside.home) return this.spendable();
+      if (this.reaches(peer, (n) => n.kind === "santa" && n.job === home.job)) return this.s.points;
+      return Math.max(0, this.s.points - this.keptFor(wires.filter(([v]) => v !== home)));
     }
     pay(cost) {
       if (!this.s.sandbox) this.s.points -= cost;
@@ -727,15 +988,129 @@ const Network = (() => {
     address(n) {
       return n.lan === undefined ? "—" : hw.subnet(n) + n.host;
     }
+    // The first router or site that a house reaches inside its town. A site
+    // leases it an address of the provider, a router has plenty of its own.
+    gatewayOf(home) {
+      const seen = new Set([home.id]),
+        queue = [home];
+      for (const n of queue)
+        for (const e of this.neighbors(n)) {
+          const v = this.nodes.get(other(e, n.id));
+          if (seen.has(v.id) || !hw.device(v) || v.kind === "dns" || v.region !== home.region) continue;
+          if (hw.gateway(v)) return v;
+          seen.add(v.id);
+          queue.push(v);
+        }
+      return null;
+    }
+    // Hand out addresses after every change of the network. Whoever has one
+    // keeps it, and only new families wait when a site has none left.
+    leases() {
+      if (this.leased === this.revision) return;
+      const loading = this.leased === undefined;
+      this.leased = this.revision;
+      const used = new Map(),
+        asking = new Map();
+      for (const h of this.homes()) {
+        const site = this.gatewayOf(h);
+        if (site?.kind !== "isp") {
+          delete h.lease;
+          continue;
+        }
+        const n = used.get(site) || 0;
+        if (h.lease === site.id && n < site.pool) used.set(site, n + 1);
+        else if (asking.has(site)) asking.get(site).push(h);
+        else asking.set(site, [h]);
+      }
+      for (const [site, homes] of asking) {
+        const free = Math.max(0, site.pool - (used.get(site) || 0));
+        const lucky = homes.slice(0, free),
+          rest = homes.slice(free),
+          news = rest.filter((h) => h.lease !== 0);
+        for (const h of lucky) h.lease = site.id;
+        for (const h of rest) h.lease = 0;
+        for (const o of this.s.orders) if (o.phase === "waiting" && lucky.some((h) => h.id === o.home)) o.retryAt = 0;
+        const facts = { part: site.id, a: Math.min(site.pool, (used.get(site) || 0) + lucky.length), b: site.pool };
+        if (loading) continue;
+        if (lucky.length) this.op("lease", { ...facts, home: lucky[0].id, homes: lucky.length });
+        if (news.length) this.op("dry", { ...facts, home: news[0].id, homes: news.length });
+      }
+      this.known = null;
+    }
+    hasAddress(home) {
+      this.leases();
+      return home.lease !== 0;
+    }
+    addressUse(site) {
+      this.leases();
+      const homes = this.homes(),
+        used = homes.filter((h) => h.lease === site.id).length;
+      return {
+        used,
+        pool: site.pool,
+        free: Math.max(0, site.pool - used),
+        waiting: homes.filter((h) => h.lease === 0 && this.gatewayOf(h) === site),
+      };
+    }
+    poolPlan() {
+      const buy = this.s.reserve > 0 ? 0 : BLOCK;
+      return { take: Math.min(POOL_STEP, this.s.reserve + buy), buy, price: buy ? BLOCK_PRICE : 0 };
+    }
+    growPool(site) {
+      const { take, buy, price } = this.poolPlan();
+      if (site?.kind !== "isp" || this.nodes.get(site.id) !== site || this.s.ended) return 0;
+      if (site.pool + take > 253 || !this.canPay(price)) return 0;
+      this.pay(price);
+      if (buy && !this.s.sandbox) this.s.blocks++;
+      this.s.reserve += buy - take;
+      site.pool += take;
+      this.op("act", { code: "addresses", part: site.id, a: site.pool - take, b: site.pool, cost: this.s.sandbox ? 0 : price });
+      this.revision++;
+      this.leases();
+      return take;
+    }
+    // Addresses follow the town, so only the last number can be chosen.
+    addressError(n, host) {
+      if (n?.host === undefined || this.nodes.get(n.id) !== n) return "ここの IP は変えられません";
+      if (!Number.isInteger(host)) return "数字を入れてください";
+      if (host < 2 || host > 254) return "2 〜 254 の数字にします";
+      const owner = this.s.nodes.find((v) => v !== n && v.lan === n.lan && v.host === host);
+      return owner ? (owner.kind === "home" ? "家 " : "サンタ ") + owner.id + " が使っています" : "";
+    }
+    setAddress(n, host) {
+      if (this.addressError(n, host) || this.s.ended) return false;
+      this.readdress(n, () => {
+        n.host = host;
+        n.fixed = true;
+      });
+      return true;
+    }
+    autoAddress(n) {
+      if (n?.host === undefined || this.nodes.get(n.id) !== n || this.s.ended) return false;
+      this.readdress(n, () => {
+        delete n.fixed;
+        assignEndpoint(n, this.s.nodes);
+      });
+      return true;
+    }
+    readdress(n, change) {
+      const before = n.host;
+      change();
+      if (n.host === before) return;
+      // A name now leads elsewhere: resolvers have to ask again.
+      if (n.kind === "santa") for (const v of this.s.nodes) if (v.kind === "dns") v.cache[n.job] = 0;
+      this.op("act", { code: "address", part: n.id, a: before, b: n.host });
+      this.revision++;
+    }
     placeError(kind, x, y, moving = null) {
-      if (!moving && hw.device({ kind }) && kind !== "router" && !hw.allowed(this.s, kind))
-        return "この設備はまだ使えません";
+      if (!moving && hw.device({ kind }) && kind !== "router" && !hw.allowed(this.s, kind)) return this.lockError(kind);
       if (!Number.isFinite(x) || !Number.isFinite(y)) return "地図の内側に置いてください";
-      if (!moving && !this.canPay(this.price(kind))) return "ポイントが足りません";
+      if (!moving && !this.canPay(this.price(kind))) return "お金が足りません";
       const area = this.regionAt({ x, y });
       if (!area || Math.abs(x - area.x) > AREA_W / 2 - 32 || Math.abs(y - area.y) > AREA_H / 2 - 50)
         return "町の内側に置いてください";
       if (moving && area.index !== moving.region) return "移動できるのは同じ町の中だけです";
+      if (this.inWater({ x, y }, kind)) return "水の上には置けません";
       if (this.s.nodes.some((n) => n !== moving && dist(n, { x, y }) < clearance(kind, n.kind)))
         return "ほかの設備から少し離してください";
       if (
@@ -750,6 +1125,9 @@ const Network = (() => {
         return "回線から少し離してください";
       return "";
     }
+    lockError(kind) {
+      return kind === "isp" ? "研究の「ISPになる」で、自社の PoP を置けるようになります" : "この設備はまだ使えません";
+    }
     add(kind, x, y, job, initial = false) {
       if (!hw.device({ kind }) && (!["home", "santa"].includes(kind) || !["toy", "game"].includes(job)))
         return null;
@@ -763,10 +1141,11 @@ const Network = (() => {
       if (kind === "home" && this.radios.length) this.joinRadio(n);
       return n;
     }
-    // A firewall is a box in the middle of a cable. Dropping it on a line
-    // cuts that line in two and keeps its upgrades on both halves.
+    // A firewall is a box in the middle of a cable, and so is a splitter in
+    // a fibre. Dropping one on a line cuts that line in two and keeps its
+    // upgrades on both halves.
     spliceTarget(kind, p, reach = 34) {
-      if (kind !== "firewall") return null;
+      if (kind !== "firewall" && kind !== "splitter") return null;
       let best = null,
         nearest = reach;
       for (const e of this.s.links) {
@@ -784,11 +1163,12 @@ const Network = (() => {
     }
     spliceError(kind, e, x, y) {
       const cost = this.price(kind) + COST.link;
-      if (!hw.allowed(this.s, kind)) return "この設備はまだ使えません";
-      if (!this.canPay(cost)) return "ポイントが足りません";
+      if (!hw.allowed(this.s, kind)) return this.lockError(kind);
+      if (!this.canPay(cost)) return "お金が足りません";
       const ends = [e.a, e.b].map((id) => this.nodes.get(id));
       if (this.s.nodes.some((n) => dist(n, { x, y }) < (ends.includes(n) ? 80 : 95)))
         return "設備から少し離れた線の上に置いてください";
+      if (this.inWater({ x, y }, kind)) return "水の上には置けません";
       return this.regionAt({ x, y })?.index === ends[0].region ? "" : "町の内側に置いてください";
     }
     splice(kind, e, x, y) {
@@ -805,6 +1185,7 @@ const Network = (() => {
       Object.assign(first, { level, spent });
       Object.assign(second, { level, spent: COST.link });
       this.revision++;
+      if (kind === "firewall") this.op("act", { code: "wall", part: n.id });
       this.dropStrayJunk();
       for (const o of this.s.orders)
         if (o.route.includes(e.id) && !this.reroute(o)) this.retry(o, false);
@@ -842,7 +1223,7 @@ const Network = (() => {
       else if (!this.canRemove(n))
         return fail(this.teachingISP() ? "町の外へ届くまで、この設備は替えられません" : "この設備は、いま置き換えられません");
       if (mover ? !this.canMove(mover) : hw.device({ kind }) && !hw.allowed(this.s, kind))
-        return fail("この設備はまだ使えません");
+        return fail(mover ? "この設備はまだ使えません" : this.lockError(kind));
       if (mover && mover.region !== n.region) return fail("移動できるのは同じ町の中だけです");
       // The spot already holds a station, so only the one hard rule counts:
       // a Santa and a router never stand closer than their own distance.
@@ -872,7 +1253,7 @@ const Network = (() => {
       const spare = this.s.spares[kind] + Number(!!n.starter && n.kind === kind) > 0;
       const back = n.spent + plan.cut.reduce((sum, e) => sum + e.spent, 0);
       plan.price = (mover || spare ? 0 : COST[kind]) + (plan.evict ? MOVING_FEE : 0) - back;
-      if (paying && !this.canPay(plan.price)) return fail("ポイントが足りません");
+      if (paying && !this.canPay(plan.price)) return fail("お金が足りません");
       return plan;
     }
     cover(n, kind, job = null, mover = null) {
@@ -886,6 +1267,7 @@ const Network = (() => {
       this.s.links = this.s.links.filter((e) => !cut.includes(e) && !air.includes(e));
       this.s.nodes = this.s.nodes.filter((v) => v !== n);
       if (n.starter && !evict) this.s.spares[n.kind]++;
+      if (n.kind === "isp") this.s.reserve += Math.max(0, n.pool - POOL);
       this.nodes.delete(n.id);
       let next = mover;
       if (mover) Object.assign(mover, { x: n.x, y: n.y });
@@ -997,8 +1379,7 @@ const Network = (() => {
         ready: 0,
       };
       if (!hw.device(n)) assignEndpoint(n, this.s.nodes);
-      if (kind === "isp")
-        assignISP(n, new Set(this.s.nodes.filter((v) => v.kind === "isp").map((v) => v.asIndex)));
+      if (kind === "isp") Object.assign(n, { asIndex: OWN_AS, pool: POOL });
       if (kind === "firewall") Object.assign(n, { filterMode: "block", optimized: this.s.security > 0 });
       if (kind === "dns") n.cache = { toy: 0, game: 0 };
       this.s.nodes.push(n);
@@ -1036,8 +1417,21 @@ const Network = (() => {
     // Works for a station that is only being planned as well.
     radioCandidates(site) {
       return this.homes()
-        .filter((h) => h.region === site.region && !this.parent(h) && !this.radioReserved(h) && !hw.pairError(site, h))
+        .filter(
+          (h) =>
+            h.region === site.region &&
+            !this.parent(h) &&
+            !this.radioReserved(h) &&
+            !hw.pairError(site, h) &&
+            !this.shaded(site, h),
+        )
         .sort((a, b) => dist(site, a) - dist(site, b) || a.id - b.id);
+    }
+    // Near enough, but behind a ridge.
+    radioShade(site) {
+      return this.homes().filter(
+        (h) => h.region === site.region && !this.parent(h) && !hw.pairError(site, h) && this.shaded(site, h),
+      );
     }
     joinRadio(home) {
       if (this.s.opening || this.parent(home) || this.radioReserved(home)) return null;
@@ -1047,6 +1441,7 @@ const Network = (() => {
             n.region === home.region &&
             this.uplink(n) &&
             !hw.pairError(n, home) &&
+            !this.shaded(n, home) &&
             this.radioLoad(n) < hw.radioSlots(n),
         )
         .sort((a, b) => dist(a, home) - dist(b, home) || a.id - b.id)[0];
@@ -1061,9 +1456,11 @@ const Network = (() => {
     refreshRadio() {
       const lost = new Set();
       for (const site of this.radios)
-        for (const e of this.neighbors(site))
-          if (e.medium === "radio" && (!this.uplink(site) || hw.pairError(site, this.nodes.get(other(e, site.id)))))
-            lost.add(e);
+        for (const e of this.neighbors(site)) {
+          if (e.medium !== "radio") continue;
+          const home = this.nodes.get(other(e, site.id));
+          if (!this.uplink(site) || hw.pairError(site, home) || this.shaded(site, home)) lost.add(e);
+        }
       if (lost.size) {
         this.s.links = this.s.links.filter((e) => !lost.has(e));
         this.reindex();
@@ -1099,12 +1496,12 @@ const Network = (() => {
         : all.slice(0, 1);
     }
     // Is there any Santa behind this part?
-    reaches(n) {
+    reaches(n, goal = (v) => v.kind === "santa") {
       const seen = new Set([n.id]),
         stack = [n];
       while (stack.length) {
         const at = stack.pop();
-        if (at.kind === "santa") return true;
+        if (goal(at)) return true;
         for (const e of this.neighbors(at)) {
           const v = this.nodes.get(other(e, at.id));
           if (v.kind === "home" || v.kind === "dns" || seen.has(v.id)) continue;
@@ -1116,16 +1513,14 @@ const Network = (() => {
     }
     // What it costs to put a part here, with the lines it brings along.
     autoPlan(shape) {
-      const peers = [];
-      let price = 0;
-      for (const v of this.autoPeers(shape)) {
-        peers.push(v);
-        price += this.linkPrice(shape, v);
-      }
-      return { peers, price };
+      const peers = this.autoPeers(shape),
+        prices = peers.map((v) => this.linkPrice(shape, v));
+      return { peers, prices, price: prices.reduce((sum, v) => sum + v, 0) };
     }
-    autoConnect(n) {
-      return this.autoPeers(n).map((v) => this.connect(n, v)).filter(Boolean);
+    // The first line may push the next onto another path. What was offered
+    // is what is paid.
+    autoConnect(n, { peers, prices } = this.autoPlan(n)) {
+      return peers.map((v, i) => this.connect(n, v, undefined, false, prices[i])).filter(Boolean);
     }
     // One part at the same spot of several towns. Every town is judged for
     // itself, and nothing is built until the whole of it can be paid.
@@ -1134,8 +1529,8 @@ const Network = (() => {
         const area = this.areas()[region],
           x = area.x + dx,
           y = area.y + dy;
-        const shape = { id: 0, kind, level: 0, region, x, y };
-        const site = { region, x, y, under: null, price: this.price(kind), peers: [], homes: [] };
+        const shape = { id: this.s.nextId, kind, level: 0, region, x, y };
+        const site = { region, x, y, under: null, price: this.price(kind), peers: [], prices: [], homes: [], shade: [] };
         site.error = this.placeError(kind, x, y, shape);
         // Free ground first. A house only moves when it is in the way.
         const under = site.error && this.coverTarget({ x, y });
@@ -1147,10 +1542,13 @@ const Network = (() => {
         } else if (under) site.error = "ほかの設備があります";
         if (!site.error && !site.kept) {
           const auto = this.autoPlan(shape);
-          site.peers = auto.peers;
+          Object.assign(site, { peers: auto.peers, prices: auto.prices });
           site.price += auto.price;
         }
-        if (kind === "radio") site.homes = this.radioCandidates(shape).filter((h) => h !== under).slice(0, hw.radioSlots(shape));
+        if (kind === "radio") {
+          site.homes = this.radioCandidates(shape).filter((h) => h !== under).slice(0, hw.radioSlots(shape));
+          site.shade = this.radioShade(shape).filter((h) => h !== under);
+        }
         return site;
       });
       const ready = sites.filter((v) => !v.error);
@@ -1160,11 +1558,12 @@ const Network = (() => {
     buildBulk(plan) {
       if (plan.short || !plan.ready.length) return [];
       const built = [];
-      for (const { x, y, under } of plan.ready) {
+      for (const site of plan.ready) {
+        const { x, y, under } = site;
         const n = under ? this.cover(under, plan.kind) : this.add(plan.kind, x, y, null);
         if (!n) continue;
         built.push(n);
-        this.autoConnect(n);
+        this.autoConnect(n, site);
       }
       return built;
     }
@@ -1185,7 +1584,9 @@ const Network = (() => {
       const neighbors = this.neighbors(n).map((e) => this.nodes.get(other(e, n.id)));
       if (
         neighbors.length === portLimit(n) - 1 &&
-        this.ispWires().some(([a, b]) => (a === n && b !== peer) || (b === n && a !== peer))
+        // The only socket of a house is for the family to use as it likes.
+        n.kind !== "home" &&
+        this.ispWires().some((w) => w.includes(n) && !this.completes(w, n, peer))
       )
         return "町の外への線のために、1口あけてあります";
       return hw.socketError(n, peer, neighbors);
@@ -1197,7 +1598,7 @@ const Network = (() => {
       if (b.kind === "radio") return "線のある家は、線のまま使います。外すと基地局につながります";
       const error = hw.pairError(a, b) || this.portError(b, a);
       if (error) return error;
-      return this.parent(a).kind === "radio" && !this.canPay(this.linkPrice(a, b)) ? "ポイントが足りません" : "";
+      return this.parent(a).kind === "radio" && !this.canPay(this.linkPrice(a, b)) ? "お金が足りません" : "";
     }
     // The access cable is moved as one transaction: never strand a house
     // because the intended new port was taken, and keep its paid upgrades.
@@ -1238,6 +1639,28 @@ const Network = (() => {
     // The first LAN and access cable are starter equipment. They can be
     // reattached for free but cannot be farmed for refunds.
     linkPrice(a, b) {
+      return this.quote(a, b).price;
+    }
+    // One estimate for the preview and the bill: the price by kind and
+    // distance, and what the ground on the way adds to it.
+    quote(a, b) {
+      const base = this.flatPrice(a, b),
+        plain = { base, bridges: 0, steep: 0, extra: 0, price: base };
+      if (this.s.seed === undefined || !base || !a || !b || hw.exchange(a) || hw.exchange(b)) return plain;
+      if (this.ispWires().some(([x, y]) => (a === x && b === y) || (a === y && b === x))) return plain;
+      if (this.quoted?.revision !== this.revision) this.quoted = { revision: this.revision, list: new Map() };
+      const end = (n) => [n.id, n.x, n.y].join(","),
+        key = end(a) + "/" + end(b);
+      let offer = this.quoted.list.get(key);
+      if (!offer) {
+        const { bridges, steep, price: extra } = this.groundwork(this.plan(a, b));
+        offer = { base, bridges, steep, extra, price: base + extra };
+        if (this.quoted.list.size > 400) this.quoted.list.clear();
+        this.quoted.list.set(key, offer);
+      }
+      return offer;
+    }
+    flatPrice(a, b) {
       if (a && b && hw.medium(a, b) === "radio") return 0;
       const endpoint = [a, b].find((n) => n?.kind === "home") || [a, b].find((n) => n?.kind === "santa");
       if (endpoint?.starter) return 0;
@@ -1249,7 +1672,7 @@ const Network = (() => {
       return COST.link;
     }
     // A line that belongs to a contract or a prepared map costs nothing.
-    connectError(a, b, free = false) {
+    connectError(a, b, free = false, price = undefined) {
       if (!a || !b || a === b || this.nodes.get(a.id) !== a || this.nodes.get(b.id) !== b)
         return "別の接続先を選んでください";
       if (this.neighbors(a).some((e) => other(e, a.id) === b.id)) return "すでに接続されています";
@@ -1259,14 +1682,14 @@ const Network = (() => {
         const [site, home] = a.kind === "radio" ? [a, b] : [b, a];
         if (this.s.opening || this.radioReserved(home)) return "この家は、まず線でつなぎましょう";
         if (!this.uplink(site)) return "先に " + hw.radioGuide(site) + " をつなぎます";
+        if (this.shaded(site, home)) return "山のかげで電波が届きません。高い所に基地局を置くか、線でつなぎましょう";
       }
-      const guided = this.ispWires().some(([x, y]) => (a === x && b === y) || (a === y && b === x));
-      if (!free && !this.canPay(this.linkPrice(a, b), guided)) return "ポイントが足りません";
+      if (!free && !this.s.sandbox && this.budgetFor(a, b) < (price ?? this.linkPrice(a, b))) return "お金が足りません";
       return "";
     }
-    connect(a, b, bend, initial = false) {
-      if (this.connectError(a, b, initial)) return null;
-      const spent = initial ? 0 : this.linkPrice(a, b);
+    connect(a, b, bend, initial = false, price = undefined) {
+      if (this.connectError(a, b, initial, price)) return null;
+      const spent = initial ? 0 : (price ?? this.linkPrice(a, b));
       this.pay(spent);
       const path = typeof bend === "number" ? bends(a, b, bend) : this.plan(a, b);
       const e = {
@@ -1299,7 +1722,7 @@ const Network = (() => {
     }
     // Offer exactly the affordable nearby households. No existing cable is moved.
     batchPlan(n) {
-      const plan = { homes: [], price: 0 };
+      const plan = { homes: [], prices: [], price: 0 };
       if (!n || this.nodes.get(n.id) !== n || !hw.access(n) || this.s.ended || this.s.opening) return plan;
       const free = portLimit(n) - this.neighbors(n).length;
       const candidates = this.homes()
@@ -1310,12 +1733,14 @@ const Network = (() => {
         const price = this.linkPrice(n, h);
         if (!this.canPay(plan.price + price)) continue;
         plan.homes.push(h);
+        plan.prices.push(price);
         plan.price += price;
       }
       return plan;
     }
     batchConnect(n) {
-      return this.batchPlan(n).homes.map((h) => this.connect(h, n));
+      const { homes, prices } = this.batchPlan(n);
+      return homes.map((h, i) => this.connect(h, n, undefined, false, prices[i]));
     }
     // A DC slot purchases a real specialist and cable, with the ordinary
     // costs, placement checks, queues, refunds and specialist switching.
@@ -1336,8 +1761,10 @@ const Network = (() => {
           const x = Math.round((n.x + radius * Math.cos(angle)) / 10) * 10;
           const y = Math.round((n.y + radius * Math.sin(angle)) / 10) * 10;
           if (this.regionAt({ x, y })?.index !== n.region || this.placeError("santa", x, y)) continue;
+          const line = this.linkPrice(n, { id: this.s.nextId, kind: "santa", job, region: n.region, x, y });
+          if (!this.canPay(this.price("santa") + line)) continue;
           const server = this.add("santa", x, y, job);
-          this.connect(n, server);
+          this.connect(n, server, undefined, false, line);
           return server;
         }
       }
@@ -1348,6 +1775,7 @@ const Network = (() => {
         !n ||
         (this.nodes.get(n.id) || this.links.get(n.id)) !== n ||
         n.kind === "home" ||
+        n.kind === "splitter" ||
         n.medium === "radio" ||
         n.level >= 3 ||
         !this.canPay(upgradeCost(n))
@@ -1357,6 +1785,7 @@ const Network = (() => {
       n.spent += price;
       this.pay(price);
       n.level++;
+      this.op("act", { code: "upgrade", part: n.id, a: n.level - 1, b: n.level, cost: this.s.sandbox ? 0 : price });
       this.revision++;
       if (n.kind === "radio") {
         for (const e of this.neighbors(n)) if (e.medium === "radio") e.level = n.level;
@@ -1442,6 +1871,7 @@ const Network = (() => {
       this.s.links = this.s.links.filter((e) => !edges.has(e));
       this.s.nodes = this.s.nodes.filter((v) => v !== n);
       if (n.starter && n.kind !== "link") this.s.spares[n.kind]++;
+      if (n.kind === "isp") this.s.reserve += Math.max(0, n.pool - POOL);
       this.reindex();
       this.dropStrayJunk();
       this.clearPolicies();
@@ -1499,6 +1929,7 @@ const Network = (() => {
       if (!tech || !this.canPay(tech[2])) return false;
       this.pay(tech[2]);
       this.s.routing++;
+      this.op("act", { code: "routing", a: this.s.routing - 1 });
       if (this.s.routing === 2) {
         this.discover("ix", "ix");
         this.discover("transit");
@@ -1512,6 +1943,7 @@ const Network = (() => {
       if (!tech || !this.canPay(tech[2])) return false;
       this.pay(tech[2]);
       this.s.security++;
+      this.op("act", { code: "security", a: this.s.security - 1 });
       if (this.s.security === 1) for (const n of this.s.nodes) if (n.kind === "firewall") n.optimized = true;
       for (const o of this.s.orders) if (o.phase === "waiting") o.retryAt = 0;
       this.refreshDefense();
@@ -1523,6 +1955,23 @@ const Network = (() => {
       if (!work || !this.canPay(work[2])) return false;
       this.pay(work[2]);
       this.s.works++;
+      this.revision++;
+      return true;
+    }
+    buyBusiness() {
+      const step = BUSINESS[this.s.business];
+      if (!step || !this.canPay(step[2])) return false;
+      this.pay(step[2]);
+      this.s.business++;
+      this.op("act", { code: "business", a: this.s.business - 1 });
+      this.revision++;
+      return true;
+    }
+    // To try out exchanges, a sandbox can hand a site to another company.
+    setProvider(n, own) {
+      if (!this.s.sandbox || n?.kind !== "isp" || this.nodes.get(n.id) !== n) return false;
+      n.asIndex = own ? OWN_AS : -n.id;
+      for (const o of this.s.orders) if (o.route.length && !this.reroute(o)) this.retry(o, false);
       this.revision++;
       return true;
     }
@@ -1593,6 +2042,26 @@ const Network = (() => {
           }
         }
       }
+      // Sites of one company in several towns count as one area only when a
+      // line of its own joins them.
+      const companies = new Map();
+      for (const n of this.s.nodes)
+        if (n.kind === "isp") companies.set(n.asIndex, [...(companies.get(n.asIndex) || []), n]);
+      for (const [index, sites] of companies) {
+        if (sites.length < 2 || !this.contiguous) continue;
+        const inside = new Set([sites[0].id]),
+          stack = [sites[0]];
+        while (stack.length) {
+          const n = stack.pop();
+          for (const e of this.neighbors(n)) {
+            const v = this.nodes.get(other(e, n.id));
+            if (inside.has(v.id) || !hw.local(v) || (v.kind === "isp" && v.asIndex !== index)) continue;
+            inside.add(v.id);
+            stack.push(v);
+          }
+        }
+        if (sites.some((n) => !inside.has(n.id))) this.contiguous = false;
+      }
       return this.contiguous;
     }
     // The application chooses eligible service addresses. Routers only
@@ -1629,16 +2098,18 @@ const Network = (() => {
     findPath(
       home,
       directory,
-      { inbound = false, bytes = 424, transit: allowTransit = false, probeLocalIX = false } = {},
+      { inbound = false, bytes = 424, transit: allowTransit = false, probeLocalIX = false, avoid = 0 } = {},
     ) {
       const ingress = this.parent(home);
       const first = this.neighbors(home)[0].id;
+      if (first === avoid) return null;
       const dynamic = this.s.routing >= 1,
         transit = this.s.routing >= 2 || allowTransit;
       const singleLabel = transit && this.contiguousAreas();
       const seed = {
         id: ingress.id,
         cost: 0,
+        idle: 0,
         areas: ingress.kind === "isp" ? [ingress.asIndex] : [],
         path: [first],
         access: hw.accessStep(home, 0, home, ingress),
@@ -1647,7 +2118,7 @@ const Network = (() => {
       const labels = new Map([[ingress.id, [seed]]]),
         open = [seed];
       let best = null;
-      const compare = (a, b) => (transit ? a.areas.length - b.areas.length : 0) || a.cost - b.cost;
+      const compare = (a, b) => a.idle - b.idle || (transit ? a.areas.length - b.areas.length : 0) || a.cost - b.cost;
       while (open.length) {
         open.sort((a, b) => compare(b, a));
         const cur = open.pop();
@@ -1656,7 +2127,7 @@ const Network = (() => {
         const router = this.nodes.get(cur.id);
         for (const e of this.adj.get(cur.id)) {
           const v = this.nodes.get(other(e, cur.id));
-          if (v.kind === "home" || v.kind === "dns" || cur.path.includes(e.id)) continue;
+          if (v.kind === "home" || v.kind === "dns" || e.id === avoid || cur.path.includes(e.id)) continue;
           const application = v.kind === "santa" ? directory.get(this.address(v)) : undefined;
           if (v.kind === "santa" && application === undefined) continue;
           const access = hw.accessStep(home, cur.access, router, v);
@@ -1674,6 +2145,7 @@ const Network = (() => {
           const next = {
             id: v.id,
             cost: cur.cost + linkCost + work,
+            idle: cur.idle + Number(e.standby === true),
             areas,
             access,
             path: inbound ? [e.id, ...cur.path] : [...cur.path, e.id],
@@ -1730,7 +2202,7 @@ const Network = (() => {
     }
     penalize(amount, cause, home, reason) {
       const s = this.s;
-      if (!s.sandbox && !s.guide && s.started && !s.ended) {
+      if (!s.sandbox && !s.guide && s.started && !s.ended && !this.calm) {
         s.rep = Math.max(0, s.rep - amount);
         s.lastPenalty = { cause, amount };
         if (home) Object.assign(s.lastPenalty, { home, reason });
@@ -1743,6 +2215,7 @@ const Network = (() => {
         // The attacker is to blame for a queue packed with junk.
         this.penalize(reason === "full" && this.s.junk.length ? 1 : 3, "パケットロス", o.home, reason);
         this.report("loss", o.home, { reason, at: o.at });
+        if (reason === "full" && this.s.junk.length) this.harm("flood", o.home);
         this.orderEvent("loss", o, reason);
       }
       delete o.lookup;
@@ -1834,6 +2307,11 @@ const Network = (() => {
       o.edge = e.id;
       o.phase = "travel";
       o.progress = 0;
+      // Somebody who listens on this line reads what is not protected.
+      if (this.s.attack?.edge === e.id) {
+        if (!o.secure) this.harm(1, o.home);
+        if (o.gift) this.harm(2, o.home);
+      }
     }
     arrive(o) {
       const e = this.links.get(o.edge);
@@ -1849,7 +2327,7 @@ const Network = (() => {
         this.s.delivered++;
         this.townDelivery(o.home);
         this.s.lastDelivery = this.s.time;
-        const gain = REWARD * (this.s.time < this.s.doubleUntil ? 2 : 1);
+        const gain = tariff(this.homes().length) * (this.s.time < this.s.doubleUntil ? 2 : 1);
         this.s.responseTime += o.age;
         this.s.recent.push(this.s.time);
         this.s.gains.push(gain);
@@ -1864,6 +2342,12 @@ const Network = (() => {
         return;
       }
       const n = this.nodes.get(o.at);
+      // Light passes through a splitter without stopping.
+      if (n.kind === "splitter") {
+        o.phase = "ready";
+        o.readySince = this.s.time;
+        return;
+      }
       if (this.queue(n).length >= queueLimit(n)) return this.retry(o, true, "full");
       o.phase = "queued";
       o.entered = this.s.time;
@@ -1872,13 +2356,16 @@ const Network = (() => {
       const s = this.s;
       // Before the first uplink opens there is no service to time out, and
       // nobody complains about a house whose line is still being explained.
-      const early = s.guide ? o.phase === "waiting" : this.teachingISP() && o.home === s.outside.home && !o.sent;
-      if (!early) o.age += DT;
+      const early = s.guide
+        ? o.phase === "waiting"
+        : !o.sent && ((this.teachingISP() && o.home === s.outside.home) || this.unserved(this.nodes.get(o.home)));
+      if (!early && !this.patient(o)) o.age += DT;
       if (o.age >= LATE && !o.late && s.started) {
         o.late = true;
         s.late++;
         this.penalize(4, "配達の遅延", o.home, "late");
         this.report("late", o.home, { at: o.at, edge: o.edge || 0 });
+        if (s.junk.length || s.jams.some((jam) => jam.flood)) this.harm("flood", o.home);
         this.orderEvent("late", o);
       }
       if (o.age >= TIMEOUT && s.started) {
@@ -1891,7 +2378,7 @@ const Network = (() => {
         if (s.time < o.retryAt) return;
         if (o.lookup && s.time < o.lookup.until) return;
         const home = this.nodes.get(o.home);
-        const r = this.needsTLS(home) ? null : this.route(home);
+        const r = this.needsTLS(home) || !this.hasAddress(home) ? null : this.route(home);
         if (!r) {
           delete o.lookup;
           o.retryAt = s.time + 0.5;
@@ -1961,30 +2448,195 @@ const Network = (() => {
       }
     }
     // The next family comes once every house has had a present since the last
-    // one arrived, about one each.
+    // one arrived, about one each. In a country of more than twelve houses it
+    // is one family for every twelve presents, so the PPS sets the pace.
     growth() {
       const n = this.homes().length,
-        done = Math.min(n, this.s.delivered - this.s.grown);
-      return { n, full: n >= MAX_HOMES, done, total: n, remaining: n - done };
+        total = Math.min(n, PACE),
+        done = Math.min(total, this.s.delivered - this.s.grown);
+      return { n, done, total, remaining: total - done };
+    }
+    // Towns fill up as the country grows: four houses each until there are
+    // three towns, then one more with every new town.
+    townSize() {
+      const { regions } = this.s;
+      return Math.max(this.perTown, regions > 3 ? Math.min(CROWDED, regions + 1) : 0);
+    }
+    vacancies() {
+      const living = new Map(),
+        size = this.townSize();
+      for (const h of this.homes()) living.set(h.region, (living.get(h.region) || 0) + 1);
+      return this.areas()
+        .map((area) => ({ area, living: living.get(area.index) || 0 }))
+        .filter((v) => v.living < size);
     }
     // Nobody settles in a new town while a family in this one has no line yet.
+    // From the twelfth house on they come one by one: the next when the last
+    // one has its line.
     unsettled() {
       const homes = this.homes();
-      return homes.length % this.perTown ? null : homes.find((h) => !this.route(h)) || null;
+      return ((homes.length >= PACE || homes.length % this.perTown === 0) && homes.find((h) => !this.served(h))) || null;
+    }
+    // Why nobody comes although there were presents enough. People move to
+    // where the post is on time, so a network that is full stops the growth
+    // until it is faster.
+    held() {
+      const home = this.unsettled();
+      if (home) return this.parent(home) && !this.hasAddress(home) ? "address" : "line";
+      return this.homes().length >= PACE && this.s.orders.some((o) => o.sent && o.age >= SLOW) ? "late" : "";
+    }
+    // The station or cable where most letters and presents wait their turn.
+    bottleneck() {
+      const worst = this.s.jams.slice().sort((a, b) => b.wait * b.count - a.wait * a.count)[0];
+      if (worst) return this.nodes.get(worst.part) || this.links.get(worst.part) || null;
+      const lines = new Map();
+      for (const o of this.s.orders) {
+        const n = o.phase === "ready" ? this.links.get(o.route[o.step]) : o.phase === "queued" ? this.nodes.get(o.at) : null;
+        if (n) lines.set(n, (lines.get(n) || 0) + 1 + o.age / 100);
+      }
+      return [...lines].sort((a, b) => b[1] - a[1])[0]?.[0] || null;
+    }
+    // Where real letters queue, seen twice a second. A moment of being full
+    // is normal, and made up letters alone do not count: a jam begins when a
+    // letter has waited a few seconds and ends after a while without waiting.
+    look() {
+      const s = this.s,
+        queues = new Map();
+      for (const o of s.orders) {
+        let part,
+          from = 0,
+          since;
+        if (o.phase === "ready" && o.readySince !== undefined && s.time >= o.retryAt) {
+          const e = this.links.get(o.route[o.step]);
+          if (!e) continue;
+          if (e.medium === "radio") part = this.radioSite(e).id;
+          else (part = e.id), (from = o.at);
+          since = o.readySince;
+        } else if (o.phase === "queued" && o.entered !== undefined) (part = o.at), (since = o.entered);
+        else continue;
+        const key = part + ":" + from,
+          q = queues.get(key) || { part, from, count: 0, wait: 0 };
+        q.count++;
+        q.wait = Math.max(q.wait, s.time - since);
+        queues.set(key, q);
+      }
+      s.jams = s.jams.filter((jam) => {
+        const key = jam.part + ":" + jam.from,
+          q = queues.get(key);
+        queues.delete(key);
+        if (!this.nodes.has(jam.part) && !this.links.has(jam.part)) return false;
+        jam.count = q?.count || 0;
+        jam.wait = q?.wait || 0;
+        jam.peak = Math.max(jam.peak, jam.count);
+        jam.calm = jam.wait >= 1 ? 0 : jam.calm + LOOK;
+        if (this.junkAt(jam)) jam.flood = true;
+        if (jam.calm < JAM_CALM) return true;
+        this.op("clear", { part: jam.part, from: jam.from, a: jam.peak, b: Math.round(s.time - jam.since) });
+        return false;
+      });
+      for (const q of queues.values()) {
+        if (q.wait < JAM) continue;
+        const jam = { ...q, since: s.time, peak: q.count, calm: 0, flood: this.junkAt(q) };
+        s.jams.push(jam);
+        this.op("jam", { part: q.part, from: q.from, a: q.count, b: Number(jam.flood) });
+      }
+    }
+    junkAt({ part, from }) {
+      return this.s.junk.some((o) =>
+        this.links.has(part) ? o.at === from && (o.edge === part || o.route[o.step] === part) : o.at === part && o.phase !== "travel",
+      );
+    }
+    // Whose letters take this line, and whether they all could go another way.
+    usersOf(part) {
+      return this.homes().filter((h) => {
+        const path = this.pathOf(h);
+        if (!path) return false;
+        return part.kind === "link" ? path.route.includes(part.id) : this.stops(h, path.route).includes(part);
+      });
+    }
+    detour(e) {
+      if (e?.kind !== "link" || e.medium === "radio" || this.links.get(e.id) !== e) return false;
+      const homes = this.usersOf(e);
+      return homes.length > 0 && homes.slice(0, 6).every((h) => this.route(h, 0, { avoid: e.id }));
+    }
+    // A line on standby is used only when there is no other way. Letters that
+    // wait in front of it leave at once by the other one.
+    setStandby(e, on) {
+      if (e?.kind !== "link" || e.medium === "radio" || this.links.get(e.id) !== e || this.s.ended) return false;
+      if (on && (e.standby || !this.detour(e))) return false;
+      if (!on && !e.standby) return false;
+      if (on) e.standby = true;
+      else delete e.standby;
+      this.revision++;
+      for (const o of this.s.orders) {
+        if (on ? o.phase === "travel" || !o.route.slice(o.step).includes(e.id) : true) continue;
+        const home = this.nodes.get(o.home),
+          path = o.gift ? this.reply(home, this.nodes.get(o.dst)) : this.route(home, o.dst)?.route;
+        if (!path) continue;
+        const step = this.stops(o.gift ? this.nodes.get(o.dst) : home, path).findIndex((n) => n.id === o.at);
+        if (step >= 0) Object.assign(o, { route: path, step });
+      }
+      this.refreshDefense();
+      this.op("act", { code: on ? "standby" : "resume", part: e.id });
+      return true;
+    }
+    // The nearest part of its town that a house can be plugged into.
+    hookPlan(home) {
+      if (home?.kind !== "home" || this.parent(home)) return null;
+      const near = this.s.nodes
+        .filter((n) => n.region === home.region && hw.access(n) && !this.wireError(home, n) && this.reaches(n))
+        .sort((a, b) => dist(a, home) - dist(b, home))[0];
+      return near ? { to: near, price: this.linkPrice(home, near) } : null;
     }
     teachingISP() {
       return !!this.s.outside && this.s.outside.phase !== "done";
     }
+    // Before the player is a provider, nobody can offer a line in a town
+    // without a site. Its families wait without complaining.
+    unserved(home) {
+      return (
+        home.region > 1 &&
+        !this.s.sandbox &&
+        !this.s.business &&
+        !this.s.nodes.some((n) => n.kind === "isp" && n.region === home.region)
+      );
+    }
+    // In a grown country a family that just moved in waits for its line as
+    // long as it takes, so there is time to mend what is overloaded first.
+    patient(o) {
+      return !o.sent && o.age > 10 && !this.parent(this.nodes.get(o.home)) && this.homes().length > PACE;
+    }
+    // Whether a house can be served at all. Several screens ask this about
+    // every house many times a second, and it only changes with the network.
+    served(home) {
+      return this.hasAddress(home) && !!this.pathOf(home);
+    }
+    // The way its letters take now, worked out once for everybody who asks.
+    pathOf(home) {
+      const { revision } = this,
+        { time } = this.s;
+      if (this.known?.revision !== revision || time < this.known.time || time > this.known.time + 2)
+        this.known = { revision, time, homes: new Map() };
+      const { homes } = this.known;
+      if (!homes.has(home.id)) homes.set(home.id, this.route(home));
+      return homes.get(home.id);
+    }
     // Pending connections double as the map hints and the budget reservation.
+    // They are one way to a Santa, not the only one: a family that is served
+    // by a router of its own town needs neither the lines nor what is kept.
     ispWires() {
       const t = this.s.outside;
       if (t?.phase !== "wiring") return [];
+      const [home, local, base, router] = [t.home, t.local, t.base, t.router].map((id) => this.nodes.get(id));
+      if (this.route(home)) return [];
+      const parent = this.parent(home);
       return [
-        [t.home, t.local],
-        [t.base, t.router],
+        [home, local, !!parent && this.reaches(parent, (n) => n === local)],
+        // By way of a switch or a firewall is as good as a direct line.
+        [base, router, this.reaches(base, (n) => n === router)],
       ]
-        .map(([a, b]) => [this.nodes.get(a), this.nodes.get(b)])
-        .filter(([a, b]) => !this.neighbors(a).some((e) => other(e, a.id) === b.id));
+        .filter(([, , done]) => !done)
+        .map(([a, b]) => [a, b]);
     }
     serviceRouter(home) {
       // A player may have moved all servers away from the original gateway.
@@ -2026,6 +2678,7 @@ const Network = (() => {
       if (!a || !b) return false;
       const base = this.insertNode("isp", a.x, a.y, null, ISP_FEE / 2);
       const local = this.insertNode("isp", b.x, b.y, null, ISP_FEE / 2);
+      base.asIndex = local.asIndex = CONTRACT_AS;
       const trunk = this.connect(base, local, undefined, true);
       if (this.neighbors(router).length === portLimit(router)) router.wanPort = true;
       Object.assign(t, { phase: "wiring", base: base.id, local: local.id, trunk: trunk.id });
@@ -2037,6 +2690,11 @@ const Network = (() => {
         t = s.outside;
       if (!t) return;
       if (id === t.home && this.teachingISP()) {
+        // A Santa of its own can serve the new town without any contract.
+        if (t.phase === "offer") {
+          this.discover("isp");
+          Object.assign(t, { local: 0, base: 0, trunk: 0 });
+        }
         t.phase = "done";
         t.delivered = s.time - t.start;
         s.nextHome = s.time + 4;
@@ -2071,10 +2729,11 @@ const Network = (() => {
       if (this.teachingISP()) return false;
       const count = this.homes().length,
         per = this.perTown;
-      if (count >= MAX_HOMES) return false;
-      // A town that lost a house to equipment is filled up again first.
-      const living = (a) => this.homes().filter((h) => h.region === a.index).length;
-      let area = this.areas().find((a) => living(a) < per) || this.openRegion();
+      // A town that lost a house to equipment is filled up again first. Later
+      // the emptiest town is the next.
+      const free = this.vacancies();
+      if (count >= PACE) free.sort((a, b) => a.living - b.living || b.area.index - a.area.index);
+      let area = free[0]?.area || this.openRegion();
       const job = count % 3 === 2 ? "game" : "toy";
       // Pick a site with space for its wish balloon. The first home in a
       // district is deliberately close to a neighbouring network.
@@ -2121,6 +2780,7 @@ const Network = (() => {
         }
       }
       const vacant = (x, y) =>
+        this.ground({ x, y }) < 34 &&
         !this.placeError("home", x, y) && this.s.nodes.every((n) => dist({ x, y }, n) > 120);
       const locate = (a) => {
         for (const [x0, y0] of candidates) {
@@ -2160,14 +2820,24 @@ const Network = (() => {
           this.discover("research");
           this.discover("tls", "tls");
         }
-        if (area.index === 2) this.discover("olt", "olt");
+        if (area.index === 2) {
+          if (!s.business) {
+            this.discover("isp");
+            this.discover("research");
+          }
+          this.discover("pop", "pop");
+          this.discover("olt", "olt");
+        }
         if (count === per && area.index === 1 && !s.discovered.isp) {
           const router = this.serviceRouter(n);
           if (router) {
             s.outside = { phase: "offer", home: n.id, router: router.id, start: s.time };
             s.announced = false;
             s.warningHome = 0;
-          } else this.discover("isp");
+          } else {
+            this.discover("isp");
+            this.discover("research");
+          }
         } else if (count === per + 1 && s.outside && !s.outside.trial)
           s.outside.trial = { id: n.id, start: s.time, attempts: [] };
       }
@@ -2185,12 +2855,15 @@ const Network = (() => {
       }
       return homes[start]?.id || 0;
     }
-    defense(risk, homeId) {
+    // A flood comes in by the line of the house it starts from. A listener
+    // picks a line close to Santa and stays there, wherever the letters go.
+    defense(risk, homeId, spot = 0) {
       const home = this.nodes.get(homeId);
       const path = home && this.route(home);
-      const edge = path?.route.at(-1) || 0;
+      const flood = risk === 0 || risk === 4;
+      const edge = (flood ? path?.route[0] : this.links.has(spot) ? spot : path?.route.at(-1)) || 0;
       if (risk !== 0 && this.s.security > risk) return { status: "blocked", edge, by: 0 };
-      if ((risk === 0 || risk === 4) && path) {
+      if (flood && path) {
         const filters = this.stops(home, path.route).filter((n) => n.kind === "firewall");
         const block = filters.find((n) => n.filterMode === "block");
         const limit = filters.find((n) => n.filterMode === "limit");
@@ -2208,6 +2881,7 @@ const Network = (() => {
       )
         return false;
       n.filterMode = mode;
+      this.op("act", { code: "filter", part: n.id });
       this.revision++;
       this.refreshDefense();
       return true;
@@ -2215,14 +2889,16 @@ const Network = (() => {
     refreshDefense() {
       const s = this.s,
         a = s.attack;
-      if (!a || a.until <= s.time || ![0, 3, 4].includes(a.risk)) return;
-      const { status, by, edge } = this.defense(a.risk, a.home);
+      if (!a || a.until <= s.time) return;
+      const { status, by, edge } = this.defense(a.risk, a.home, a.edge);
       a.edge = edge;
+      if (a.sources) a.by = by;
       if (status === a.status) return;
       const better = status === "blocked" || (status === "limited" && a.status === "hit");
       a.status = status;
       if (!better) return;
       this.report("mitigated", a.home, { risk: a.risk, by, amount: 0 });
+      if (!a.sources && !a.done) this.repelled(a, by);
       this.event("protected", {
         id: a.home,
         text: status === "blocked" ? "悪い子の手紙を止めました" : "悪い子の手紙を減らしました",
@@ -2317,6 +2993,10 @@ const Network = (() => {
           o.phase = "done";
           return this.junkEvent("filtered", o, n.id);
         }
+        if (n.kind === "splitter") {
+          o.phase = "ready";
+          return;
+        }
         if (this.queue(n).length > queueLimit(n)) {
           o.phase = "done";
           return;
@@ -2357,11 +3037,57 @@ const Network = (() => {
       o.progress = 0;
       o.duration = this.travelTime(e);
     }
+    // Being attacked is not yet an accident. Only what really happens to a
+    // letter counts: one that is read or changed on the line that is watched,
+    // or one that is lost or late because of a flood. Once for each raid.
+    harm(kind, home) {
+      const s = this.s,
+        flood = kind === "flood",
+        a = flood ? (s.attack?.sources ? s.attack : s.wake) : s.attack;
+      if (!a || a.done || (flood ? false : a.risk !== kind || a.status !== "hit" || s.time >= a.until)) return;
+      a.done = a.harm = true;
+      s.incidents++;
+      const amount = flood || s.sandbox ? 0 : 6 + a.risk * 2;
+      this.op("harm", { risk: a.risk, home, part: a.edge || 0, a: amount });
+      if (flood) return;
+      if (a.risk === 1) s.leaks++;
+      this.penalize(amount, TECH[a.risk][3]);
+      this.report("hit", home, { risk: a.risk, amount, by: 0 });
+      this.event("incident", {
+        id: home,
+        risk: a.risk,
+        text: "悪い子による" + HAZARDS[a.risk] + (amount ? "　評判 −" + amount : ""),
+      });
+    }
+    // The raid came to nothing, thanks to a defense or to enough room.
+    repelled(a, by = 0) {
+      a.done = true;
+      this.s.blocked++;
+      this.op("held", { risk: a.risk, home: a.home, part: by });
+    }
+    settle() {
+      const { wake } = this.s;
+      if (!wake) return;
+      this.s.wake = null;
+      if (!wake.done) this.repelled(wake, wake.by);
+      else this.op("recover", { risk: wake.risk, home: wake.home, a: Math.round(this.s.time - wake.since) });
+      if (wake.open) this.event("calm", { id: wake.home, risk: wake.risk, harm: !!wake.harm });
+    }
     threats() {
       const s = this.s;
       if (s.attack && s.time >= s.attack.until) {
-        const { sources, filtered = 0, rejected = 0, home, risk } = s.attack;
+        const a = s.attack,
+          { sources, filtered = 0, rejected = 0, home, risk } = a;
         s.attack = null;
+        if (sources) {
+          this.op("over", { risk, home, a: filtered, b: rejected });
+          this.settle();
+          s.wake = { risk, home, since: s.time, done: !!a.done, harm: !!a.harm, open: a.open !== false, by: a.by || 0 };
+        } else if (!a.done) {
+          this.repelled(a);
+          this.report("blocked", home, { risk, amount: 0, by: 0, held: true });
+          this.event("protected", { id: home, text: "悪い子は何も取れずに帰りました" });
+        }
         if (sources && filtered + rejected > 0) {
           const held = filtered >= rejected * 2;
           const bonus = held && !s.sandbox ? 30 : 0;
@@ -2370,14 +3096,25 @@ const Network = (() => {
           this.event("floodOver", { id: home, risk, filtered, rejected, bonus });
         }
       }
+      // The flood has stopped, but the letters it held up still have to go.
+      if (s.wake && !s.junk.length && !s.jams.some((jam) => jam.flood)) this.settle();
       if (s.sandbox || s.guide || !s.started || this.teachingISP()) return;
+      if (this.calm) {
+        s.announced = false;
+        s.warningHome = 0;
+        return;
+      }
       if (!s.announced && s.time >= s.nextRisk - WARNING) {
         s.announced = true;
         s.warningHome = this.riskTarget();
         this.discover("firewall", "firewall");
         if (s.risk === 1) this.discover("research", "research");
-        if (this.defense(s.risk, s.warningHome).status !== "blocked")
+        const { status, edge } = this.defense(s.risk, s.warningHome);
+        s.warningEdge = edge;
+        if (status !== "blocked") {
+          this.op("alert", { risk: s.risk, home: s.warningHome, part: edge });
           this.event("warning", { id: s.warningHome, risk: s.risk });
+        }
       }
       if (s.time < s.nextRisk) return;
       this.badKid(s.risk, s.warningHome || this.riskTarget());
@@ -2386,43 +3123,74 @@ const Network = (() => {
       s.nextRisk = s.time + RISK_GAP;
       s.risk = (s.risk + 1) % TECH.length;
     }
+    // What a player should look at now: a raid that is announced and gets
+    // through, one that goes on, or a flood that is over but still felt.
+    alarm() {
+      const s = this.s,
+        a = s.attack;
+      const flood = (risk) => risk === 0 || risk === 4;
+      if (a && s.time < a.until && (a.sources ? a.open || a.status !== "blocked" : !a.done))
+        return {
+          phase: "now",
+          id: s.raids,
+          risk: a.risk,
+          home: a.home,
+          edge: a.edge,
+          until: a.until,
+          flood: !!a.sources,
+          count: a.sources?.length || 1,
+          held: a.status === "blocked",
+        };
+      if (s.announced && this.nodes.has(s.warningHome)) {
+        const { status, edge } = this.defense(s.risk, s.warningHome, s.warningEdge);
+        if (status !== "blocked")
+          return { phase: "coming", id: s.raids + 1, risk: s.risk, home: s.warningHome, edge, until: s.nextRisk, flood: flood(s.risk), count: 1 };
+      }
+      if (s.wake?.open) return { phase: "after", id: s.raids, risk: s.wake.risk, home: s.wake.home, edge: 0, until: 0, flood: true, count: 1 };
+      return null;
+    }
     badKid(risk, home) {
       const s = this.s,
         tech = TECH[risk];
-      const guard = this.defense(risk, home);
+      const guard = this.defense(risk, home, s.warningEdge);
+      s.warningEdge = 0;
       const { edge } = guard;
       let { status, by } = guard;
       const flood = risk === 0 || risk === 4;
+      this.settle();
+      if (s.attack && !s.attack.done) this.repelled(s.attack);
+      s.raids++;
       if (s.shield && status !== "blocked") {
         s.shield--;
-        s.blocked++;
         s.attack = null;
+        this.repelled({ risk, home });
         this.report("blocked", home, { risk, amount: 0, by: 0 });
         this.event("protected", { id: home, text: "トナカイの見回りが悪い子を追い返しました" });
         return;
       }
-      // A flood does its own damage on the map. The others leak or forge
-      // something in one step and cost reputation right away.
-      const amount = flood || status === "blocked" ? 0 : 6 + risk * 2;
       s.attack = { risk, home, status, edge, until: s.time + FLOOD_TIME };
-      if (flood) Object.assign(s.attack, { sources: this.flooders(risk, home), next: s.time });
-      this.report(status, home, { risk, amount: s.sandbox ? 0 : amount, by });
+      if (flood) Object.assign(s.attack, { sources: this.flooders(risk, home), next: s.time, open: status !== "blocked" });
+      if (flood) s.attack.by = by;
+      // A filter in place is a good sign. Whether the flood did any harm is
+      // only known once it is over and all letters are through.
       if (status === "blocked") {
-        s.blocked++;
+        this.report(status, home, { risk, amount: 0, by });
+        if (flood) this.op("attack", { risk, home, part: by || edge });
+        else this.repelled(s.attack, by);
         this.event("protected", { id: home, text: (by ? "FW " + by : tech[0]) + " で防御しました" });
-      } else {
-        s.incidents++;
-        this.penalize(amount, tech[3]);
-        this.event("incident", {
-          id: home,
-          risk,
-          text: flood
-            ? this.nodes.has(home) && this.parent(this.nodes.get(home))?.kind === "radio"
-              ? "悪い子の大量の手紙！　基地局の線の上に FW を置こう"
-              : "悪い子の大量の手紙！　FW を通り道に置くか、紫の家の線を外そう"
-            : "悪い子による" + HAZARDS[risk] + (s.sandbox ? "" : "　評判 −" + amount),
-        });
+        return;
       }
+      this.op("attack", { risk, home, part: edge });
+      if (!flood) return;
+      this.report(status, home, { risk, amount: 0, by });
+      this.event("incident", {
+        id: home,
+        risk,
+        text:
+          this.nodes.has(home) && this.parent(this.nodes.get(home))?.kind === "radio"
+            ? "悪い子の大量の手紙！　基地局の線の上に FW を置こう"
+            : "悪い子の大量の手紙！　FW を通り道に置くか、紫の家の線を外そう",
+      });
     }
     // Three choices on the way through the night. All of them act at once,
     // so the player immediately sees what the choice did to the network.
@@ -2455,11 +3223,12 @@ const Network = (() => {
       return this.night && RUSH.some(([from, to]) => this.clock >= from && this.clock < to);
     }
     // Time a child plays before the next letter. A larger town writes less
-    // per house, except in the rush, and trusts a protected network more.
+    // per house, up to twelve houses. After that every house adds its share
+    // to the PPS. In the rush, and on a protected network, they write more.
     pause() {
       const calm = 1.65 - this.s.security * 0.14;
       if (this.s.guide || this.s.sandbox) return calm;
-      const wait = calm + 0.75 * (this.homes().length - 1);
+      const wait = calm + 0.75 * (Math.min(this.homes().length, PACE) - 1);
       return this.rush() ? wait * 0.25 : wait;
     }
     hour() {
@@ -2517,6 +3286,7 @@ const Network = (() => {
         s.recent.shift();
         s.gains.shift();
       }
+      this.leases();
       for (const n of this.homes()) if (n.ready <= s.time && !this.pending(n)) this.request(n);
       for (const o of s.orders) {
         this.advance(o);
@@ -2534,16 +3304,21 @@ const Network = (() => {
           this.event("changed", { id: n.id });
         }
       if (s.ended) return;
+      if (Math.floor((s.time + 1e-6) / LOOK) !== Math.floor((s.time - DT + 1e-6) / LOOK)) {
+        this.look();
+        this.observer?.(this);
+      }
       if (s.guide) return this.prologue();
       if (
         s.started &&
         !this.teachingISP() &&
+        !this.away &&
         s.time >= s.nextHome &&
-        !this.unsettled() &&
-        ((s.outside?.phase === "done" && !s.outside.trial) || !this.growth().remaining)
+        ((s.outside?.phase === "done" && !s.outside.trial) || !this.growth().remaining) &&
+        !this.held()
       ) {
         this.spawn();
-        s.nextHome = s.time + HOME_GAP;
+        s.nextHome = s.time + (this.homes().length > PACE ? 1 : HOME_GAP);
       }
       this.threats();
       this.evening();
@@ -2623,7 +3398,8 @@ const Network = (() => {
       !count(s.queries) ||
       !count(s.cacheHits) ||
       s.cacheHits > s.queries ||
-      (s.warningHome !== 0 && !homes.has(s.warningHome))
+      (s.warningHome !== 0 && !homes.has(s.warningHome)) ||
+      !count(s.warningEdge)
     )
       return false;
     const a = s.attack;
@@ -2706,6 +3482,11 @@ const Network = (() => {
       typeof s.autoWire === "boolean" &&
       count(s.works) &&
       s.works <= WORKS.length &&
+      count(s.business) &&
+      s.business <= BUSINESS.length &&
+      (s.seed === undefined || (Number.isSafeInteger(s.seed) && s.seed > 0)) &&
+      count(s.ground) &&
+      s.ground < 1000 &&
       Array.isArray(s.gone) &&
       s.gone.every((id) => count(id) && id > 0 && id < s.nextId) &&
       typeof s.cleared === "boolean" &&
@@ -2714,6 +3495,45 @@ const Network = (() => {
       s.gains.every(count) &&
       (s.gift === null || (Array.isArray(s.gift) && s.gift.length > 0 && s.gift.every((g) => GIFTS.includes(g))))
     );
+  }
+  const OP_TYPES = ["lease", "dry", "act", "jam", "clear", "alert", "attack", "harm", "held", "over", "recover", "fault", "fixed"];
+  function validWatch(game) {
+    const s = game.s,
+      word = (v) => typeof v === "string" && /^[A-Za-z0-9-]{1,24}$/.test(v);
+    if (![s.raids, s.brisk, s.leaks, s.reserve, s.blocks].every(count) || s.reserve > 1e6) return false;
+    if (
+      s.wake !== null &&
+      (!s.wake || !count(s.wake.risk) || s.wake.risk >= TECH.length || !count(s.wake.home) || !Number.isFinite(s.wake.since))
+    )
+      return false;
+    if (![s.jams, s.faults, s.ops].every(Array.isArray) || s.ops.length > OPS) return false;
+    let last = null;
+    for (const row of s.ops) {
+      if (
+        !row ||
+        !count(row.no) ||
+        (last && row.no !== last.no + 1) ||
+        !Number.isFinite(row.time) ||
+        row.time < (last?.time ?? 0) ||
+        row.time > s.time ||
+        !OP_TYPES.includes(row.type) ||
+        (row.code !== undefined && !word(row.code)) ||
+        ["part", "from", "home", "homes", "a", "b", "cost", "risk"].some((k) => row[k] !== undefined && !count(row[k])) ||
+        (row.risk !== undefined && row.risk >= TECH.length)
+      )
+        return false;
+      last = row;
+    }
+    // What is jammed or broken now can be found again, so a doubtful entry
+    // is dropped instead of the whole game.
+    const there = (id) => game.nodes.has(id) || game.links.has(id);
+    s.jams = s.jams.filter(
+      (j) => j && there(j.part) && [j.from, j.count, j.peak].every(count) && [j.since, j.wait, j.calm].every(Number.isFinite),
+    );
+    s.faults = s.faults.filter(
+      (f) => f && word(f.code) && count(f.part) && Number.isFinite(f.since) && Array.isArray(f.homes) && f.homes.every(count),
+    );
+    return true;
   }
   function validOutside(game) {
     const per = game.perTown;
@@ -2753,7 +3573,7 @@ const Network = (() => {
       );
     }
     // After the lesson the player can dismantle either provider or change routes.
-    if (![t.local, t.base, t.trunk].every(count) || !elapsed(t.delivered, t.start)) return false;
+    if (![t.local, t.base, t.trunk].every((id) => id === undefined || count(id)) || !elapsed(t.delivered, t.start)) return false;
     const trial = t.trial;
     if (!trial) return homes.length === per + 1 || (gone.size > 0 && homes.length <= per + 1);
     return (
@@ -2902,11 +3722,15 @@ const Network = (() => {
       if (n.wanPort !== undefined && (n.kind !== "router" || n.wanPort !== true)) return null;
       if (n.kind === "firewall") n.optimized = state.security > 0;
       if (n.kind === "firewall" && !["monitor", "limit", "block"].includes(n.filterMode)) return null;
+      if (n.pool !== undefined && (n.kind !== "isp" || !count(n.pool) || n.pool > 253)) return null;
+      if (n.lease !== undefined && (n.kind !== "home" || !count(n.lease))) return null;
+      if (n.fixed !== undefined && (n.fixed !== true || hw.device(n))) return null;
       if (n.kind === "dns" && (!n.cache || ![n.cache.toy, n.cache.game].every(Number.isFinite))) return null;
       if (!Number.isSafeInteger(n.region) || n.region < 0 || n.region >= state.regions) return null;
       if (n.kind === "isp") {
-        if (oldProviders) assignISP(n, providers);
-        if ((n.asIndex !== n.region && n.asIndex !== -n.id) || providers.has(n.asIndex)) return null;
+        if (oldProviders) legacyISP(n, providers);
+        const shared = n.asIndex === OWN_AS || (n.asIndex === CONTRACT_AS && n.region < 2);
+        if (!shared && ((n.asIndex !== n.region && n.asIndex !== -n.id) || providers.has(n.asIndex))) return null;
         providers.add(n.asIndex);
       }
       const a = region(n.region);
@@ -2957,6 +3781,7 @@ const Network = (() => {
         else if (legacy) obsolete.add(e.id);
         else return null;
       }
+      if (e.standby !== undefined && (e.standby !== true || e.medium === "radio")) return null;
       for (const until of [e.txA, e.txB])
         if (until !== undefined && (!Number.isFinite(until) || until < 0 || until > state.time + 2))
           return null;
@@ -3020,6 +3845,7 @@ const Network = (() => {
       return null;
     const game = new Game(state);
     if (!validNight(state)) return null;
+    if (!validWatch(game)) return null;
     if (!validOutside(game)) return null;
     if (legacy) game.migratedLinks = obsolete.size;
     for (const n of state.nodes) {
@@ -3223,8 +4049,12 @@ const Network = (() => {
     restoreFlood(game);
     return game;
   }
-  function fresh(sandbox = false) {
-    const g = new Game(empty(sandbox));
+  // The seed decides the hills around the town and the planet it stands on.
+  // Without one the ground is flat, as in every town from before.
+  function fresh(sandbox = false, seed = undefined) {
+    const state = empty(sandbox);
+    if (seed !== undefined) state.seed = seed;
+    const g = new Game(state);
 
     const santa = g.add("santa", 400, 315, "toy", true);
     const router = g.add("router", 600, 427, null, true);
@@ -3246,6 +4076,8 @@ const Network = (() => {
     HAZARDS,
     ROUTING,
     WORKS,
+    BUSINESS,
+    OWN_AS,
     PLUGS,
     MOVING_FEE,
     asName,
@@ -3253,7 +4085,7 @@ const Network = (() => {
     AREA_W,
     AREA_H,
     HOMES_PER_AREA,
-    MAX_HOMES,
+    PACE,
     HOME_GAP,
     FIRST_HOMES,
     ALLOWANCE,
@@ -3262,9 +4094,17 @@ const Network = (() => {
     RUSH,
     COST,
     REWARD,
+    tariff,
     ISP_FEE,
     LATE,
     TIMEOUT,
+    WARNING,
+    FLOOD_TIME,
+    POOL,
+    POOL_STEP,
+    RESERVE,
+    BLOCK,
+    BLOCK_PRICE,
     RATE_WINDOW,
     X,
     Y,

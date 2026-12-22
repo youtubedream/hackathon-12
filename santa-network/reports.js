@@ -5,6 +5,7 @@ const Reports = (() => {
   const status = {
     unwired: "未接続",
     tls: "TLS 待ち",
+    address: "IP 待ち",
     dns: "名前解決中",
     unreachable: "経路なし",
     late: "遅延",
@@ -182,7 +183,7 @@ const Reports = (() => {
       <p>${problem.action}</p>${jump}</div>
       <div class="pathInfo">${icon(secured ? "lock-keyhole" : "mail")}
         ${secured ? "HTTPS（TLS）" : "HTTP"}${h.https ? " ・ HTTPS 指定" : ""}
-        <span>${test.areas.length ? "ISP 経由" : ""}</span>
+        <span>${test.areas.length ? "PoP 経由" : ""}</span>
       </div>${dns}
       <div class="probeNetwork">
         <b>家　${g.address(h)}</b>

@@ -7,7 +7,7 @@
 |対象|参照した GUI と場面|ここでの採用範囲|
 |---|---|---|
 |初期配置と余白|[Mini Metro 0:35](https://www.youtube.com/watch?v=-AhFCE_SHt0&t=35s) ・ [Railbound 1:31](https://www.youtube.com/watch?v=5f3Gz0V8u8c&t=91s)|中心に3つの記号。左からサンタ、ルーター、家。縦長の画面ではこの順を上から下に読む。タイトル帯を置かない。|
-|地形と路線色|[Mini Metro 1:18](https://www.youtube.com/watch?v=7xXWgC4taoQ&t=78s) ・ [Mini Motorways 5:05](https://www.youtube.com/watch?v=GKqlRgPVmM4&t=305s)|川と林の彩度を抑える。赤と青は専門、黄は地域内の幹線。交差部には白い縁を付ける。|
+|地形と路線色|[Mini Metro 1:18](https://www.youtube.com/watch?v=7xXWgC4taoQ&t=78s) ・ [Mini Motorways 5:05](https://www.youtube.com/watch?v=GKqlRgPVmM4&t=305s)|川・湖・森は世界ごとに作り、彩度を抑える。赤と青は専門、黄は地域内の幹線。交差部には白い縁を付ける。|
 |初手の方向|[Mini Airways 1:42](https://www.youtube.com/watch?v=kvWxvbSKvTw&t=102s) ・ [Mini Motorways 1:06](https://www.youtube.com/watch?v=GKqlRgPVmM4&t=66s)|子供の家から拠点ルーターに向かう点線と矢印。家とサンタには別々の LAN 番号を表示。最初の1本がつながるまで時計を進めない。|
 |注文と接続状態|[Mini Metro 日本語実況 1:30](https://www.youtube.com/watch?v=7iA-HZKv9pI&t=90s) ・ [Upload Labs 1:55](https://www.youtube.com/watch?v=lrWTS7Hzcq8&t=115s)|家のそばに希望品を図形で示す。色だけに頼らず、未接続の破線、経路なしの感嘆符を使う。|
 |回線の予告と確定|[Transport Fever 2 日本語実況 2:57](https://www.youtube.com/watch?v=JiDdROQVnRc&t=177s) ・ [Rail Route 5:34](https://www.youtube.com/watch?v=qLpnsUsQAQA&t=334s)|候補を強調し、確定と同じ折れ線を仮表示。端点はドラッグまたは2点選択。接続後は実線に変わる。|
@@ -23,7 +23,7 @@
 
 |対象|参照した GUI と場面|ここでの採用範囲|
 |---|---|---|
-|残高と収入|[Upload Labs 日本語実況 0:59](https://www.youtube.com/watch?v=VBngzA-lh90&t=59s) ・ [Antimatter Dimensions 1:28:36](https://www.youtube.com/watch?v=9u3eTWJpQ78&t=5316s)|左上に所持ポイントを最大の数字で置く。単位と秒間収入を小さくし、増減は短く表示する。|
+|残高と収入|[Upload Labs 日本語実況 0:59](https://www.youtube.com/watch?v=VBngzA-lh90&t=59s) ・ [Antimatter Dimensions 1:28:36](https://www.youtube.com/watch?v=9u3eTWJpQ78&t=5316s)|左上に残高を最大の数字で置く。単位と秒間収入を小さくし、増減は短く表示する。|
 |配達数、評判、対策数|[Bloons TD 6 2:39](https://www.youtube.com/watch?v=fIVF0P-KUE8&t=159s)|残高の下に図形と数だけを並べる。押すと内訳を確認できる。|
 |時間操作とメニュー|[Infinitode 2 7:36](https://www.youtube.com/watch?v=nGqBKtQOlv8&t=456s) ・ [Mini Motorways 5:05](https://www.youtube.com/watch?v=GKqlRgPVmM4&t=305s)|右上に再生・停止、倍率、メニュー。時間を止めても地図上で建設できる。|
 |次の家の進捗|[Antimatter Dimensions 5:41](https://www.youtube.com/watch?v=9u3eTWJpQ78&t=341s) ・ [Revolution Idle 日本語実況 1:38](https://www.youtube.com/watch?v=Vn0Vtvvn0a8&t=98s)|次の目標は細い目盛りと件数で表示する。目盛りが多い段階では連続した棒にする。|
@@ -46,7 +46,7 @@
 |専門の切り替えと家の接続先|[Mindustry 6:05](https://www.youtube.com/watch?v=qTdAqS6dPb0&t=365s) ・ [The Battle of Polytopia 2:10](https://www.youtube.com/watch?v=b8XxZ-rHL9U&t=130s)|下端の専用欄でサンタの専門と家の接続先を選ぶ。ある専門の最後のサンタを変更するときは、受付が止まる家の数と確定操作をその場に出す。|
 |研究ツリーの配置|[The Battle of Polytopia 0:43](https://www.youtube.com/watch?v=b8XxZ-rHL9U&t=43s) ・ [Nodebuster 6:20](https://www.youtube.com/watch?v=EVW3OvXP_d0&t=380s) ・ [Factorio Research](https://wiki.factorio.com/Research)|下の IP から左に経路制御、右にセキュリティを伸ばす。通信の規格ではない建設の2つは、上に離して置く。四角と丸で系統を、塗りとチェック、価格、鍵で導入状況を区別する。|
 |研究の前提と枝の移動|[The Battle of Polytopia 1:19](https://www.youtube.com/watch?v=b8XxZ-rHL9U&t=79s) ・ [Nodebuster 12:39](https://www.youtube.com/watch?v=EVW3OvXP_d0&t=759s)|未解放の技術も選択でき、前提名を押すと一つ手前の技術へ戻る。次に買える技術までの線に流れを付ける。|
-|研究内容と購入|[Nodebuster 12:39](https://www.youtube.com/watch?v=EVW3OvXP_d0&t=759s) ・ [Civilization VI 2:30](https://www.youtube.com/watch?v=BdHcm_9C30Y&t=150s)|選んだ技術の関連年と効果、所持ポイント、導入費用か不足額を同時に読めるようにする。対策には需要の倍率も添える。|
+|研究内容と購入|[Nodebuster 12:39](https://www.youtube.com/watch?v=EVW3OvXP_d0&t=759s) ・ [Civilization VI 2:30](https://www.youtube.com/watch?v=BdHcm_9C30Y&t=150s)|選んだ技術の関連年と効果、残高、導入費用か不足額を同時に読めるようにする。対策には需要の倍率も添える。|
 |研究効果の実演|[Factorio 開発記事 The Simulation](https://factorio.com/blog/post/fff-361)|技術を選ぶと地図と同じ記号で手紙の動きを実演する。たとえば OSPF なら混雑した上の経路を避けて下の回線を通る。表示中に本編の時間は進まない。|
 |配送状況の内訳|[Factorio Production statistics](https://wiki.factorio.com/Production_statistics) ・ [Upload Labs 日本語実況 0:59](https://www.youtube.com/watch?v=VBngzA-lh90&t=59s)|プレイ中は要約だけを置き、残高や実績の選択で件数、処理速度、混雑、損失を確認する。|
 |通信量のグラフと絞り込み|[Factorio の時間軸と品目の選択](https://wiki.factorio.com/Production_statistics#Filtering_the_graph)|P キーまたは残高で開き、1分・10分・1時間と希望品を指定する。送った手紙と戻ったプレゼントの推移は破線と実線で示し、位置を選ぶと内訳を読める。|

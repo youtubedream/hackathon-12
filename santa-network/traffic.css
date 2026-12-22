@@ -467,7 +467,22 @@ main:has(> #trafficLog.expanded) > :not(#map, #trafficLog) { visibility: hidden;
 }
 @media (max-width: 639px) {
   #trafficLog.expanded .trafficBar { flex-wrap: wrap; gap: 5px; padding-left: 9px; }
-  #trafficLog.expanded #trafficSearchBox { order: 1; width: 100%; margin: 0 9px 6px 0; }
+  /* Nothing in the bar may come and go: the lines below would jump. */
+  #trafficLog.expanded #resizeLog { margin-left: auto; }
+  #trafficLog.expanded #trafficSearchBox { order: 1; flex: 1 0 calc(100% - 135px); width: auto; margin: 0 0 6px; }
+  #trafficLog.expanded #trafficFilter { order: 2; height: 35px; margin: 0 9px 6px 0; }
+  #trafficLog.expanded #latest {
+    position: absolute;
+    right: 12px;
+    bottom: 40px;
+    z-index: 2;
+    height: 38px;
+    padding: 0 14px;
+    border-radius: 19px;
+    background: var(--console-active);
+    color: #fff;
+    box-shadow: 0 2px 10px #0008;
+  }
   #trafficLog.expanded #trafficSearch { font-size: 16px; height: 33px; }
   #trafficSearch::placeholder { font-size: 13px; }
   .trafficKeys { display: none; }

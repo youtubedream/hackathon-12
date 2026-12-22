@@ -420,6 +420,9 @@ dialog[data-view="security"] {
 #modal .works {
   --tone: #a66a00;
 }
+#modal .business {
+  --tone: #0b6f8c;
+}
 .techRails path {
   fill: none;
   vector-effect: non-scaling-stroke;
@@ -483,7 +486,11 @@ dialog[data-view="security"] {
   left: 61%;
 }
 .arm.works {
-  left: 50%;
+  left: 64.7%;
+  top: 1.5%;
+}
+.arm.business {
+  left: 35.3%;
   top: 1.5%;
 }
 .arm .icon {
@@ -630,16 +637,16 @@ dialog[data-view="security"] {
   left: auto;
   right: calc(100% + 0.96em);
 }
-.techNode.works .medal {
+.techNode.works .medal,
+.techNode.business .medal {
   border-radius: 34% 34% 26% 26%;
 }
-.techNode[data-tech="works-0"] .techName {
-  align-items: flex-end;
-  left: auto;
-  right: calc(100% + 0.7em);
-}
-.techNode[data-tech="works-1"] .techName {
-  left: calc(100% + 0.7em);
+.techNode:is(.works, .business) .techName {
+  left: 50%;
+  top: calc(100% + 0.35em);
+  transform: translateX(-50%);
+  align-items: center;
+  min-height: 0;
 }
 .techNode.origin .techName {
   left: 50%;
@@ -671,9 +678,10 @@ dialog[data-view="security"] {
     transform: scale(1.2);
   }
 }
+/* Between the names of the upper row and IP, which it must not cover. */
 #techInfo {
   position: absolute;
-  top: 50.6%;
+  top: 55%;
   left: 50%;
   transform: translate(-50%, -50%);
   width: min(38vw, 59dvh, 570px);
@@ -687,10 +695,10 @@ dialog[data-view="security"] {
 }
 .lesson {
   display: block;
-  width: min(87%, 44dvh, 390px);
+  width: min(82%, 34dvh, 390px);
   height: auto;
   overflow: visible;
-  margin-bottom: clamp(9px, 1.4vh, 24px);
+  margin-bottom: clamp(4px, 0.8vh, 20px);
 }
 .lesson .specimen {
   offset-rotate: 0deg;
@@ -732,9 +740,9 @@ dialog[data-view="security"] {
   }
 }
 #techInfo h3 {
-  font-size: clamp(24px, min(3.25vw, 5.45dvh), 55px);
+  font-size: clamp(24px, min(3vw, 4.7dvh), 55px);
   font-weight: 825;
-  line-height: 1.32;
+  line-height: 1.25;
   letter-spacing: 0.01em;
 }
 #techInfo p {
@@ -859,6 +867,11 @@ dialog[data-view="security"] {
       0 0 0 9px var(--paper);
   }
 }
+@media (max-height: 860px) and (orientation: landscape) {
+  #techInfo .holdHint {
+    display: none;
+  }
+}
 @media (max-height: 542px) and (orientation: landscape) {
   dialog[data-view="security"] {
     --disc: clamp(35px, 9.2dvh, 47px);
@@ -892,18 +905,21 @@ dialog[data-view="security"] {
     height: 24px;
   }
   .arm {
-    font-size: clamp(10.5px, 1.47vw, 13px);
+    font-size: clamp(9.6px, 1.47vw, 13px);
+  }
+  .arm:is(.works, .business) {
+    top: -2%;
   }
   #techInfo {
-    font-size: 12px;
-    width: 46vw;
+    font-size: 11.5px;
+    width: 48vw;
   }
   #techInfo .lesson {
-    width: 42dvh;
-    margin-bottom: 4px;
+    width: 30dvh;
+    margin-bottom: 1px;
   }
   #techInfo h3 {
-    font-size: 23px;
+    font-size: 18px;
   }
   #techInfo p {
     line-height: 1.3;
@@ -913,8 +929,8 @@ dialog[data-view="security"] {
     margin-top: 3px;
   }
   #techInfo :is(.invest, .prerequisite, .researched) {
-    margin-top: 8px;
-    min-height: 34px;
+    margin-top: 5px;
+    min-height: 32px;
   }
   .techNode.origin .techName {
     top: calc(100% + 0.16em);
@@ -997,27 +1013,30 @@ dialog[data-view="security"] {
     top: -4px;
   }
   .arm.routing {
-    left: 24%;
+    left: 20%;
   }
   .arm.security {
-    left: 76%;
+    left: 80%;
   }
   .arm.works {
-    left: 48.4%;
-    top: 9%;
+    left: 50%;
+    top: -4px;
   }
-  .techNode.works {
+  /* The column in the middle has no room for a second heading. */
+  .arm.business {
+    display: none;
+  }
+  .techNode:is(.works, .business) {
     transform: translate(-50%, -50%) scale(0.86);
   }
-  .techNode.works .techName {
-    left: 50% !important;
-    right: auto !important;
-    top: calc(100% + 8px);
-    transform: translateX(-50%);
-    align-items: center !important;
-    min-height: 0;
+  .techNode:is(.works, .business) .techName {
+    top: calc(100% + 4px);
     padding: 0 2px 3px;
     background: var(--paper);
+  }
+  /* The tick already says that it is known. */
+  .techNode:is(.works, .business) small {
+    display: none;
   }
   .arm > span {
     font-size: 0.86em;
@@ -1050,10 +1069,10 @@ dialog[data-view="security"] {
 @media (max-width: 665px) and (orientation: portrait) and (max-height: 696px) {
   dialog[data-view="security"] {
     --map-h: 51.8dvh;
-    --top-gap: max(58px, env(safe-area-inset-top));
+    --top-gap: max(55px, env(safe-area-inset-top));
   }
   #techInfo .lesson {
-    width: 23dvh;
+    width: 15dvh;
     margin-bottom: 3px;
   }
   #techInfo {
@@ -1069,8 +1088,20 @@ dialog[data-view="security"] {
   #techInfo .demand {
     margin-top: 2px;
   }
-  .arm {
+  .arm,
+  .arm.works {
     top: -7px;
+  }
+  .researchBalance {
+    top: max(8px, env(safe-area-inset-top));
+    font-size: 24px;
+  }
+  .researchExit {
+    top: max(1px, env(safe-area-inset-top));
+  }
+  /* No room between the four: the price is in the text below. */
+  .techNode:is(.works, .business) .techCost {
+    display: none;
   }
   .techNode.routing .techName {
     left: calc(100% + 10px);

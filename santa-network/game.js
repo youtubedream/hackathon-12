@@ -19,7 +19,7 @@ const {
 } = Network;
 const tools = [
   ["select", "mouse-pointer-2", "選択", "設備や回線を選択して設定"],
-  ["link", "wire", "回線", "2点を選択して接続　5 pt"],
+  ["link", "wire", "回線", "2点を選択して接続　5 yen"],
   ["router", "hammer", "設備", "ルーターなどの設備を選んで置く"],
   ["santa", "santa", "サンタ", "専門を選択"],
   ["erase", "eraser", "撤去", "設備や回線を長押しで撤去"],
@@ -79,7 +79,9 @@ let panButton = read(".panButton", "middle") === "left" ? "left" : "middle";
 if (!Number.isSafeInteger(best) || best < 0) best = 0;
 const mode = read(".mode", false) === true;
 const saved = restored(mode);
-let game = saved || Network.fresh(mode);
+// The seed of the hills and of the planet. The same number gives the same world.
+const randomSeed = () => 1 + Math.floor(Math.random() * 999);
+let game = saved || Network.fresh(mode, randomSeed());
 let s = game.s,
   board = new Board(game);
 const previousSpeed = read(".speed", 1);
@@ -156,7 +158,9 @@ async function playSound(id) {
   voice.start();
 }
 function save() {
+  Realm.settle();
   write(bank(s.sandbox), { ...s, events: [] });
+  write(".world" + bank(s.sandbox), Realm.save());
   write(".mode", s.sandbox);
   write(".speed", prior);
 }
@@ -167,10 +171,12 @@ function clearNotice() {
 function notice(text, error = false) {
   clearNotice();
   $("notice").className = error ? "error" : "";
-  $("notice").innerHTML = icon(error ? "circle-alert" : "circle-check") + text;
+  $("notice").innerHTML = icon(error ? "circle-alert" : "circle-check") + `<span>${text}</span>`;
   timer = setTimeout(() => $("notice").replaceChildren(), 2600);
 }
-const money = (n) => (s.sandbox || !n ? "無料" : n + " pt");
+// In words for labels that are read aloud, as a tag for the eye.
+const money = (n) => (s.sandbox || !n ? "無料" : Units.words(n));
+const priceTag = (n) => (s.sandbox || !n ? "無料" : Units.yen(n));
 const setText = (id, text) => {
   if ($(id).textContent !== String(text)) $(id).textContent = text;
 };
@@ -182,6 +188,8 @@ const riskNow = () =>
 const atRisk = () => (s.announced && game.defense(s.risk, s.warningHome).status !== "blocked") || !!riskNow();
 const specialist = () => game.unlocked("specialization");
 const available = () => Object.keys(devices).filter((k) => hw.allowed(s, k));
+// The one part that is shown before it can be used, with what it needs.
+const lockedPart = () => (game.unlocked("research") && !hw.allowed(s, "isp") && !game.teachingISP() ? "isp" : "");
 const toolOpen = (id) =>
   id === "santa"
     ? specialist()
@@ -202,25 +210,33 @@ function compact(n) {
       ? format(Math.floor(n / 1000) / 10) + "万"
       : format(Math.floor(n / 1e7) / 10) + "億";
 }
+let purseFlash = null;
 function updatePoints() {
-  const next = s.points;
-  $("income").hidden = !advanced() || s.sandbox;
-  if (!$("income").hidden) setText("income", "+" + game.rate().toFixed(1) + " /秒");
+  // The speed of delivery and the balance are two things. Building something
+  // lowers the balance and leaves the speed alone.
+  const speedNow = Realm.net ? Realm.net.pps() : game.pps(),
+    [pace, step] = Units.scale(speedNow);
+  setText("pps", pace);
+  setText("ppsUnit", step + "PPS");
+  const wallet = document.querySelector(".wallet");
+  wallet.title = "1秒あたりに届けたプレゼント（直近30秒）";
+  wallet.setAttribute("aria-label", "配送速度 " + Units.pps(speedNow) + "　配送状況を表示");
+  const next = Realm.practice ? Math.floor(Realm.net.s.money) : s.points;
   if (shownPoints === next) return;
-  const value = document.querySelector(".wallet");
+  const value = $("purse");
   if (shownPoints !== null && !s.sandbox && !reduced.matches) {
     const f = $("points");
-    f.getAnimations().forEach((a) => a.cancel());
-    f.animate([{ color: next > shownPoints ? "#008662" : "#de4434" }, { color: "#263944" }], {
+    // Asking the page for running animations would lay out the whole map.
+    purseFlash?.cancel();
+    purseFlash = f.animate([{ color: next > shownPoints ? "#008662" : "#de4434" }, { color: "#263944" }], {
       duration: 400,
     });
   }
   shownPoints = next;
-  setText("points", s.sandbox ? "∞" : compact(next));
-  value.classList.toggle("compact", next >= 1000);
-  value.classList.toggle("overflow", next >= 10000);
-  value.title = s.sandbox ? "サンドボックス" : format(next) + " pt　配送状況を表示";
-  value.setAttribute("aria-label", s.sandbox ? "所持ポイント 無制限" : "所持ポイント " + next + " pt");
+  setText("points", s.sandbox ? "∞" : Units.held(next));
+  setText("pointsUnit", s.sandbox ? "" : "yen");
+  value.title = s.sandbox ? "サンドボックス" : "残高 " + format(next) + " yen";
+  value.setAttribute("aria-label", s.sandbox ? "残高 無制限" : "残高 " + Units.held(next) + " yen");
 }
 const isDevice = (kind) => Object.hasOwn(devices, kind);
 const building = () => isDevice(tool) || tool === "santa" || tool === "move";
@@ -242,7 +258,8 @@ function updateHardware() {
   category.setAttribute("aria-expanded", hardwareOpen);
   if (!hardwareOpen) return;
   const kinds = available();
-  const signature = kinds.map((k) => k + game.price(k)).join("/");
+  const locked = lockedPart();
+  const signature = kinds.map((k) => k + game.price(k)).join("/") + locked;
   const list = $("deviceList");
   if (deviceKey !== signature) {
     deviceKey = signature;
@@ -251,9 +268,15 @@ function updateHardware() {
         const spec = devices[k],
           cost = money(game.price(k));
         return `<div class="ware"><button data-device="${k}" aria-label="${spec.label}　${cost}">
-        ${icon(spec.icon)}<span>${spec.label}<small>${cost}</small></span></button>${aboutButton(k, spec.label)}</div>`;
+        ${icon(spec.icon)}<span>${spec.label}<small>${priceTag(game.price(k))}</small></span></button>${aboutButton(k, spec.label)}</div>`;
       })
       .join("");
+    if (locked)
+      list.insertAdjacentHTML(
+        "beforeend",
+        `<div class="ware locked"><button data-research="business-0" aria-label="${devices[locked].label}　研究「ISPになる」が必要">
+        ${icon(devices[locked].icon)}<span>${devices[locked].label}<small>${icon("lock")}ISPになる</small></span></button>${aboutButton(locked, devices[locked].label)}</div>`,
+      );
     list.style.setProperty("--cols", list.children.length > 8 ? 5 : Math.min(4, list.children.length));
     deviceHint();
   }
@@ -340,7 +363,7 @@ function updateTools() {
           label = devices[picked].label;
         }
         const cost = id === "router" ? picked && game.price(picked) : id === "link" ? COST.link : id === "santa" ? game.price(id) : 0;
-        const price = cost && !s.sandbox ? '<b class="price">' + cost + "</b>" : "";
+        const price = cost && !s.sandbox ? '<b class="price">' + Units.yen(cost) + "</b>" : "";
         const badge = id === "santa" && tool === "santa" ? icon(chosen, "selected-job " + chosen) : "";
         return `<button class="tool" data-tool="${id}" aria-label="${label}${cost ? "　" + money(cost) : ""}" title="${desc}（${i + 1}）" ${id === "santa" ? 'aria-controls="specialties"' : id === "router" ? 'aria-controls="hardware"' : ""}>
         <kbd>${i + 1}</kbd><span class="token">${icon(ic)}${badge}</span>
@@ -353,7 +376,7 @@ function updateTools() {
       .map(
         (k) => `<div class="ware"><button data-build="${k}" aria-label="${jobName(k)}サンタ　${money(game.price("santa"))}">
       <span class="portrait">${icon("santa")}${icon(k, "specialty " + k)}</span>
-      <span>${jobName(k)}<small>${money(game.price("santa"))}</small></span>
+      <span>${jobName(k)}<small>${priceTag(game.price("santa"))}</small></span>
     </button>${aboutButton("santa", jobName(k) + "サンタ")}</div>`,
       )
       .join("");
@@ -399,9 +422,9 @@ function townOffer() {
   s.outside.seen = true;
   $("townGuide").classList.add("lit");
   const offer = $("townOffer");
-  offer.querySelector(".townPrices").innerHTML = `<div><b>初回の合計</b><b>${townPrice} pt</b></div>
-    <small>契約 ${Network.ISP_FEE} pt ＋ 回線 ${COST.link} pt × 2本</small>
-    <div>同じ町での追加<b>1軒 ${COST.link} pt</b></div>`;
+  offer.querySelector(".townPrices").innerHTML = `<div><b>初回の合計</b><b>${Units.yen(townPrice)}</b></div>
+    <small>契約 ${Units.yen(Network.ISP_FEE)} ＋ 回線 ${Units.yen(COST.link)} × 2本</small>
+    <div>同じ町での追加<b>1軒 ${Units.yen(COST.link)}</b></div>`;
   offer.hidden = false;
   clearNotice();
   hud();
@@ -441,9 +464,9 @@ function updateGoal() {
   if (!$("townOffer").hidden) {
     const sign = $("townOffer").querySelector(".townSign");
     sign.disabled = !game.canPay(townPrice);
-    sign.textContent = sign.disabled
-      ? `あと ${townPrice - s.points} pt ・ ほかの家の配達で貯めよう`
-      : `ISP と契約する　${Network.ISP_FEE} pt`;
+    sign.innerHTML = sign.disabled
+      ? `あと ${Units.yen(townPrice - s.points)} ・ ほかの家の配達で貯めよう`
+      : `ISP と契約する　${Units.yen(Network.ISP_FEE)}`;
   }
   if (game.teachingISP() || (t?.trial && t.trial.delivered === undefined)) {
     const pending = game.ispWires().length;
@@ -455,41 +478,52 @@ function updateGoal() {
         : t.phase === "wiring"
           ? pending
             ? `点線に沿って接続　残り${pending}本`
-            : "町の外へ配達中"
+            : "新しい町へ配達中"
           : "町外の2軒目　ヒント";
     setText("goaltext", label);
     bar.dataset.act = "town";
+    delete bar.dataset.focus;
     bar.classList.remove("scheduled", "achieved", "full");
     bar.title = "町外配送の案内を開く";
     bar.setAttribute("aria-label", label + "。町外配送の案内を開く");
     goalKey = "";
     return;
   }
-  if (bar.dataset.act !== "stats") {
-    bar.dataset.act = "stats";
-    bar.title = "次の家までの配達数";
-    bar.classList.remove("achieved");
-  }
-  const { done, total, n, remaining: gap, full } = game.growth();
+  const { done, total, n, remaining: gap } = game.growth();
   const remaining = t?.phase === "done" && !t.trial ? 0 : gap;
   const delay = remaining === 0 && s.nextHome > s.time ? Math.ceil(s.nextHome - s.time) : 0;
-  const stuck = !full && !remaining && !delay && !!game.unsettled();
-  bar.classList.toggle("full", full || stuck);
-  if (full) {
-    if (goalKey === "full") return;
-    goalKey = "full";
-    bar.classList.remove("scheduled");
-    setText("goaltext", s.cleared || s.sandbox ? n + " 軒の町に配達中" : "家はこれで全部");
-    bar.setAttribute("aria-label", $("goaltext").textContent);
+  // The presents are there and still nobody comes: say why, and lead there.
+  const held = remaining || delay ? "" : game.held();
+  const lone = held && held !== "late" ? game.unsettled() : null;
+  const spot = held === "address" ? game.gatewayOf(lone) || lone : lone || (held && game.bottleneck());
+  bar.classList.toggle("full", !!held);
+  if (held) {
+    // With every late letter on the road there is no single spot to show.
+    if (spot) {
+      bar.dataset.focus = spot.id;
+      bar.removeAttribute("data-act");
+    } else {
+      bar.dataset.act = "stats";
+      delete bar.dataset.focus;
+    }
+    if (goalKey === held) return;
+    goalKey = held;
+    bar.classList.remove("scheduled", "achieved");
+    const [label, tip] = {
+      late: ["混んだ所を強化すると、次の家へ", "混んでいる所を見る"],
+      address: ["IP を増やすと、次の家へ", "IP が足りない PoP を見る"],
+      line: [n < Network.PACE ? "家を全部つなぐと、次の町へ" : "この家をつなぐと、次の家へ", "つながっていない家を見る"],
+    }[held];
+    setText("goaltext", label);
+    bar.title = tip;
+    bar.setAttribute("aria-label", $("goaltext").textContent + "。" + bar.title);
     return;
   }
-  if (stuck) {
-    if (goalKey === "stuck") return;
-    goalKey = "stuck";
-    bar.classList.remove("scheduled");
-    setText("goaltext", "家を全部つなぐと、次の町へ");
-    bar.setAttribute("aria-label", $("goaltext").textContent);
-    return;
+  if (bar.dataset.act !== "stats" || ["line", "late", "address"].includes(goalKey)) {
+    bar.dataset.act = "stats";
+    delete bar.dataset.focus;
+    bar.title = "次の家までの配達数";
+    bar.classList.remove("achieved");
   }
   const key = [done, total, delay, n].join("/");
   if (goalKey === key) return;
@@ -515,10 +549,11 @@ function updateGoal() {
 }
 function hud() {
   updatePoints();
-  setText("score", compact(s.delivered));
+  const total = Realm.net ? Realm.net.s.delivered : s.delivered;
+  setText("score", compact(total));
   setText("rep", s.sandbox ? "—" : s.rep);
   setText("level", s.security);
-  $("deliveries").setAttribute("aria-label", "配達数 " + s.delivered);
+  $("deliveries").setAttribute("aria-label", "配達数 " + total);
   $("reputation").setAttribute("aria-label", s.sandbox ? "評判の制限なし" : "評判 " + s.rep);
   $("security").setAttribute("aria-label", "セキュリティ Lv. " + s.security);
   $("security").hidden = s.security === 0 && !atRisk();
@@ -538,11 +573,13 @@ function hud() {
     toggle.title = (current ? "一時停止" : "再生") + "（Space）";
     toggle.setAttribute("aria-label", current ? "一時停止" : "再生");
   }
-  if (pace.dataset.factor !== String(prior)) {
-    pace.dataset.factor = String(prior);
-    pace.innerHTML = prior + "<span>×</span>";
-    pace.classList.toggle("fast", prior > 1);
-    pace.setAttribute("aria-label", "ゲーム速度 " + prior + "倍");
+  const factor = Alarm.slow() ? 0.25 : prior;
+  if (pace.dataset.factor !== String(factor)) {
+    pace.dataset.factor = String(factor);
+    pace.innerHTML = factor + "<span>×</span>";
+    pace.classList.toggle("fast", factor > 1);
+    pace.classList.toggle("slow", factor < 1);
+    pace.setAttribute("aria-label", "ゲーム速度 " + factor + "倍");
   }
   setText(
     "modeTag",
@@ -570,24 +607,12 @@ function hud() {
               ? "つなぐ相手を押す"
               : "";
   setText("hint", instruction);
-  const risk = $("risk");
-  risk.hidden = !atRisk() || !!modal || !!pick || shelf || hardwareOpen || tool !== "select";
-  if (!risk.hidden) {
-    const ongoing = riskNow();
-    const type = ongoing?.risk ?? s.risk;
-    const label =
-      "悪い子・" +
-      ["DoS", "盗み見", "すり替え", "偽の宛先", "DDoS"][type] +
-      (ongoing ? "　残り" : "　あと") +
-      Math.ceil((ongoing?.until ?? s.nextRisk) - s.time) +
-      "秒";
-    risk.title = HAZARDS[type] + "　守り方を見る";
-    if (risk.dataset.label !== label) {
-      risk.dataset.label = label;
-      risk.innerHTML = icon("shield-alert") + label;
-    }
-  }
+  Alarm.hud();
+  TrafficLog.renderOps();
+  Center.refresh();
+  Jams.refresh();
   Atlas.badge();
+  Realm.render();
   Coach.update();
   Debug?.update();
 }
@@ -610,6 +635,7 @@ function resetSelection() {
 function setTool(v) {
   shelf = false;
   hardwareOpen = false;
+  if (v !== "select") Center.close();
   if (Dismantle.holding) stopGesture();
   resetSelection();
   tool = v;
@@ -681,7 +707,7 @@ function handleEvents() {
     } else if (e.type === "floodOver") {
       notice(
         e.bonus
-          ? `悪い子をしのいだ！　${e.filtered} 通を捨てた　+${e.bonus} pt`
+          ? `悪い子をしのいだ！　${e.filtered} 通を捨てた　${Units.yen(e.bonus, "+")}`
           : `悪い子が去った。にせの手紙 ${e.rejected} 通がサンタに届いた`,
       );
       if (e.bonus) playSound("improve");
@@ -691,8 +717,11 @@ function handleEvents() {
       save();
       playSound("improve");
       show("dawn");
+    } else if (e.type === "calm") {
+      Alarm.over(e);
     } else if (e.type === "incident") {
-      notice(e.text, true);
+      // The card at the top already speaks of a flood.
+      if (e.risk !== 0 && e.risk !== 4) notice(e.text, true);
       playSound("warn");
     }
   }
@@ -713,11 +742,14 @@ function stopGesture() {
   board.clearPreview();
 }
 function run() {
+  game.observer = Care.watch;
   TrafficLog.reset();
   board.onTransform = () => {
     if (pick) Inspection.position();
     if (Dismantle.subject) Dismantle.place();
+    Jams.refresh();
   };
+  Realm.load(read(".world" + bank(s.sandbox), null));
   setTool("select");
   board.focusWiring();
   if (s.ended) show("over");
@@ -746,7 +778,11 @@ function run() {
     if (!document.hidden && !modal && gesture?.moved && gesture.start) scrollWire(now, elapsed);
     const moving = board.animate(now);
     if (!wasHolding && !modal && !s.ended && !s.opening && speed && !document.hidden) {
-      debt += elapsed * speed;
+      const rate = Alarm.rate();
+      Realm.advance(elapsed * rate);
+      // Nobody moves in while the player is away looking at the globe.
+      game.away = Globe.open;
+      debt += elapsed * rate;
       while (debt >= DT) {
         game.tick();
         debt -= DT;
@@ -758,7 +794,7 @@ function run() {
       hud();
       if (pick) Inspection.values();
       Dismantle.refresh();
-      if (Night.offer && s.gift && !modal && !gesture && !src && !pick && !paletteDrag && tool === "select" && !shelf && !hardwareOpen)
+      if (Night.offer && s.gift && !Alarm.shown && !modal && !gesture && !src && !pick && !paletteDrag && tool === "select" && !shelf && !hardwareOpen)
         show("gift");
       poll = now;
     }
@@ -774,6 +810,8 @@ function run() {
     updateTools();
     if (pick) Inspection.position(true);
     if (modal === "over") Results.center();
+    Realm.render(true);
+    Globe.refresh();
   }
   window.addEventListener("resize", syncViewport);
   window.addEventListener("pageshow", syncViewport);
@@ -803,8 +841,11 @@ function stats(over = false) {
   const byJob = (key) => homes.filter((n) => n.job === key).length;
   const gap = game.growth().remaining;
   const playing = over ? "今回の配達" : "配達成功";
+  const held = gap ? "" : game.held();
   const next = game.teachingISP()
     ? "町外の初配達後"
+    : held
+      ? { late: "混雑がほどけたら", address: "IP を増やしたら", line: "家をつないだら" }[held]
     : gap && !(s.outside?.phase === "done" && !s.outside.trial)
       ? "あと " + format(gap) + " 件"
       : Math.max(0, Math.ceil(s.nextHome - s.time)) + " 秒後";
@@ -824,9 +865,9 @@ function stats(over = false) {
       ${row("往復の平均", s.delivered ? game.averageResponse().toFixed(1) + " 秒" : "—")}
       ${s.routing >= 4 ? row("迂回成功", format(s.recovered) + " 件") : ""}
       ${row("希望別の軒数", icon("toy", "toy") + " " + byJob("toy") + "　" + icon("game", "game") + " " + byJob("game"))}
-      ${!over && !s.guide && !game.growth().full ? row("次の家まで", next) : ""}
+      ${!over && !s.guide ? row("次の家まで", next) : ""}
       ${row("送信した手紙", format(s.requests) + " 通")}
-      ${s.sandbox ? "" : row("配達収入（直近30秒）", "+" + game.rate().toFixed(1) + " pt / 秒")}
+      ${s.sandbox ? "" : row("配達収入（直近30秒）", `<span class="yen">+${game.rate().toFixed(1)} <abbr>yen</abbr></span> / 秒`)}
       ${row("遅延 / パケットロス", format(s.late) + " 件 / " + format(s.lost) + " 件")}
       ${s.sandbox ? "" : row("悪い子の被害 / 防いだ数", format(s.incidents) + " 件 / " + format(s.blocked) + " 件")}
       ${s.queries ? row("おぼえていた住所（DNS）", format(s.cacheHits) + " / " + format(s.queries) + " 件") : ""}
@@ -881,9 +922,10 @@ function show(type) {
       `<p>${
         second
           ? local
-            ? `新しい家から、同じ町の ISP ${local.id} に1本つなぎます。追加料金は ${COST.link} pt です。`
-            : "この町に ISP を置き直して、サンタ側の ISP につなぎます。"
-          : `家とこの町の ISP ${t.local}、サンタ側の ISP ${t.base} とルーターをそれぞれつなぎます。どちらからでも始められます。`
+            ? `新しい家から、同じ町の PoP ${local.id} に1本つなぎます。追加料金は ${Units.yen(COST.link)} です。` +
+              (game.reaches(local) ? "" : "この PoP からサンタへ続く線も要ります。")
+            : "この町に PoP を置き直して、サンタ側の PoP につなぎます。"
+          : `家とこの町の PoP ${t.local}、サンタ側の PoP ${t.base} とルーターをそれぞれつなぎます。どちらからでも始められます。同じ町に担当のサンタとルーターを置いて、家をそこへつないでもかまいません。`
       }</p>
       ${townRecord()}${button("close", "地図に戻る", "primary")}`;
   } else if (type === "gift") {
@@ -891,6 +933,8 @@ function show(type) {
     html = Night.gift();
   } else if (type === "dawn") {
     html = Night.dawn();
+  } else if (type === "world-result") {
+    html = Realm.result();
   } else if (type === "probe") {
     if (obj()?.id === s.outside?.trial?.id) game.trialHint();
     html = Reports.probe(game, obj());
@@ -918,7 +962,7 @@ function show(type) {
   const focus =
     type === "security"
       ? el.querySelector('[data-tech][aria-pressed="true"]')
-      : ["settings", "dawn", "gift"].includes(type)
+      : ["settings", "dawn", "gift", "world-result"].includes(type)
         ? el.querySelector(".continue")
         : type === "help" || type === "credits"
           ? el.querySelector("[data-topic]")
@@ -943,10 +987,11 @@ function closeModal() {
   modal = "";
   hud();
 }
-function restart(sandbox, resume = false) {
+function restart(sandbox, resume = false, seed = randomSeed()) {
   if (resume) save();
   const previous = resume ? restored(sandbox) : null;
-  loadGame(previous || Network.fresh(sandbox), previous && !previous.s.opening ? 0 : 1, 1);
+  const world = previous && read(".world" + bank(sandbox), null);
+  loadGame(previous || Network.fresh(sandbox, seed), previous && !previous.s.opening ? 0 : 1, 1, world);
   save();
 }
 // Trade places with the town kept from the earlier rules.
@@ -955,12 +1000,15 @@ function swapTown() {
     next = Network.restore(read(".old" + k, null));
   if (!next) return;
   save();
+  const world = read(".old.world" + k, null);
   write(".old" + k, read(k, null));
-  loadGame(next, 0, 1);
+  write(".old.world" + k, read(".world" + k, null));
+  loadGame(next, 0, 1, world);
   save();
 }
-function loadGame(next, pace, preferred) {
+function loadGame(next, pace, preferred, world = null) {
   stopGesture();
+  Globe.close();
   resetSelection();
   Results.reset();
   $("modal").close();
@@ -980,8 +1028,12 @@ function loadGame(next, pace, preferred) {
   goalKey = "";
   toolKey = "";
   deviceKey = "";
+  Center.close();
+  game.observer = Care.watch;
   Coach.reset();
   Night.reset();
+  Alarm.reset();
+  Realm.load(world);
   shelf = false;
   chosen = "toy";
   prior = preferred;
@@ -1011,7 +1063,7 @@ function action(act) {
       $("growth").focus({ preventScroll: true });
       break;
     case "town-sign":
-      if (!game.signISP()) return notice("境界付近に ISP を置く空き地が必要です", true);
+      if (!game.signISP()) return notice("境界付近に PoP を置く空き地が必要です", true);
       $("townOffer").hidden = true;
       setTool("select");
       finish("", 0, true, "build");
@@ -1022,8 +1074,7 @@ function action(act) {
       changeSpeed(speed ? 0 : prior);
       break;
     case "pace":
-      prior = prior === 1 ? 2 : prior === 2 ? 4 : 1;
-      changeSpeed(prior);
+      changeSpeed(Alarm.next());
       break;
 
     case "close":
@@ -1053,7 +1104,7 @@ function action(act) {
       show("confirm");
       break;
     case "retry":
-      restart(s.sandbox);
+      restart(s.sandbox, false, clamp(Math.round(Number($("seed")?.value)) || randomSeed(), 1, 999));
       break;
     case "job-confirm":
       if (n && changeTo) changeSpecialty(n, changeTo);
@@ -1082,11 +1133,15 @@ function action(act) {
       Atlas.toggle();
       break;
     case "orbit":
+      if (modal) closeModal();
       Atlas.close(true);
       Globe.launch();
       break;
     case "land":
       Globe.land();
+      break;
+    case "center":
+      Center.toggle();
       break;
     case "buy":
       Research.buy();
@@ -1147,6 +1202,11 @@ document.addEventListener("click", (e) => {
     for (const option of $("modal").querySelectorAll("[data-pan]"))
       option.setAttribute("aria-pressed", option.dataset.pan === panButton);
   } else if (d.act) action(d.act);
+  else if (d.offer) Remedy.press(d.offer);
+  else if (d.alarm) Alarm.press(d.alarm);
+  else if (d.center) Center.command(d.center);
+  else if (d.log) TrafficLog.open("ops", +d.log);
+  else if (d.autoIp) Remedy.automatic(+d.autoIp);
   else if (d.about) Inspection.explainKind(d.about, b);
   else if (d.gift) Night.take(d.gift);
   else if (d.tech) Research.choose(d.tech);
@@ -1165,25 +1225,17 @@ document.addEventListener("click", (e) => {
       finish("", 0, false);
       Inspection.open(wall);
     }
+  } else if (d.provider) {
+    const n = obj();
+    if (game.setProvider(n, d.provider === "own")) {
+      finish("", n.id, true, "cable");
+      Inspection.open(n);
+    }
   } else if (d.device) setTool(d.device);
   else if (d.goods || d.period || d.report) Reports.filter(game, d);
-  else if (d.jump) {
-    const h = game.nodes.get(Number(d.jump));
-    if (!h || s.ended) return;
-    menuChild = false;
-    closeModal();
-    setTool("select");
-    board.focusHome(h);
-    Inspection.open(h);
-  } else if (d.focus) {
-    const item = game.nodes.get(+d.focus) || game.links.get(+d.focus);
-    if (!item || s.ended) return;
-    menuChild = false;
-    closeModal();
-    setTool("select");
-    board.focusHome(mapAnchor(item));
-    Inspection.open(item);
-  } else if (d.fleet) {
+  else if (d.jump) jump(+d.jump);
+  else if (d.focus) jump(+d.focus);
+  else if (d.fleet) {
     Atlas.command(d.fleet);
   } else if (d.area !== undefined) {
     Atlas.visit(Number(d.area));
@@ -1191,9 +1243,12 @@ document.addEventListener("click", (e) => {
     chosen = d.build;
     setTool("santa");
   } else if (d.tool) toolClicked(d.tool);
-  else if (d.speed !== undefined) changeSpeed(+d.speed);
+  else if (d.speed !== undefined) {
+    if (+d.speed) Alarm.choose();
+    changeSpeed(+d.speed);
+  }
   else if (d.zoom) {
-    if (d.zoom === "reset") Globe.open ? Globe.land() : board.fit();
+    if (d.zoom === "reset") Globe.open ? Globe.whole() : board.fit();
     else board.step(d.zoom === "+" ? 1.3 : 1 / 1.3);
   } else if (d.job) {
     if (obj() && (obj().job !== d.job || obj().nextJob)) {
@@ -1211,11 +1266,12 @@ document.addEventListener("click", (e) => {
   }
 });
 $("panel").addEventListener("change", (e) => {
-  const job = e.target.dataset.policy;
-  if (!job || obj()?.kind !== "home" || obj().job !== job) return;
-  obj().policy[job] = +e.target.value;
+  const job = e.target.dataset.policy,
+    n = game.nodes.get(+e.target.dataset.part);
+  if (!job || n?.kind !== "home" || n.job !== job) return;
+  n.policy[job] = +e.target.value;
   game.revision++;
-  board.select(obj().id);
+  board.select(n.id);
   for (const order of s.orders) if (order.phase === "waiting") order.retryAt = 0;
   game.refreshDefense();
   save();
@@ -1233,6 +1289,20 @@ $("modal").addEventListener("click", (e) => {
   )
     closeModal();
 });
+// From any message, list or log to the part it is about.
+function jump(id) {
+  const n = Care.partOf(game, id);
+  if (!n || s.ended) return;
+  menuChild = false;
+  closeModal();
+  TrafficLog.shut();
+  if (!Center.open) {
+    Atlas.close(true);
+    setTool("select");
+    board.focusHome(mapAnchor(n));
+  }
+  Inspection.open(n);
+}
 function chooseSource(n) {
   if (n.kind !== "home" && game.neighbors(n).length >= portLimit(n)) {
     notice(hw.device(n) ? devices[n.kind].label + "の差しこみ口が満杯です" : "このサンタはもう接続ずみです", true);
@@ -1259,9 +1329,10 @@ function wire(a, b) {
   const error = game.wireError(a, b);
   if (error) {
     game.recordTrial(a, b, "rejected");
-    notice(error, true);
+    // The next tap would be another cable, so say how to stop.
+    notice(error + (src ? "<small>空いた所を押すと、線を引くのをやめます</small>" : ""), true);
     board.clearPreview();
-    return;
+    return error;
   }
   const e = game.wire(a, b);
   if (!e) return;
@@ -1291,7 +1362,7 @@ function placement(p, kind = tool, job = chosen) {
 // The lines that automatic wiring would add at this spot.
 function brings(kind, q, under = null) {
   if (s.works < 1 || !s.autoWire || !Network.PLUGS[kind]) return {};
-  const shape = { id: 0, kind, job: chosen, level: 0, ...q, region: game.regionAt(q)?.index ?? 0 };
+  const shape = { id: s.nextId, kind, job: chosen, level: 0, ...q, region: game.regionAt(q)?.index ?? 0 };
   const { peers, price } = game.autoPlan(shape);
   return peers.includes(under) ? {} : { auto: { peers, price } };
 }
@@ -1300,7 +1371,7 @@ function plugIn(n) {
   if (s.works < 1 || !s.autoWire || !Network.PLUGS[n.kind] || game.neighbors(n).length) return "";
   if (!game.autoPeers(n).length) return partName(n) + "を置きました。近くにつなげる相手がなく、まだ未接続です";
   const lines = game.autoConnect(n);
-  if (!lines.length) return partName(n) + "を置きました。回線のポイントが足りず、まだ未接続です";
+  if (!lines.length) return partName(n) + "を置きました。回線のお金が足りず、まだ未接続です";
   const joined = n.kind === "radio" ? game.radioLoad(n) : 0;
   return (
     partName(n) + "を " + lines.map((e) => partName(game.nodes.get(Network.other(e, n.id)))).join("・") + " に自動でつなぎました" +
@@ -1315,11 +1386,11 @@ function showPlacement(p, kind = tool, job = chosen) {
   const swap = under && !error
     ? partName(under) + (plan.evict ? "を取り壊して建てます" : "と入れ替え") +
       (plan.cut.length ? `　線 ${plan.cut.length} 本が切れます` : plan.keep.length ? "　線はそのまま" : "") +
-      (s.sandbox || !plan.price ? "" : plan.price > 0 ? `　${plan.price} pt` : `　+${-plan.price} pt`)
+      (s.sandbox || !plan.price ? "" : plan.price > 0 ? "　" + Units.yen(plan.price) : "　" + Units.yen(-plan.price, "+"))
     : "";
   const line = !error && auto
     ? auto.peers.length
-      ? "自動で " + auto.peers.map(partName).join("・") + " へつなぎます　" + (s.sandbox ? "" : "+" + auto.price + " pt")
+      ? "自動で " + auto.peers.map(partName).join("・") + " へつなぎます　" + (s.sandbox ? "" : Units.yen(auto.price, "+"))
       : "つなげる相手が近くにありません（未接続で置きます）"
     : "";
   board.tip(p, error || [swap, line].filter(Boolean).join("　") || (edge ? "この線の途中に入れます" : ""), !!error);
@@ -1398,9 +1469,14 @@ function tap(n, p, multiple = false) {
   // Reading Info cancels the shortcut so inspecting the next part is safe.
   const first = obj();
   const unwired = (v) => ["santa", "home"].includes(v.kind) && !game.neighbors(v).length;
-  if (Inspection.pairOnTap && first !== n && n.kind !== "link") {
+  if (s.guide && Inspection.pairOnTap && first !== n && n.kind !== "link") {
     if (unwired(first) || ((hw.device(first) || (s.opening && first.kind === "santa")) && unwired(n))) {
-      wire(first, n);
+      // What cannot be wired is shown instead, so that no choice gets stuck.
+      const error = wire(first, n);
+      if (error) {
+        Inspection.open(n, p);
+        notice(error, true);
+      }
       return;
     }
   }
@@ -1487,6 +1563,8 @@ const reach = (e) => (e.pointerType === "mouse" ? 10 : 18);
 function target(e, p) {
   const id = Number(e.target.closest?.("[data-id]")?.dataset.id);
   const wiring = src || tool === "link";
+  // The sign of a queue belongs to its line, whatever lies underneath.
+  if (tool === "select" && !wiring && e.target.closest?.("[data-jam]")) return Care.partOf(game, id);
   // Prefer the clicked segment when inspecting a cable. The magnetic area
   // still wins when a player is wiring up an endpoint, especially by touch.
   if (
@@ -1545,8 +1623,22 @@ function linkPreview(a, p) {
     return;
   }
   if (lastPlan?.a !== a || lastPlan?.b !== b || lastPlan?.revision !== game.revision)
-    lastPlan = { a, b, revision: game.revision, path: game.plan(a, b) };
-  board.preview(a, p, b, lastPlan.path, game.wireError(a, b));
+    lastPlan = { a, b, revision: game.revision, path: game.plan(a, b), note: estimate(a, b) };
+  board.preview(a, p, b, lastPlan.path, game.wireError(a, b), lastPlan.note);
+}
+// What a line costs and why, before it is laid. A line that only moves is free.
+function estimate(a, b) {
+  const moving = [a, b].find((n) => n.kind === "home" && game.parent(n) && game.neighbors(n)[0].medium !== "radio");
+  const { base, bridges, steep, price } = game.quote(a, b);
+  const parts = [Units.yen(base)];
+  if (bridges) parts.push((bridges > 1 ? "橋" + bridges + "本" : "橋") + " " + Units.yen(price - base - Math.ceil(steep / 30)));
+  if (steep) parts.push("山 " + Units.yen(Math.ceil(steep / 30)));
+  const e = { medium: hw.medium(a, b), level: 0, a: a.id, b: b.id };
+  e.len = Network.pathLength(game.plan(a, b));
+  if (e.medium === "radio") e.level = (a.kind === "radio" ? a : b).level;
+  const time = "片道 " + game.travelTime(e).toFixed(2) + " 秒";
+  if (s.sandbox || moving || !price) return time;
+  return (parts.length > 1 ? parts.join(" ＋ ") + " ＝ " : "") + Units.yen(price) + "　" + time;
 }
 let hoverReach = 10;
 // Suppress native middle-click scrolling on the playfield only. Scrolling the
@@ -1716,7 +1808,10 @@ document.addEventListener("keydown", (e) => {
     return;
   }
   if (!modal && TrafficLog.expanded) return;
-  if (["SELECT", "INPUT"].includes(e.target.tagName)) return;
+  if (["SELECT", "INPUT"].includes(e.target.tagName)) {
+    if (!modal && e.key === "Escape") e.target.blur();
+    return;
+  }
   if (modal) {
     if (modal === "stats" && e.key === "p" && !e.repeat) {
       closeModal();
@@ -1734,15 +1829,16 @@ document.addEventListener("keydown", (e) => {
   }
   if (
     e.code === "Space" &&
-    e.target.closest?.("#commands button,#panel button,#hardware button,#partInfo,#trafficLog")
+    e.target.closest?.("#commands button,#panel button,#hardware button,#partInfo,#trafficLog,#planet,#site button,#worldDock button,#cover,#worldLog")
   )
     return;
   if (e.code === "Space") {
     e.preventDefault();
     if (!e.repeat) changeSpeed(!speed ? prior : 0);
   } else if (e.key === "Escape" || e.key === "q") {
+    if (Center.open) return pick ? setTool("select") : Center.close();
     if (Atlas.open) return Atlas.unselect() || Atlas.close();
-    if (Globe.open) return Globe.land();
+    if (Globe.open) return Realm.keys(e);
     if (Coach.dismiss()) return;
     const idle = !gesture && !shelf && !hardwareOpen && !pick && !src && !paletteDrag && tool === "select";
     stopGesture();
@@ -1751,10 +1847,12 @@ document.addEventListener("keydown", (e) => {
   } else if (e.key === "?" || e.key === "h") show("help");
   else if (e.key === "p") show("stats");
   else if (e.key === "m") Atlas.toggle();
-  else if (e.key === "0") Globe.open ? Globe.land() : board.fit();
+  else if (e.key === "c") Center.toggle();
+  else if (e.key === "0") Globe.open ? Globe.whole() : board.fit();
   else if (e.key === "+" || e.key === "=") board.step(1.3);
   else if (e.key === "-") board.step(1 / 1.3);
-  else if (Globe.open || Atlas.open) return;
+  else if (Globe.open) Realm.keys(e);
+  else if (Atlas.open) return;
   else if (/^[1-6]$/.test(e.key)) {
     const action = tools[+e.key - 1][0];
     if (!advanced() && action !== "select" && action !== "link") return;

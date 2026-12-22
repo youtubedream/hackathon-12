@@ -1,7 +1,7 @@
 "use strict";
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const { fresh, restore, DT, FIRST_HOMES, MAX_HOMES, devices, hw } = require("../engine.js");
+const { fresh, restore, DT, FIRST_HOMES, PACE, devices, hw } = require("../engine.js");
 const Guide = require("../guide.js");
 const { expand, night } = require("./autoplay.cjs");
 
@@ -123,7 +123,7 @@ test("no advice ever points at something that is not on the map or not on offer"
         );
     }
   }
-  assert.equal(g.homes().length, MAX_HOMES);
+  assert.ok(g.homes().length > PACE);
   assert.ok(seen.size >= 2, [...seen].join());
   assert.equal(Guide.topic(g, "no such thing"), null);
   assert.equal(Guide.topic(g, "constructor"), null);

@@ -206,7 +206,7 @@ async function exercise(width, height, mode) {
         closeModal();
         return label;
       };
-      check(introducing().includes("ポイント不足"), "44 pt does not introduce the firewall");
+      check(introducing().includes("残高不足"), "44 pt does not introduce the firewall");
       set({ points: 45 });
       check(introducing().includes("導入可能"), "45 pt does");
       const homes = game.homes().length;
@@ -352,9 +352,9 @@ async function exercise(width, height, mode) {
     rich();
     click("[data-tool=router]");
     const shown = [...document.querySelectorAll("#deviceList .ware")];
-    check(shown.length >= 4 && shown.every((w) => w.querySelector("[data-device]") && w.querySelector(".about")), "every device has its own information button: " + shown.map((w) => w.textContent.trim()).join());
+    check(shown.length >= 4 && shown.every((w) => w.querySelector("[data-device], [data-research]") && w.querySelector(".about")), "every device has its own information button: " + shown.map((w) => w.textContent.trim()).join());
     for (const w of shown) {
-      const kind = w.querySelector("[data-device]").dataset.device, count = s.nodes.length;
+      const kind = w.querySelector("[data-device]")?.dataset.device || "locked", count = s.nodes.length;
       press(w.querySelector(".about"));
       check(!$("partInfo").hidden && tool === "select" && s.nodes.length === count, "information opens without choosing " + kind);
       check(inView("#partInfo") && $("partInfo").scrollWidth <= $("partInfo").clientWidth + 1, "information fits: " + kind);
@@ -518,7 +518,7 @@ async function exercise(width, height, mode) {
     {
       const g = Network.fresh(true);
       g.connect(g.homes()[0], g.s.nodes[1]);
-      while (g.spawn());
+      while (g.homes().length < 12) g.spawn();
       loadGame(g, 0, 1);
       await wait(320);
       board.fit();
@@ -539,16 +539,25 @@ async function exercise(width, height, mode) {
       for (let i = 0; i < 40 && Globe.rise > 0; i++) await wait(100);
       check(Globe.rise === 0 && !Globe.open, "a single notch comes back to the town");
       await wait(320);
-      for (let i = 0; i < 80 && Globe.rise < 1; i++) roll(Globe.rise < 0.5 ? svg : $("globe"), 100);
-      for (let i = 0; i < 60 && (Globe.rise < 1 || $("globe").hidden || !document.body.classList.contains("onGlobe")); i++) await wait(50);
+      for (let i = 0; i < 80 && Globe.rise < 1; i++) roll(Globe.rise < 0.5 ? svg : $("planet"), 100);
+      for (let i = 0; i < 60 && (Globe.rise < 1 || $("planet").hidden || !document.body.classList.contains("onGlobe")); i++) await wait(50);
       await wait(120);
-      check(Globe.rise === 1 && !$("globe").hidden && inView("#orbit") && reachable('#orbit [data-act="land"]'), "scrolling on reaches the globe");
+      check(Globe.rise === 1 && !$("planet").hidden && inView("#worldDock") && reachable('#worldDock [data-do="tool:town"]'), "scrolling on reaches the globe");
       check(!visible(find("#tools")) || getComputedStyle($("dock")).visibility === "hidden", "building tools step aside");
-      const c = $("globe").getContext("2d").getImageData($("globe").width / 2, $("globe").height * 0.48, 1, 1).data;
-      check(c[3] === 255, "the globe is painted");
-      click('#orbit [data-act="land"]');
+      const eye = document.createElement("canvas");
+      eye.width = eye.height = 1;
+      let shade = [];
+      // The picture is only there in the frame that drew it.
+      for (let i = 0; i < 20 && !shade[3]; i++) {
+        Globe.refresh();
+        await new Promise(requestAnimationFrame);
+        eye.getContext("2d").drawImage($("globe"), $("globe").width / 2, $("globe").height / 2, 1, 1, 0, 0, 1, 1);
+        shade = eye.getContext("2d").getImageData(0, 0, 1, 1).data;
+      }
+      check(shade[3] === 255, "the globe is painted");
+      click('#worldDock [data-do="tool:town"]');
       for (let i = 0; i < 40 && Globe.open; i++) await wait(100);
-      check(!Globe.open && !board.svg.style.transform && $("globe").hidden, "the town returns");
+      check(!Globe.open && !board.svg.style.transform && $("planet").hidden, "the town returns");
       check(board.zoom === 1, "and fits the screen");
     }
 
@@ -589,6 +598,152 @@ async function exercise(width, height, mode) {
       check(!Atlas.open && board.zoom === 1, "Escape returns to the whole network");
     }
 
+    // Issue 59: the first house abroad is wired to a router of its own town.
+    {
+      const fresh59 = () => {
+        rich(600);
+        for (let i = 0; i < 9 && !s.outside; i++) game.spawn();
+        s.points = 600;
+        game.signISP();
+        const h = game.nodes.get(s.outside.home);
+        const put = (kind, job) => {
+          for (let r = 150; r < 420; r += 30)
+            for (let a = 0; a < 12; a++) {
+              const x = h.x + Math.cos((a * Math.PI) / 6) * r, y = h.y + Math.sin((a * Math.PI) / 6) * r;
+              if (game.placeError(kind, x, y) || game.regionAt({ x, y })?.index !== 1) continue;
+              const n = game.add(kind, x, y, job);
+              if (n) return n;
+            }
+        };
+        const near = put("router"), server = put("santa", h.job);
+        game.wire(near, server);
+        loadGame(Network.restore(JSON.parse(JSON.stringify(s))), 0, 1);
+        board.focusArea(1);
+        return [h, near, server].map((n) => game.nodes.get(n.id));
+      };
+      const hints = () => document.querySelectorAll(".ispHint").length;
+      let [h, near, server] = fresh59();
+      check(hints() === 2 && s.points - game.spendable() === 10, "both suggested lines are drawn and paid for");
+      tapNode(h);
+      check(obj() === h && inView("#panel") && $("panel").textContent.includes("未接続"), "a tap shows the house " + place("#panel"));
+      const before = [s.links.length, s.points].join();
+      tapNode(near);
+      check(obj() === near && !game.parent(h) && [s.links.length, s.points].join() === before, "looking at the next part lays no cable and costs nothing");
+      tapNode(h);
+      $("commands").querySelector('[data-act="from"]').click();
+      tapNode(near);
+      check(!!game.route(h) && !hints() && game.spendable() === s.points, "connect and a tap wire the house, the suggestion goes away");
+      step(() => s.outside.phase === "done");
+      check(!game.teachingISP() && !hints(), "the present arrives and the lesson is over");
+      [h, near, server] = fresh59();
+      drag(h, near);
+      check(!!game.route(h) && !hints(), "dragging does the same");
+      [h, near, server] = fresh59();
+      setTool("link");
+      tapNode(h);
+      tapNode(server);
+      check(src === h && $("notice").textContent.includes("空いた所") && inView("#notice"), "with the cable in hand it says how to stop " + place("#notice"));
+      setTool("select");
+      // The two suggested lines still work, in either order.
+      for (const turn of [0, 1]) {
+        fresh59();
+        const pairs = game.ispWires();
+        for (const [a, b] of turn ? pairs.reverse() : pairs) check(!!game.wire(a, b), "the suggested line can be drawn " + turn);
+        check(!!game.route(game.nodes.get(s.outside.home)) && !game.ispWires().length, "and they reach the Santa " + turn);
+      }
+    }
+    // The world above the town: the same houses, more and more of them.
+    {
+      const g = Network.fresh(true);
+      for (let i = 0; i < 9; i++) g.spawn();
+      g.homes().slice(0, 7).forEach((h) => g.connect(h, g.s.nodes[1]));
+      loadGame(g, 0, 1);
+      Globe.launch();
+      for (let i = 0; i < 60 && Globe.rise < 1; i++) await wait(50);
+      const n = Realm.net, go = (cmd) => {
+        const b = document.createElement("button");
+        b.dataset.do = cmd;
+        document.body.append(b);
+        b.click();
+        b.remove();
+        Realm.render(true);
+      };
+      const mark = (key) => document.querySelector(`.mark[data-mark="${key}"]`);
+      // The houses of the town are counted a little later than they change.
+      Realm.net.neighbours(s.delivered, g.homes().filter((h) => g.route(h)).length, g.homes().length);
+      Realm.render(true);
+      const total = g.homes().length, on = n.connected(0) - (64 - total);
+      {
+        // The widest numbers a grown world shows.
+        const apart = (a, b) => a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top;
+        const kept = ["pps", "ppsUnit", "points", "pointsUnit", "score"].map((id) => [id, $(id).textContent]);
+        for (const [id, v] of [["pps", "888.88"], ["ppsUnit", "kPPS"], ["points", "888.88M"], ["pointsUnit", "yen"], ["score", "8,888.8万"]]) $(id).textContent = v;
+        const cards = ["#balance", ".controls", "#cover"].map(rect);
+        check(cards.every((a, i) => cards.every((b, j) => i === j || apart(a, b))), "large numbers stay in their card " + JSON.stringify(cards.map((r) => [r.left, r.top, r.right, r.bottom].map(Math.round))));
+        for (const [id, v] of kept) $(id).textContent = v;
+      }
+      check(n && visible($("worldDock")) && inView("#balance") && inView(".zoom"), "the world has its own tools " + place("#balance") + place(".zoom") + place("#worldDock"));
+      check([...document.querySelectorAll("#worldDock button")].every((b) => b.contains(document.elementFromPoint(b.getBoundingClientRect().x + b.offsetWidth / 2, b.getBoundingClientRect().y + b.offsetHeight / 2))), "and each can be pressed");
+      check(mark("p0")?.textContent.replace(/\s/g, "").includes(`${n.connected(0)}/64`) && on === g.homes().filter((h) => g.route(h)).length && on < total, "the houses without a line are counted from far away: " + mark("p0")?.textContent + " " + [on, total]);
+      go("town:0");
+      check(inView("#site") && $("site").textContent.replace(/\s/g, "").includes(`${64 - n.connected(0)}軒`), "and the town says how many: " + $("site").textContent.slice(0, 90));
+      // One press for the nearest town.
+      const next = n.goal().town;
+      go("town:" + next.id);
+      check(inView("#site") && $("site").scrollWidth <= $("site").clientWidth + 1 && $("site").textContent.includes(next.name), "a new town introduces itself");
+      const build = document.querySelector("#site button.primary:not(:disabled)");
+      build.scrollIntoView({ block: "center" });
+      check(build.contains(document.elementFromPoint(build.getBoundingClientRect().x + build.offsetWidth / 2, build.getBoundingClientRect().y + build.offsetHeight / 2)), "its button can be pressed");
+      build.click();
+      check(!!n.pop(next.id) && n.reachable(next.id), "one press builds the PoP and its line");
+      // Grow the rest without a player.
+      for (let guard = 0; guard < 900 && n.goal(); guard++) {
+        const { way, town } = n.goal();
+        if (!way.next || !n.advance(way, town.id, true)) n.s.lines.forEach((l) => l.kind === "sea" && l.phase !== "up" && ((l.phase = "up"), (l.seen = true), n.s.ships.forEach((v) => (v.job = null)), n.touch())), n.tick(), n.tick(), n.tick(), n.tick();
+      }
+      for (const t of Object.keys(n.s.pops)) n.fillPop(Number(t));
+      for (let i = 0; i < 40; i++) n.tick();
+      const cover = n.coverage();
+      check(cover.rate > 0.99, "the whole world can be reached: " + cover.rate);
+      Globe.whole();
+      await wait(900);
+      Realm.render(true);
+      check($("planet").querySelectorAll("*").length < 700, "262,144 families are not 262,144 elements: " + $("planet").querySelectorAll("*").length);
+      // Every page of the sheet, on this screen.
+      const sea = n.s.lines.find((l) => l.kind === "sea"), own = Object.keys(n.s.pops).map(Number).find((t) => t && !n.towns[t].village);
+      const pages = ["town:0", "tab:dc", "tab:lines", "town:" + own, "country:1", "country:2", "line:" + sea.id, "deal:" + n.s.deals[0].id, "study", "eve", "left"];
+      for (const cmd of pages) {
+        if (!cmd.startsWith("tab:")) Realm.choose(null);
+        go(cmd);
+        const box = $("site");
+        check(inView("#site") && box.scrollWidth <= box.clientWidth + 1 && box.textContent.trim().length > 20, "the sheet fits: " + cmd + " " + place("#site") + [...box.querySelectorAll("*")].filter((e) => e.getBoundingClientRect().right > box.getBoundingClientRect().right).slice(0, 4).map((e) => e.outerHTML.slice(0, 90)));
+        check(!/undefined|NaN|\[object/.test(box.innerHTML), "and says something: " + cmd);
+        check([...box.querySelectorAll("button")].every((b) => b.offsetHeight >= 30 || b.classList.contains("link")), "its buttons are large enough: " + cmd + [...box.querySelectorAll("button")].filter((b) => b.offsetHeight < 30).map((b) => b.outerHTML.slice(0, 90) + b.offsetHeight));
+      }
+      // Going up and down changes nothing but the picture.
+      const kept = JSON.stringify([n.s.lines, n.s.pops, n.s.money, n.s.delivered]);
+      for (let i = 0; i < 12; i++) Globe.step(i % 2 ? 2 : 0.5);
+      await wait(200);
+      check(JSON.stringify([n.s.lines, n.s.pops, n.s.money, n.s.delivered]) === kept, "zooming moves nothing");
+      check(!!World.restore(JSON.parse(JSON.stringify(n.s))), "and the world can be saved");
+      Realm.choose(null);
+      // The night itself, with the widest numbers and the smallest screens.
+      check(!!n.begin(), "the night can begin");
+      Realm.render(true);
+      {
+        const apart = (a, b) => a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top;
+        const kept = ["pps", "ppsUnit", "points", "pointsUnit"].map((id) => [id, $(id).textContent]);
+        for (const [id, v] of [["pps", "888.88"], ["ppsUnit", "kPPS"], ["points", "888.88M"], ["pointsUnit", "yen"]]) $(id).textContent = v;
+        const cards = ["#balance", ".controls", "#cover", "#eve", "#worldDock"].filter((q) => visible(document.querySelector(q))).map((q) => [q, rect(q)]);
+        check(cards.some(([q]) => q === "#eve") && cards.every(([, a], i) => cards.every(([, b], j) => i === j || apart(a, b))), "the night has its own place " + JSON.stringify(cards.map(([q, r]) => [q, ...[r.left, r.top, r.right, r.bottom].map(Math.round)])));
+        for (const [id, v] of kept) $(id).textContent = v;
+      }
+      n.s.event = null;
+      go("tool:town");
+      for (let i = 0; i < 60 && Globe.open; i++) await wait(50);
+      check(!Globe.open && g.homes().length === total && !document.body.classList.contains("onGlobe"), "the first town is still the same");
+    }
+
     const paying = (g, points) => {
       g.nightfall();
       g.s.sandbox = false;
@@ -602,7 +757,7 @@ async function exercise(width, height, mode) {
     {
       const g = Network.fresh(true);
       g.connect(g.homes()[0], g.s.nodes[1]);
-      while (g.spawn());
+      while (g.homes().length < 12) g.spawn();
       const isps = g.areas().slice(1).map((a) => g.add("isp", a.x - 280, a.y - 10, null, true));
       check(isps.every(Boolean), "both other towns have an ISP");
       paying(g, 900);
@@ -672,7 +827,7 @@ async function exercise(width, height, mode) {
       // The same spot of several towns, chosen on the district map.
       const g = Network.fresh(true);
       g.connect(g.homes()[0], g.s.nodes[1]);
-      while (g.spawn());
+      while (g.homes().length < 12) g.spawn();
       for (const a of g.areas().slice(1)) g.add("isp", a.x - 280, a.y - 10, null, true);
       g.s.works = 2;
       paying(g, 900);
@@ -718,8 +873,259 @@ async function exercise(width, height, mode) {
       check(!!Network.restore(JSON.parse(JSON.stringify(s))), "and it can be saved");
       keydown("Escape");
       if (Atlas.open) keydown("Escape");
-      for (let i = 0; i < 30 && Atlas.open; i++) await wait(50);
+      for (let i = 0; i < 80 && Atlas.open; i++) await wait(50);
       check(!Atlas.open, "Escape lets go of the towns, then leaves the map");
+    }
+
+    // The towns never stop growing: no last house, one new family at a time,
+    // and the goal bar leads to whatever holds the next one back.
+    {
+      const g = Network.fresh(true);
+      g.connect(g.homes()[0], g.s.nodes[1]);
+      while (g.homes().length < 40) g.spawn();
+      loadGame(g, 0, 1);
+      speed = 0;
+      await wait(320);
+      check(!document.body.innerText.includes("家はこれで全部"), "no last house is announced");
+      check(document.querySelectorAll("#hills .hill").length === g.areas().flatMap((a) => g.land(a.index).hills).length, "each town has its mountain");
+      check(document.querySelectorAll("#woods > g").length === g.s.regions && !!find("#wild path"), "and its own trees");
+      check(new Set(g.areas().map((a) => townName(a.index))).size === g.s.regions && new Set(Array.from({ length: 200 }, (_, i) => townName(i))).size === 200, "every town has a name of its own");
+      g.s.delivered += 99;
+      g.s.nextHome = 0;
+      hud();
+      const lost = g.unsettled();
+      check($("goaltext").textContent === "この家をつなぐと、次の家へ", "the bar says what the next family waits for");
+      check(inView("#growth") && reachable("#growth"), "and is in reach");
+      click("#growth");
+      await wait(420);
+      const at = board.screen(lost);
+      check(board.sel === lost.id && at.x > 0 && at.y > 0 && at.x < width && at.y < height, "a click shows the house");
+      setTool("select");
+      Inspection.close?.();
+      const hills = $("hills").childElementCount,
+        first = $("hills").firstElementChild;
+      const towns = g.s.regions;
+      while (g.s.regions === towns) g.spawn();
+      board.redraw(g.homes().at(-1).id);
+      check($("hills").firstElementChild === first && $("hills").childElementCount >= hills && $("woods").childElementCount === g.s.regions, "a new town is added without drawing the old ones again");
+      hud();
+      Night.hud();
+      check(visible($("abroad")) && inView("#abroad") && reachable("#abroad"), "the way to the rest of the world stays on screen " + place("#abroad"));
+      click("#abroad");
+      for (let i = 0; i < 60 && Globe.rise < 1; i++) await wait(100);
+      check(Globe.rise === 1, "and leads up to the globe");
+      const homes = g.homes().length;
+      speed = 1;
+      await wait(500);
+      check(game.away === true && game.homes().length === homes, "nobody moves in while the player is there");
+      speed = 0;
+      Globe.land();
+      for (let i = 0; i < 40 && (Globe.open || Globe.rise > 0); i++) await wait(100);
+      check(!Globe.open, "and back again");
+    }
+
+    // Issues 60 to 62: panels that mend, the center, jams on the map and time
+    // to react. Two towns, and the only way between them is one thin line.
+    {
+      const country = (homes) => {
+        rich(5000);
+        game.openRegion();
+        Object.assign(s, { business: 1, routing: 1, nextHome: 1e6, nextRisk: 1e6 });
+        const router = s.nodes[1], away = game.regionAt({ x: 1500, y: 420 }).index;
+        const near = game.add("isp", 760, 620, null, true), far = game.add("isp", 1500, 420, null, true);
+        far.level = 3;
+        router.level = 2;
+        check(game.connect(near, router) && away === far.region, "two towns");
+        const trunk = game.connect(near, far), list = [];
+        const move = () => {
+          const n = list.length, h = game.add("home", 1260 + (n % 6) * 105, 150 + Math.floor(n / 6) * 90, "toy", true);
+          check(h && game.connect(h, far), "house " + n);
+          list.push(h);
+        };
+        for (let i = 0; i < homes; i++) move();
+        for (let i = 0; i < 40; i++) game.tick();
+        s.events.length = 0;
+        board.redraw(0);
+        board.fit();
+        hud();
+        return { near, far, trunk, list, move, router };
+      };
+      const fullLog = () => {
+        const b = rect("#trafficLog");
+        return b.x === 0 && b.y === 0 && b.width === width && b.height === height;
+      };
+      // Scrolled into view, a button has to take the press.
+      const pressable = (q) => {
+        const el = find(q);
+        el.scrollIntoView({ block: "center" });
+        const b = el.getBoundingClientRect();
+        return b.height >= 28 && el.contains(document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2));
+      };
+      const pass = (seconds, until) => {
+        for (let i = 0; i < seconds / Network.DT && !until?.(); i++) {
+          game.tick();
+          if (s.events.length) handleEvents();
+        }
+        board.redraw(0);
+        hud();
+        if (pick) Inspection.renew();
+      };
+      const text = (q) => find(q).textContent.replace(/\s+/g, " ");
+      const money = () => [s.points, s.links.length, s.nodes.length].join();
+
+      // 60: read, change the address, and have the shortage mended.
+      let c = country(4);
+      let before = money();
+      jump(c.trunk.id);
+      check(obj() === c.trunk && text("#panel .now").includes("問題なく"), "a line without trouble says so");
+      for (const n of [c.list[0], c.far, c.router, s.nodes[0]]) {
+        tapNode(n);
+        check(obj() === n && inView("#panel"), "the panel shows " + n.kind + " " + place("#panel"));
+        check($("panel").scrollWidth <= $("panel").clientWidth + 1, n.kind + " panel has no horizontal overflow");
+        const p = board.screen(n), box = rect("#panel");
+        check(!(p.x > box.left && p.x < box.right && p.y > box.top && p.y < box.bottom), n.kind + " stays in sight beside its panel");
+      }
+      check(money() === before && !src, "reading four parts in a row changes nothing");
+      tapNode(c.list[0]);
+      check(text("#panel").includes("WAN 側") && text("#panel").includes("家の中（LAN）"), "the address outside and the ones at home are told apart");
+      const field = () => find("#panel form.ip input");
+      const enter = (v) => {
+        field().value = v;
+        field().dispatchEvent(new Event("input", { bubbles: true }));
+      };
+      enter(c.list[1].host);
+      check(find("#panel form.ip button").disabled && text("#panel form.ip output").includes("家 " + c.list[1].id), "a taken address is refused with its owner");
+      enter("300");
+      check(find("#panel form.ip button").disabled && text("#panel form.ip output").length > 3, "and one out of range with the range");
+      enter("77");
+      check(!find("#panel form.ip button").disabled, "a free one can be used");
+      click("#panel form.ip button");
+      check(c.list[0].host === 77 && money() === before && obj() === c.list[0], "it is in use, nothing else has changed");
+      click("#panel [data-auto-ip]");
+      check(c.list[0].host !== 77 && !c.list[0].fixed, "and back to automatic");
+      c.move();
+      c.move();
+      pass(4);
+      jump(c.far.id);
+      check(text("#panel .now").includes("IP") && text("#panel .cause").includes("2 軒"), "the site says that two houses wait");
+      const offer = find("#panel .offer.main");
+      check(offer.textContent.includes("IP を増強") && offer.textContent.includes("無料") && pressable("#panel .offer.main"), "cost and effect are on the button");
+      offer.click();
+      check(c.list.every((h) => game.served(h)) && !Care.faults(game).some((f) => f.code === "address"), "one press and both are connected");
+      pass(4);
+      check(s.ops.some((o) => Care.say(game, o).what.includes("配送テスト成功")), "the record says that they are back");
+      $("panel").querySelector("[data-log]").click();
+      check(fullLog() && !$("opsLog").hidden && $("opsLog").querySelectorAll("li").length > 0, "the panel leads to its own history");
+      check([...$("opsLog").querySelectorAll("li")].every((li) => li.scrollWidth <= li.clientWidth + 1), "every line of it fits");
+      $("opsLog").querySelector("li [data-jump], li [data-focus]")?.click();
+      check($("resizeLog").getAttribute("aria-expanded") === "false" && inView("#panel"), "and a line leads back to the part");
+      setTool("select");
+
+      // The center does the same from a list.
+      check($("centerOpen").hidden, "no center before it is researched");
+      s.business = 2;
+      hud();
+      check(inView("#centerOpen") && reachable("#centerOpen"), "the way to the center can be pressed " + place("#centerOpen"));
+      s.reserve = 0;
+      while (c.list.length < 12) c.move();
+      c.move();
+      pass(4);
+      click("#centerOpen");
+      check(inView("#center") && text("#center").includes("IP"), "the center lists what is wrong " + place("#center"));
+      check($("center").scrollWidth <= $("center").clientWidth + 1, "the center has no horizontal overflow");
+      for (const tab of ["site", "santa", "link", "home"]) {
+        click('#center [data-center="' + tab + '"]');
+        check($("center").querySelectorAll("li .go").length > 0, "the center lists every " + tab);
+      }
+      click('#center [data-center="trouble"]');
+      click("#center li .go");
+      check(inView("#panel") && !$("center").hidden && obj(), "a row opens the same panel beside the list " + place("#panel"));
+      click("#panel .close");
+      check(!$("center").hidden, "closing the panel goes back to the list");
+      const waits = c.list.filter((h) => !game.served(h)).length;
+      click("#center li .offer");
+      check(waits > 0 && c.list.every((h) => game.served(h)), "and it is mended without the map");
+      keydown("Escape");
+      if (!$("center").hidden) keydown("Escape");
+      check($("center").hidden && !document.body.classList.contains("onCenter"), "Escape leaves the center");
+
+      // 61: one direction of one line.
+      c = country(12);
+      c.far.pool = 20;
+      for (const n of [...s.links, ...s.nodes]) if (n !== c.trunk && n.kind !== "home") n.level = 3;
+      game.revision++;
+      pass(60, () => s.jams.some((j) => j.part === c.trunk.id));
+      const jam = s.jams.find((j) => j.part === c.trunk.id);
+      check(!!jam && !!$("jams").childElementCount, "a lasting queue is drawn on the map");
+      const sign = document.querySelector('#queues [data-id="' + c.trunk.id + '"]');
+      const [from, to] = Care.ends(game, c.trunk, jam.from);
+      check(sign.textContent.includes(Care.label(from)) && sign.textContent.includes(Care.label(to)) && /\d+件/.test(sign.textContent), "its sign names the direction and the count: " + sign.textContent);
+      check(document.querySelectorAll(".track.jammed").length === s.jams.filter((j) => game.links.has(j.part)).length, "no other line is marked");
+      jump(c.trunk.id);
+      check(text("#panel .now").includes("→") && text("#panel .cause").includes("回線を増強"), "its panel names the same cause and mends it");
+      $("panel").querySelector(".offer.main").click();
+      while (c.trunk.level < 3) game.upgrade(c.trunk);
+      pass(30);
+      check(!s.jams.some((j) => j.part === c.trunk.id) && !document.querySelector('#queues [data-id="' + c.trunk.id + '"]'), "the mark goes with the queue");
+      check(s.ops.some((o) => Care.say(game, o).what.includes("混雑が解消")), "and the record keeps it");
+      setTool("select");
+
+      // 62: a flood at four times the speed.
+      c = country(3);
+      Object.assign(s, { risk: 0, nextRisk: s.time + 14.4 });
+      changeSpeed(4);
+      speed = 0;
+      pass(0.6);
+      speed = 4;
+      hud();
+      check(game.alarm()?.phase === "coming" && Alarm.rate() === 0.25 && $("pace").textContent.includes("0.25"), "a warning slows the clock down " + $("pace").textContent);
+      check(inView("#alert") && text("#alert").includes("予告中") && text("#alert").includes("対象") && +find("#alert .left b").textContent > 40, "the alert has phase, target and time " + place("#alert") + text("#alert"));
+      check(["fix", "place", "log", "rate"].every((what) => pressable('#alert [data-alarm="' + what + '"]')), "and its buttons can be pressed");
+      // The checks so far held up the clock. Let it catch up first.
+      await wait(300);
+      const t0 = s.time, r0 = performance.now();
+      await wait(600);
+      const pace = (s.time - t0) / ((performance.now() - r0) / 1000);
+      check(pace > 0.1 && pace < 0.45, "a quarter of the speed is a quarter of the speed: " + pace.toFixed(2));
+      changeSpeed(0);
+      check(Alarm.rate() === 0, "a pause stays a pause");
+      changeSpeed(4);
+      check(Alarm.rate() === 0.25, "and going on is slow again");
+      show("security");
+      closeModal();
+      check(Alarm.rate() === 0.25, "research in between changes nothing");
+      loadGame(Network.restore(JSON.parse(JSON.stringify(s))), 4, 4);
+      check(Alarm.rate() === 0.25, "neither does a reload");
+      click("#pace");
+      check(Alarm.rate() === 1, "one press is the normal speed");
+      click("#pace");
+      click("#pace");
+      check(Alarm.rate() === 4, "and four times as fast is possible");
+      // What would hold it back in time ends the warning at once, and says so.
+      const reserve = JSON.stringify(s);
+      s.discovered.firewall = true;
+      hud();
+      find('#alert [data-alarm="fix"]').click();
+      check(!game.alarm() && Alarm.rate() === 4 && text("#alert").includes("守れます") && inView("#alert"), "one press is enough and the old speed is back: " + text("#alert"));
+      loadGame(Network.restore(JSON.parse(reserve)), 4, 4);
+      s.brisk = 0;
+      speed = 0;
+      pass(14, () => game.alarm()?.phase === "now");
+      speed = 4;
+      hud();
+      check(game.alarm().phase === "now" && Alarm.rate() === 0.25 && text("#alert").includes("攻撃中"), "the flood itself is slow too");
+      click('#alert [data-alarm="log"]');
+      check(fullLog() && text("#opsLog").includes("攻撃"), "the alert leads to the log");
+      click("#resizeLog");
+      click('#alert [data-alarm="place"]');
+      check(inView("#panel") && !!obj(), "and to the place");
+      setTool("select");
+      speed = 0;
+      pass(60, () => !game.alarm());
+      speed = 4;
+      check(Alarm.rate() === 4 && prior === 4, "afterwards the old speed is back");
+      speed = 0;
+      hud();
     }
 
     // Contracts, tips and the other cards fit too.
@@ -962,7 +1368,7 @@ async function exercise(width, height, mode) {
         pass: false,
         checks: results.length,
         error: err.message,
-        stack: err.stack?.split("\n").slice(0, 4).join("\n"),
+        stack: err.stack?.split("\n").slice(0, 4).join("\n") + "\n    after: " + results.at(-1),
       },
       "*",
     );

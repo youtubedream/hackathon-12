@@ -125,6 +125,9 @@ function wide(middle = "ix") {
   g.openRegion();
   const b = add(g, "isp", 1280, 360),
     gateway = add(g, "router", 1490, 290);
+  // Two companies, numbered as in towns from before.
+  a.asIndex = 0;
+  b.asIndex = 1;
   const wall = add(g, "firewall", 1700, 290),
     sw = add(g, "switch", 1870, 480);
   const santa = add(g, "santa", 2100, 380, "toy");
@@ -148,6 +151,7 @@ test("a full path over fibre, two providers, an exchange and a data center carri
   assert.ok(g.connectError(olt, wall));
   assert.ok(g.connectError(via, wall));
   assert.ok(g.connectError(r, wall));
+  g.leases();
   const snapshot = JSON.stringify(g.s);
   const testRoute = inspect(g, h);
   assert.equal(testRoute.rows.length, hops.length);
@@ -186,12 +190,14 @@ test("a separate transit provider needs BGP-4; IX peering has no transit hop", (
   assert.ok(g.remove(via));
   assert.ok(copy(g));
 });
-test("two providers in one town have their own AS numbers and can meet at an IX once BGP is known", () => {
+test("the sites of two companies in one town have their own AS numbers and can meet at an IX once BGP is known", () => {
   const { g, r, t, h } = opening();
   g.remove(g.neighbors(h)[0]);
   const ix = add(g, "ix", 990, 560);
   const gateway = add(g, "isp", 800, 670);
   const local = add(g, "isp", 1000, 320);
+  assert.equal(local.asIndex, gateway.asIndex, "one's own sites are one company");
+  assert.ok(g.setProvider(gateway, false));
   chain(g, h, local, ix, gateway, r);
   assert.notEqual(local.asIndex, gateway.asIndex);
   assert.equal(g.route(h), null);
@@ -428,7 +434,9 @@ test("a firewall outside the route protects nothing; TLS, DNSSEC and the DDoS de
   assert.equal(attack(0).status, "hit", "research alone cannot filter a path that bypasses the FW");
   const rep = g.s.rep;
   assert.equal(attack(1).status, "hit");
-  assert.equal(g.s.rep, rep - 8, "a leak costs reputation at once");
+  assert.equal(g.s.rep, rep, "listening alone does no harm");
+  till(g, () => g.s.attack?.harm);
+  assert.equal(g.s.rep, rep - 8, "a letter that is read costs reputation at once");
   g.buyTech();
   assert.equal(attack(1).status, "blocked");
   h.named = true;
@@ -501,14 +509,14 @@ test("the delivery test identifies just the unusable IX on this home's route", (
   g.buyRouting();
   const isp = add(g, "isp", 880, 195);
   const other = add(g, "isp", 645, 180);
+  g.setProvider(other, false);
   const exchange = add(g, "ix", 765, 90);
   const unused = add(g, "ix", 990, 540);
   chain(g, isp, unused, add(g, "isp", 910, 680));
   assert.ok(g.wire(h, isp));
   assert.notEqual(inspect(g, h).problem.code, "sameAsIx", "the other IX leads nowhere");
   chain(g, isp, exchange, other, r);
-  // Two access points of one AS cannot peer. Distinct providers on this
-  // same tile get different numbers by default and work without a bypass.
+  // Two sites of one company cannot peer at an exchange.
   const originalAS = other.asIndex;
   other.asIndex = isp.asIndex;
   const before = structuredClone(g.s);
@@ -519,8 +527,8 @@ test("the delivery test identifies just the unusable IX on this home's route", (
   assert.deepEqual(g.s, before, "a diagnosis cannot send a real letter");
   assert.equal(g.route(h), null);
   assert.equal(g.reply(h, t), null);
-  assert.ok(test.problem.summary.includes("ISP " + isp.id + " → IX " + exchange.id + " → ISP " + other.id));
-  assert.match(test.problem.action, /AS64496.*直接/);
+  assert.ok(test.problem.summary.includes("PoP " + isp.id + " → IX " + exchange.id + " → PoP " + other.id));
+  assert.match(test.problem.action, /AS64580.*直接/);
   assert.ok(g.wire(isp, other), "a direct intra-AS connection resolves the issue");
   assert.deepEqual(g.stops(h, g.route(h).route), [h, isp, other, r, t]);
   assert.notEqual(inspect(g, h).problem.code, "sameAsIx");

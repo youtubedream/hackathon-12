@@ -59,8 +59,67 @@ const TrafficLog = (() => {
     filtered = false,
     query = "",
     selected = null;
-  let visible = [],
-    reading = null,
+  // The other journal: what happened to the network and what was done.
+  const opsBox = $("opsLog"),
+    opsRows = opsBox.querySelector("ol"),
+    opsNav = opsBox.querySelector("nav"),
+    lastOp = $("lastOp");
+  const GROUPS = [
+    ["all", "すべて", () => true],
+    ["bad", "障害と攻撃", (o) => !["lease", "act"].includes(o.type)],
+    ["act", "操作", (o) => o.type === "act"],
+  ];
+  let mode = "mail",
+    about = 0,
+    group = "all",
+    opsKey = "";
+  function renderOps() {
+    // Good or bad news stays in the small view for a while, letters rush by.
+    const last = s.ops.findLast((o) => !["lease", "act"].includes(o.type));
+    const news = !expanded && last && s.time - last.time < 14 ? last : null;
+    lastOp.hidden = !news;
+    if (news && lastOp.dataset.no !== String(news.no)) {
+      const { place, what, tone } = Care.say(game, news);
+      lastOp.dataset.no = news.no;
+      lastOp.dataset.part = news.part || news.home || 0;
+      lastOp.className = tone;
+      lastOp.innerHTML = `<b>${what}</b><span>${place}</span>`;
+    }
+    if (!expanded || mode !== "ops") return;
+    const list = s.ops.filter((o) => (!about || o.part === about || o.from === about || o.home === about) && GROUPS.find(([id]) => id === group)[2](o));
+    const key = [list.length, list.at(-1)?.no, group, about, game.revision].join();
+    if (key === opsKey || Hand.holds(opsBox)) return;
+    opsKey = key;
+    opsNav.innerHTML =
+      GROUPS.map(([id, label]) => `<button data-ops="${id}" aria-pressed="${id === group}">${label}</button>`).join("") +
+      (about ? `<button data-ops="part" class="only">${Care.nameOf(game, about)} だけ ${icon("x")}</button>` : "");
+    const { scrollTop, scrollHeight } = opsRows;
+    opsRows.innerHTML =
+      list
+        .map((o) => {
+          const { place, what, tone } = Care.say(game, o),
+            id = [o.part, o.home].find((v) => Care.partOf(game, v));
+          const n = Care.partOf(game, id),
+            region = n && (n.kind === "link" ? game.nodes.get(n.a) : n).region;
+          return `<li class="${tone}"><button data-focus="${id || 0}" ${id ? "" : "disabled"}><time>${timeLabel(o.time)}</time><span>${place}${n && s.regions > 1 ? `<small>${townName(region)}</small>` : ""}</span><b>${what}</b></button></li>`;
+        })
+        .reverse()
+        .join("") || "<li><p>記録はまだありません</p></li>";
+    // New lines come in at the top. Whoever reads further down stays there.
+    if (scrollTop > 4) opsRows.scrollTop = scrollTop + opsRows.scrollHeight - scrollHeight;
+  }
+  function setMode(next, part = 0) {
+    mode = next;
+    about = part;
+    opsKey = "";
+    if (part) group = "all";
+    dismiss();
+    panel.classList.toggle("ops", expanded && mode === "ops");
+    opsBox.hidden = !(expanded && mode === "ops");
+    for (const b of $("logTabs").children) b.setAttribute("aria-pressed", b.dataset.logs === mode);
+    renderOps();
+  }
+  let visible = [],    reading = null,
     unread = 0;
 
   // Leave controls that were already inert (such as a covered inspector) alone.
@@ -377,6 +436,8 @@ const TrafficLog = (() => {
     toggle.title = open ? "通信ログを閉じる" : "通信ログを開く";
     toggle.setAttribute("aria-label", toggle.title);
     filter.hidden = !open;
+    $("logTabs").hidden = !open;
+    setMode(open ? mode : "mail");
     if (!open && (filtered || search.value)) {
       search.value = "";
       setFilter(false);
@@ -391,6 +452,29 @@ const TrafficLog = (() => {
     unread = 0;
     rows.replaceChildren();
     sync(s.traffic);
+  }
+  $("logTabs").addEventListener("click", (event) => {
+    const next = event.target.closest("[data-logs]")?.dataset.logs;
+    if (next) setMode(next);
+  });
+  opsNav.addEventListener("click", (event) => {
+    const next = event.target.closest("[data-ops]")?.dataset.ops;
+    if (!next) return;
+    if (next === "part") about = 0;
+    else group = next;
+    renderOps();
+    opsRows.scrollTop = 0;
+  });
+  lastOp.addEventListener("click", () => {
+    const part = +lastOp.dataset.part;
+    if (Care.partOf(game, part)) jump(part);
+    else open("ops");
+  });
+  function open(next = "mail", part = 0) {
+    mode = next;
+    setExpanded(true);
+    setMode(next, part);
+    panel.querySelector(`[data-logs="${next}"]`).focus({ preventScroll: true });
   }
   rows.addEventListener("click", (event) => {
     const row = event.target.closest("tr");
@@ -449,9 +533,13 @@ const TrafficLog = (() => {
   return {
     reset,
     sync,
+    open,
+    renderOps,
+    clock: timeLabel,
     get expanded() {
       return expanded;
     },
+    shut: () => setExpanded(false),
     collapse() {
       if (!expanded) return false;
       if (selected) dismiss();

@@ -45,6 +45,28 @@
   gap: 9px;
   width: min(34vw, 430px);
 }
+/* The way to the rest of the world, once the first night is over. */
+#abroad {
+  position: absolute;
+  left: 50%;
+  top: calc(var(--top) + 2px);
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 38px;
+  padding: 0 16px 0 12px;
+  border-radius: 99px;
+  background: #223540;
+  color: #fff;
+  font-size: 14px;
+  font-weight: 740;
+  white-space: nowrap;
+}
+#abroad .icon {
+  width: 20px;
+  height: 20px;
+}
 #night > .icon {
   width: 21px;
   height: 21px;
@@ -132,7 +154,7 @@
   font-size: 15px;
   line-height: 1.55;
 }
-#night:not([hidden]) ~ #coach {
+:is(#night, #abroad):not([hidden]) ~ #coach {
   top: calc(var(--top) + 44px);
   max-width: min(460px, calc(100vw - 24px));
   font-size: 14px;
@@ -161,12 +183,11 @@
   width: 17px;
   height: 17px;
 }
-#night:not([hidden]) ~ #notice,
-#night:not([hidden]) ~ #risk {
+:is(#night, #abroad):not([hidden]) ~ #notice {
   top: calc(var(--top) + 46px);
 }
 /* Messages start where the advice ends, however many lines it takes. */
-#coach#coach:not([hidden]) ~ :is(#notice, #risk) {
+#coach#coach:not([hidden]) ~ #notice {
   top: var(--advice, calc(var(--top) + 134px));
 }
 @keyframes point {
@@ -203,6 +224,50 @@
 #growth.full :is(#ticks, .goalcount, [data-icon]) {
   display: none;
 }
+.ware.locked > button:first-child {
+  opacity: 0.72;
+}
+.ware.locked small .icon {
+  width: 12px;
+  height: 12px;
+  margin-right: 2px;
+}
+.hillName {
+  font-size: var(--label-size);
+  font-weight: 700;
+  fill: #5d747e;
+  paint-order: stroke;
+  stroke: #eef4f5;
+  stroke-width: 0.28em;
+  stroke-linejoin: round;
+}
+.far .hillName {
+  visibility: hidden;
+}
+.seedLine {
+  display: grid;
+  grid-template-columns: auto 6em;
+  align-items: center;
+  justify-content: center;
+  gap: 4px 12px;
+  margin: 2px 0 18px;
+  font-weight: 700;
+}
+.seedLine input {
+  font-size: 18px;
+  padding: 7px 10px;
+  border: 2px solid var(--edge);
+  border-radius: 6px;
+  background: #fff;
+  cursor: text;
+  user-select: text;
+}
+.seedLine small {
+  grid-column: 1 / -1;
+  text-align: center;
+  color: var(--muted);
+  font-weight: 560;
+}
 /* The palette: a part and, in its corner, what it is. */
 .ware {
   position: relative;
@@ -211,10 +276,11 @@
 .ware > button:first-child {
   flex: 1;
 }
+/* Beside the price, which is short: a long name keeps the whole row. */
 #dock .ware .about {
   position: absolute;
   right: 0;
-  top: 0;
+  bottom: 0;
   width: 28px;
   height: 28px;
   padding: 0;
@@ -437,6 +503,11 @@ dialog:is([data-view="gift"], [data-view="dawn"]) h2 {
   font-size: 12.5px;
   user-select: text;
 }
+/* The present that waits to be chosen stands under the balance. */
+body:has(#giftWaiting:not([hidden])) #debug {
+  top: 204px;
+  max-height: calc(100dvh - 224px);
+}
 #debug:not([open]) {
   width: auto;
 }
@@ -498,10 +569,13 @@ dialog:is([data-view="gift"], [data-view="dawn"]) h2 {
     top: calc(var(--top) + 74px);
     width: min(56vw, 430px);
   }
-  #night:not([hidden]) ~ #coach {
+  #abroad {
+    top: calc(var(--top) + 70px);
+  }
+  :is(#night, #abroad):not([hidden]) ~ #coach {
     top: calc(var(--top) + 112px);
   }
-  #night:not([hidden]) ~ :is(#notice, #risk) {
+  :is(#night, #abroad):not([hidden]) ~ #notice {
     top: calc(var(--top) + 114px);
   }
 }
@@ -521,7 +595,10 @@ dialog:is([data-view="gift"], [data-view="dawn"]) h2 {
     top: calc(var(--top) + 72px);
     width: calc(100vw - 40px);
   }
-  #night:not([hidden]) ~ #coach {
+  #abroad {
+    top: calc(var(--top) + 66px);
+  }
+  :is(#night, #abroad):not([hidden]) ~ #coach {
     top: calc(var(--top) + 108px);
   }
   #giftWaiting {
@@ -578,7 +655,12 @@ dialog:is([data-view="gift"], [data-view="dawn"]) h2 {
     left: 54%;
     width: 27vw;
   }
-  #night:not([hidden]) ~ #coach {
+  #abroad {
+    top: 7px;
+    left: 54%;
+    height: 34px;
+  }
+  :is(#night, #abroad):not([hidden]) ~ #coach {
     top: 48px;
   }
 }
@@ -597,18 +679,7 @@ dialog:is([data-view="gift"], [data-view="dawn"]) h2 {
     animation: none !important;
   }
 }
-/* Climbing out of the town: the usual haze closes, then opens on a winter Earth. */
-#globe {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  cursor: grab;
-  touch-action: none;
-}
-#globe:active {
-  cursor: grabbing;
-}
+/* Climbing out of the town: the usual haze closes, then opens on the planet. */
 #frost::after {
   content: "";
   position: absolute;
@@ -624,66 +695,6 @@ dialog:is([data-view="gift"], [data-view="dawn"]) h2 {
 }
 #frost {
   overflow: hidden;
-}
-.onGlobe :is(#dock, #growth, #trafficLog, #coach, #hint, .help, #risk, #giftWaiting, #townOffer) {
-  visibility: hidden !important;
-  pointer-events: none;
-}
-.onGlobe #frost {
-  background: none;
-}
-#orbit {
-  position: absolute;
-  left: 50%;
-  bottom: calc(var(--bottom) + 4px);
-  transform: translateX(-50%);
-  display: flex;
-  align-items: center;
-  gap: 20px;
-  white-space: nowrap;
-}
-#orbit[hidden] {
-  display: none;
-}
-#orbit b {
-  display: block;
-  font-size: 18px;
-  letter-spacing: 0.04em;
-}
-#orbit span {
-  font-size: 13px;
-}
-#orbit p > span {
-  color: #4a626e;
-}
-#orbit i {
-  margin-left: 14px;
-  font-style: normal;
-  font-size: 13px;
-  color: #4a626e;
-}
-#orbit i::before {
-  content: "";
-  display: inline-block;
-  width: 17px;
-  height: 2.5px;
-  margin-right: 6px;
-  vertical-align: 4px;
-  border-radius: 2px;
-  background: #f0a51f;
-}
-#orbit button {
-  gap: 8px;
-  height: 46px;
-  padding: 0 19px 0 15px;
-  border-radius: 99px;
-  background: var(--deep);
-  color: #fff;
-  font-size: 14px;
-  font-weight: 740;
-}
-#orbit button:hover {
-  background: var(--slot);
 }
 /* A part put on top of another takes its place and its cables. */
 #stations .covered {
@@ -996,6 +1007,9 @@ dialog:is([data-view="gift"], [data-view="dawn"]) h2 {
 #atlas .signs.tight :is(span, em, b .icon) {
   display: none;
 }
+#atlas .signs.dense button:not(.issue, .picked, .near) {
+  display: none;
+}
 #atlas .signs .picked {
   background: #1f6fae;
 }
@@ -1059,7 +1073,7 @@ dialog:is([data-view="gift"], [data-view="dawn"]) h2 {
     display: none;
   }
 }
-.onAtlas :is(#dock, #growth, #trafficLog, #coach, #hint, .help, .zoom, #risk, #giftWaiting, #townOffer, #orbit) {
+.onAtlas :is(#dock, #growth, #trafficLog, #coach, #hint, .help, .zoom, #alert, #giftWaiting, #townOffer, #orbit, #abroad) {
   visibility: hidden !important;
   pointer-events: none;
 }

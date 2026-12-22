@@ -13,7 +13,7 @@ const Diagnostics = (() => {
           ? "家"
           : devices[n.kind].label;
   const issue = (code, summary, action, target, tech) => ({ code, summary, action, target, tech });
-  // Follow only the reachable subscriber network, stopping at its ISP.
+  // Follow only the reachable subscriber network, stopping at its PoP.
   // Equipment elsewhere on the map cannot satisfy a missing local hop.
   function missingAccess(g, h) {
     const reached = new Map(),
@@ -37,11 +37,18 @@ const Diagnostics = (() => {
         "家とサンタは別々のネットワークです。家からサンタ側のルーターへつなぎます。",
         g.parent(h),
       );
+    if (reached.has("splitter") && !reached.has("olt"))
+      return issue(
+        "splitter",
+        "スプリッタが OLT につながっていません",
+        "スプリッタは光を分けるだけの部品です。局側の1口を OLT につなぎます。",
+        reached.get("splitter"),
+      );
     if ((h.region || reached.has("olt")) && !reached.has("isp"))
       return issue(
         "isp",
-        "加入先の ISP が必要です",
-        reached.has("olt") ? "OLT を同じ町の ISP につなぎます。" : "家から同じ町の ISP へ線を引きます。",
+        "この町の PoP につながっていません",
+        reached.has("olt") ? "OLT を同じ町の PoP につなぎます。" : "家から同じ町の PoP へ線を引きます。",
         reached.get("olt") || h,
       );
     return null;
@@ -66,7 +73,7 @@ const Diagnostics = (() => {
     if (!sender.length) return null;
     const ends = component(servers, true);
     const dest = ends.filter((n) => n.kind === "isp" && !accessible.includes(n));
-    const id = (n) => "ISP " + n.id;
+    const id = (n) => "PoP " + n.id;
     if (dest.length) {
       const provider = dest[0];
       const openIX = (list) =>
@@ -86,7 +93,9 @@ const Diagnostics = (() => {
       return issue(
         "peering",
         id(sender[0]) + " と " + id(provider) + " がつながっていません",
-        "ISP どうしを線でつなぐか、両方を同じ IX につなぎます。",
+        sender[0].asIndex === provider.asIndex
+          ? "同じ会社の PoP どうしを線でつなぎます。"
+          : "PoP どうしを線でつなぐか、両方を同じ IX につなぎます。",
         sender[0],
       );
     }
@@ -94,8 +103,8 @@ const Diagnostics = (() => {
     if (edge && !ends.some((n) => n.kind === "isp"))
       return issue(
         "site",
-        "サンタ側のルーターが ISP につながっていません",
-        label(edge) + " " + edge.id + " から同じ町の ISP に線を引きます。",
+        "サンタ側のルーターが PoP につながっていません",
+        label(edge) + " " + edge.id + " から同じ町の PoP に線を引きます。",
         edge,
       );
     const ix = accessible.find((n) => n.kind === "ix" && g.neighbors(n).length === 1);
@@ -103,7 +112,7 @@ const Diagnostics = (() => {
       return issue(
         "ix",
         "IX " + ix.id + " の接続が片側だけです",
-        "もう一方にサンタ側の ISP を接続します。",
+        "もう一方にサンタ側の PoP を接続します。",
         ix,
       );
     return null;
@@ -111,7 +120,7 @@ const Diagnostics = (() => {
   function invalidExchange(g, home) {
     if (!g.s.nodes.some((n) => n.kind === "ix")) return null;
     // Diagnose only a path to this household's requested server. An unrelated
-    // pair of local ISP connections on another IX is not the cause.
+    // pair of local PoP connections on another IX is not the cause.
     const candidate = g.route(home, 0, { probeLocalIX: true });
     if (!candidate) return null;
     const nodes = g.stops(home, candidate.route);
@@ -122,15 +131,15 @@ const Diagnostics = (() => {
       if (ix.kind !== "ix" || a.asIndex !== b.asIndex) continue;
       return issue(
         "sameAsIx",
-        "ISP " + a.id + " → IX " + ix.id + " → ISP " + b.id + " は通れません",
-        "両方の ISP が同じ " +
+        "PoP " + a.id + " → IX " + ix.id + " → PoP " + b.id + " は通れません",
+        "両方の PoP が同じ会社（" +
           net.asName(a.asIndex) +
-          " にあります。IX は異なる AS の交換点です。" +
-          "ISP " +
+          "）です。IX はちがう会社どうしの交換点です。" +
+          "PoP " +
           a.id +
-          " と ISP " +
+          " と PoP " +
           b.id +
-          " を直接つなぐか、別の AS の ISP につなぎます。",
+          " を直接つなぎます。",
         ix,
       );
     }
@@ -140,7 +149,7 @@ const Diagnostics = (() => {
     const parent = g.parent(h);
     if (!parent && g.radios.length && !g.radioReserved(h)) {
       const sites = g.radios.filter((n) => n.region === h.region),
-        near = sites.filter((n) => !hw.pairError(h, n)),
+        near = sites.filter((n) => !hw.pairError(h, n) && !g.shaded(n, h)),
         idle = near.find((n) => !g.uplink(n));
       if (idle)
         return issue(
@@ -156,9 +165,24 @@ const Diagnostics = (() => {
           "基地局を強化するか増やします。この家だけ線でつなぐこともできます。",
           near[0],
         );
+      if (near.length < sites.length && sites.some((n) => !hw.pairError(h, n)))
+        return issue(
+          "shade",
+          "山のかげで電波が届きません",
+          "近いのに山が電波をさえぎっています。高い所に基地局を置くか、" + hw.accessHint(h) + " の順に線でつなぎます。",
+          h,
+        );
       if (sites.length)
         return issue("range", "電波が届きません", "近くに基地局を置くか、" + hw.accessHint(h) + " の順に線でつなぎます。", h);
     }
+    if (!parent && g.unserved(h))
+      return issue(
+        "provider",
+        "この町には、まだ PoP がありません",
+        "「研究」で ISP になると、この町に自社の PoP（接続拠点）を置けます。",
+        null,
+        "business-0",
+      );
     if (!parent)
       return issue("unwired", "まだつながっていません", hw.accessHint(h) + " の順につなぎます。");
     if (g.needsTLS(h))
@@ -168,6 +192,13 @@ const Diagnostics = (() => {
         "「研究」で TLS を導入すると、待っていた手紙が送られます。",
         null,
         "security-1",
+      );
+    if (path && !g.hasAddress(h))
+      return issue(
+        "address",
+        "IP の空きがありません",
+        "PoP の「IP を増強」で配布枠を増やすと、待っている家がつながります。",
+        g.gatewayOf(h),
       );
     if (path) return null;
     if (parent.kind === "firewall" && g.neighbors(parent).length === 1)
@@ -204,8 +235,8 @@ const Diagnostics = (() => {
     if (g.s.routing < 2 && g.route(h, 0, { transit: true }))
       return issue(
         "bgp",
-        "ほかの ISP を通り抜けるには BGP-4 が必要です",
-        "「研究」で BGP-4 を導入するか、2つの町の ISP を直接つなぎます。",
+        "ほかの会社を通り抜けるには BGP-4 が必要です",
+        "「研究」で BGP-4 を導入するか、2つの町の PoP を直接つなぎます。",
         null,
         "routing-1",
       );
@@ -220,8 +251,8 @@ const Diagnostics = (() => {
     if (h.region || parent.kind === "isp" || servers.every((n) => n.region !== h.region))
       return issue(
         "uplink",
-        "ISP からサンタへ届きません",
-        "町と町は ISP どうしでつなぎます。サンタ側は ISP → ルーター → サンタの順です。",
+        "PoP からサンタへ届きません",
+        "町と町は PoP どうしでつなぎます。サンタ側は PoP → ルーター → サンタの順です。",
         parent,
       );
     return issue(
@@ -319,9 +350,9 @@ const Diagnostics = (() => {
       });
     return issue(
       exit ? "exit" : "queue",
-      name + (exit ? " に ISP 間の通信が集中" : " で転送待ち"),
+      name + (exit ? " に町どうしの通信が集中" : " で転送待ち"),
       exit
-        ? "混んでいる ISP を強化するか、IX で別の道を作ります。"
+        ? "混んでいる PoP を強化するか、別の道を作ります。"
         : "機器を強化すると、1通にかかる時間が短くなります。",
       target,
     );

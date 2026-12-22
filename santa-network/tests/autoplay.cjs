@@ -1,5 +1,5 @@
 "use strict";
-const { TECH, ROUTING, portLimit, dist, upgradeCost, other } = require("../engine.js");
+const { PACE, TECH, ROUTING, portLimit, dist, upgradeCost, other } = require("../engine.js");
 
 // Use only normal purchases and wires. No test money, instant builds,
 // pre-filled orders or scripted rewards. Construct near underserved houses,
@@ -29,22 +29,69 @@ function connectArea(g, h) {
   if (g.s.outside?.phase === "offer" && !g.signISP()) return null;
   const root = ensure("isp", core);
   if (!join(g, root, core)) return null;
+  // Sites of one's own come with the research, not with the contract.
+  if (!local("isp") && !g.unlocked("isp")) return null;
+  if (!local("isp") && !g.s.sandbox && !g.s.business && !g.buyBusiness()) return null;
   const isp = ensure("isp", h);
-  // Until BGP lets a third network carry the traffic, every town needs its
-  // own line to the servers' provider.
-  return join(g, isp, root) ? isp : null;
+  // Every town gets its own line to the site next to the servers.
+  if (!isp) return null;
+  if (g.neighbors(isp).length && g.reaches(isp, (n) => n === root)) return isp;
+  if (join(g, isp, root)) return isp;
+  // The first site is full. The nearest town with a free socket is as good.
+  const next = g.s.nodes.filter((n) => n.kind === "isp" && n !== isp && n !== root && g.reaches(n, (v) => v === root)).sort((a, b) => dist(a, isp) - dist(b, isp));
+  return next.some((n) => !g.wireError(isp, n) && join(g, isp, n)) ? isp : null;
+}
+// The usual place is full: any other socket of this town will do, on a
+// machine that is already connected, or on a switch behind one.
+function elsewhere(g, n) {
+  const sites = g.s.nodes
+    .filter((v) => v.region === n.region && ["router", "isp", "switch"].includes(v.kind) && g.reaches(v, (x) => x.kind === "santa"))
+    .sort((a, b) => dist(a, n) - dist(b, n));
+  if (sites.some((v) => !g.wireError(n, v) && join(g, n, v))) return true;
+  if (!g.canPay(40)) return false;
+  for (const v of sites) {
+    if (v.kind === "switch" || g.neighbors(v).length >= portLimit(v)) continue;
+    const hub = buildNear(g, "switch", n);
+    return !!hub && join(g, hub, v) && join(g, n, hub);
+  }
+  return false;
+}
+// Later towns get a Santa of their own behind their site.
+function serveTown(g, job) {
+  for (const a of g.areas().slice(1)) {
+    const here = g.s.nodes.filter((n) => n.region === a.index),
+      isp = here.find((n) => n.kind === "isp");
+    if (!isp || here.some((n) => n.kind === "santa" && n.job === job) || !here.some((n) => n.kind === "home" && n.job === job)) continue;
+    let router = here.find((n) => n.kind === "router");
+    if (!router) {
+      if (g.neighbors(isp).length >= portLimit(isp) && !g.upgrade(isp)) continue;
+      router = buildNear(g, "router", isp);
+      if (!router || !join(g, router, isp)) continue;
+    }
+    const server = buildNear(g, "santa", router, job);
+    return !!server && join(g, server, router);
+  }
+  return false;
+}
+// Sites that ran out of addresses get more.
+function addresses(g) {
+  const dry = g.s.nodes.filter((n) => n.kind === "isp" && g.addressUse(n).waiting.length);
+  return dry.filter((n) => g.growPool(n)).length > 0;
 }
 function expand(g, savings = 0) {
   const s = g.s;
   if (s.gift) g.takeGift(s.gift[0]);
+  addresses(g);
   for (const h of g.homes().filter((h) => !g.parent(h))) {
     const r = connectArea(g, h);
-    if (!r || !join(g, h, r)) return;
+    if (r && join(g, h, r)) continue;
+    if (g.homes().length <= PACE || !elsewhere(g, h)) return;
   }
   for (const job of ["toy", "game"]) {
     const demand = g.homes().filter((h) => h.job === job).length;
     const supply = s.nodes.filter((n) => n.kind === "santa" && n.job === job).length;
     if (!demand || supply >= Math.ceil(demand / 5) || s.points < 70) continue;
+    if (g.homes().length > PACE && s.points > 160 && serveTown(g, job)) continue;
     const core = s.nodes.find((n) => n.kind === "router");
     const server = buildNear(g, "santa", core, job);
     if (server) join(g, server, core);
@@ -92,4 +139,11 @@ function night(g) {
   Object.assign(g.s, { guide: false, points: 0, dusk: g.s.time });
   return g;
 }
-module.exports = { night, expand, connectOne, improveOne };
+// One more Santa where there is room for him.
+function addSanta(g, job) {
+  if (g.homes().length > PACE && serveTown(g, job)) return true;
+  const core = g.s.nodes.find((n) => n.kind === "router");
+  const server = buildNear(g, "santa", core, job);
+  return !!server && (join(g, server, core) || elsewhere(g, server));
+}
+module.exports = { night, addresses, expand, connectOne, improveOne, addSanta, elsewhere };

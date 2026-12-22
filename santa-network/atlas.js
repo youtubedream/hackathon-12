@@ -5,13 +5,15 @@
 const Atlas = (() => {
   const root = $("atlas"),
     canvas = root.querySelector("canvas"),
-    ctx = canvas.getContext("2d"),
     signs = root.querySelector(".signs"),
     fleet = $("fleet"),
     button = $("areaMap");
   const W = Network.AREA_W,
     H = Network.AREA_H;
-  let open = false,
+  const land = { canvas: document.createElement("canvas") };
+  land.ctx = land.canvas.getContext("2d");
+  let ctx = canvas.getContext("2d"),
+    open = false,
     frame = 0,
     last = 0,
     cam = null,
@@ -89,7 +91,7 @@ const Atlas = (() => {
     const bulk = forecastPlan();
     if (!bulk) return;
     if (bulk.short || !bulk.ready.length) {
-      notice(bulk.short ? "ポイントが足りません" : bulk.sites[0].error, true);
+      notice(bulk.short ? "お金が足りません" : bulk.sites[0].error, true);
       return;
     }
     const failed = bulk.sites.length - bulk.ready.length,
@@ -136,15 +138,17 @@ const Atlas = (() => {
     if (bulk) {
       const reasons = bulk.sites.filter((v) => v.error).map((v) => townName(v.region) + "は「" + v.error + "」");
       const joins = bulk.ready.reduce((sum, v) => sum + (v.peers.length || v.kept ? v.homes.length : 0), 0),
+        shade = bulk.ready.reduce((sum, v) => sum + v.shade.length, 0),
         loose = s.works >= 1 && s.autoWire ? bulk.ready.filter((v) => !v.peers.length && !v.kept).length : 0;
       text =
         [
           `<b>${bulk.ready.length} か所に設置</b>`,
           bulk.evicted ? `<em>取り壊す家 ${bulk.evicted} 軒</em>` : "",
           joins ? `${joins} 軒がつながる` : "",
+          shade ? `<em>山のかげ ${shade} 軒</em>` : "",
           loose ? `<em>未接続 ${loose} か所</em>` : "",
-          s.sandbox ? "" : `合計 ${bulk.price} pt`,
-          bulk.short ? `<em>あと ${format(bulk.price - game.spendable())} pt</em>` : "",
+          s.sandbox ? "" : "合計 " + Units.yen(bulk.price),
+          bulk.short ? `<em>あと ${Units.yen(bulk.price - game.spendable())}</em>` : "",
         ]
           .filter(Boolean)
           .join("　") + (reasons.length ? `<small>${reasons.join("　")}</small>` : "");
@@ -153,8 +157,9 @@ const Atlas = (() => {
     if (note.dataset.html !== text) note.innerHTML = note.dataset.html = text;
     all.hidden = picked.size === s.regions || armed;
     radio.setAttribute("aria-pressed", armed);
-    const price = s.sandbox ? "" : each + " pt" + (picked.size > 1 ? " × " + picked.size : "");
-    setLabel(radio.querySelector("b"), price);
+    const price = s.sandbox ? "" : Units.yen(each) + (picked.size > 1 ? " × " + picked.size : "");
+    const tag = radio.querySelector("b");
+    if (tag.dataset.html !== price) tag.innerHTML = tag.dataset.html = price;
     build.hidden = !(armed && spot);
     build.disabled = !bulk?.ready.length || bulk.short;
     clear.hidden = !picked.size;
@@ -201,6 +206,18 @@ const Atlas = (() => {
           ctx.strokeStyle = "#2778b5";
           ctx.stroke();
         }
+      // Near enough, but behind the ridge of that town.
+      if (!site.error)
+        for (const h of site.shade) {
+          const q = see(h);
+          ctx.setLineDash([3 * k, 4 * k]);
+          ctx.beginPath();
+          ctx.arc(q.x, q.y, 19 * k, 0, 7);
+          ctx.lineWidth = 2.6 * k;
+          ctx.strokeStyle = "#8a6d5a";
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
       ctx.globalAlpha = site.error ? 0.55 : 0.94;
       machine(p, site.error ? { ...devices.radio, color: "#8b979d" } : devices.radio, k * 1.12);
       ctx.globalAlpha = 1;
@@ -231,35 +248,21 @@ const Atlas = (() => {
   // ---- what stands where
   function survey() {
     if (plan?.regions === s.regions && plan.game === game) return plan;
-    const owned = game.areas(),
-      cols = owned.map((a) => Math.round((a.x - 600) / W)),
-      rows = owned.map((a) => Math.round((a.y - 400) / H));
-    const next = s.regions * game.perTown < Network.MAX_HOMES ? Network.region(s.regions) : null;
-    const trees = TREES.filter(([x, y]) => Math.abs(x - 600) < W / 2 && Math.abs(y - 400) < H / 2).map(([x, y, size]) => ({ x, y, size, ours: true }));
-    for (let r = Math.min(...rows) - 3; r <= Math.max(...rows) + 3; r++)
-      for (let c = Math.min(...cols) - 3; c <= Math.max(...cols) + 3; c++) {
-        const ours = owned.some((_, i) => cols[i] === c && rows[i] === r);
-        if (ours && !c && !r) continue;
-        const [x, y] = [600 + c * W, 400 + r * H];
-        for (let i = 0; i < 8; i++) {
-          const a = Math.abs(Math.sin(x * 0.013 + y * 0.031 + i * 12.99) * 4375.85) % 1,
-            b = Math.abs(Math.sin(x * 0.021 + y * 0.017 + i * 78.23) * 2843.51) % 1;
-          trees.push({ x: x + (a - 0.5) * W * 0.86, y: y + (b - 0.5) * H * 0.84, size: 0.8 + a * 0.4, ours });
-        }
-      }
-    return (plan = { regions: s.regions, game, owned, next, trees });
+    const owned = game.areas();
+    // There is always a next town.
+    return (plan = { regions: s.regions, game, owned, next: Network.region(s.regions) });
   }
   function woods() {
     if (grove?.revision === game.revision && grove.plan === plan) return grove.trees;
-    const paths = s.links.map((e) => game.path(e));
-    const free = (t) =>
-      s.nodes.every((n) => Network.dist(n, t) > 84) && paths.every((p) => Network.pathDistance(t, p) > 34);
-    grove = { revision: game.revision, plan, trees: plan.trees.filter((t) => !t.ours || free(t)) };
+    grove = {
+      revision: game.revision,
+      plan,
+      trees: [...Ground.groves(game).wild, ...Ground.standing(game).flatMap((list) => list.map((t) => ({ ...t, ours: true })))],
+    };
     return grove.trees;
   }
 
   // ---- drawing
-  const rivers = WATER.map(([d, width]) => ({ path: new Path2D(d), width }));
   const pictures = new Map();
   // The game's own symbols, as pictures a canvas can use.
   function picture(name, color) {
@@ -291,20 +294,39 @@ const Atlas = (() => {
       b = see({ x: area.x + W / 2, y: area.y + H / 2 });
     return [Math.min(a.x, b.x), Math.min(a.y, b.y), Math.abs(b.x - a.x), Math.abs(b.y - a.y)];
   }
-  function flow(bank, water) {
+  // The same ground as on the map: steps of snow, woods, then the water.
+  function country(steps, bank, water, woods) {
+    const shape = Ground.outlines(game.country);
     ctx.save();
     ctx.translate(board.w / 2 - cam.x * cam.scale, board.h / 2 - cam.y * cam.scale);
     ctx.scale(cam.scale, cam.scale);
     if (board.tall) ctx.transform(0, 1, -1, 0, Network.Y, 0);
+    ctx.fillStyle = steps;
+    for (const step of shape.terraces) ctx.fill(step, "evenodd");
+    ctx.fillStyle = woods;
+    ctx.fill(shape.woods, "evenodd");
     ctx.lineJoin = "round";
-    for (const [color, more] of [[bank, 16], [water, 0]]) {
-      ctx.strokeStyle = color;
-      for (const { path, width } of rivers) {
-        ctx.lineWidth = width + more;
-        ctx.stroke(path);
-      }
-    }
+    ctx.strokeStyle = bank;
+    ctx.lineWidth = 14;
+    ctx.stroke(shape.water);
+    ctx.fillStyle = water;
+    ctx.fill(shape.water);
     ctx.restore();
+  }
+  function relief(area) {
+    const k = Math.max(0.16, cam.scale);
+    for (const h of game.land(area.index).hills) {
+      const { steps, peaks } = Ground.slope(game.country, h);
+      for (const { fill, rings } of steps) {
+        ctx.fillStyle = fill;
+        ctx.fill(new Path2D(Ground.ringsPath(rings, see)), "evenodd");
+      }
+      for (const { p, shape } of peaks.map((v) => ({ p: see(v), shape: { ...v, size: v.size * k } })).sort((a, b) => a.p.y - b.p.y))
+        Ground.summit(p, shape).forEach((d, i) => {
+          ctx.fillStyle = ["#a9bcc4", "#8aa2ad", "#fff", "#dce8ee"][i];
+          ctx.fill(new Path2D(d));
+        });
+    }
   }
   function tree(t) {
     const p = see(t),
@@ -368,22 +390,12 @@ const Atlas = (() => {
     return points.at(-1);
   }
 
-  function paint() {
-    const { owned, next } = survey(),
-      trees = woods();
-    const w = board.w,
-      h = board.h,
-      ratio = Math.min(2, devicePixelRatio || 1);
-    if (canvas.width !== Math.round(w * ratio) || canvas.height !== Math.round(h * ratio)) {
-      canvas.width = Math.round(w * ratio);
-      canvas.height = Math.round(h * ratio);
-    }
-    ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
-    ctx.lineJoin = ctx.lineCap = "round";
+  function terrain(owned, next, trees) {
+    const { w, h } = board;
     // Everybody else's land first, greyed out and ruled into plots.
     ctx.fillStyle = "#b4c5ce";
     ctx.fillRect(0, 0, w, h);
-    flow("#bfced6", "#9db9c8");
+    country("#ffffff14", "#c3d1d8", "#9dbccb", "#a3b8bf");
     for (const t of trees) if (!t.ours) tree(t);
     ctx.lineWidth = 1.5;
     ctx.strokeStyle = "#ffffff80";
@@ -413,12 +425,41 @@ const Atlas = (() => {
     ctx.save();
     ctx.beginPath();
     for (const a of owned) ctx.rect(...plot(a));
-    ctx.fillStyle = "#f7fafa";
+    ctx.fillStyle = "#e9f1f1";
     ctx.fill();
     ctx.clip();
-    flow("#ffffff", "#b9dcea");
+    country("#ffffff66", "#ffffff", "#bcdeea", "#d8e8e3");
+    for (const a of owned) relief(a);
     for (const t of trees) if (t.ours) tree(t);
     ctx.restore();
+  }
+  function paint() {
+    const { owned, next } = survey(),
+      trees = woods();
+    const w = board.w,
+      h = board.h,
+      ratio = Math.min(2, devicePixelRatio || 1);
+    if (canvas.width !== Math.round(w * ratio) || canvas.height !== Math.round(h * ratio)) {
+      canvas.width = Math.round(w * ratio);
+      canvas.height = Math.round(h * ratio);
+    }
+    ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+    ctx.lineJoin = ctx.lineCap = "round";
+    // The land only moves with the camera. While that rests, last time's
+    // picture of it is good enough.
+    const view = [cam.x, cam.y, cam.scale, w, h, ratio, board.tall].join("/");
+    if (land.view !== view || land.trees !== trees) {
+      Object.assign(land, { view, trees });
+      land.canvas.width = canvas.width;
+      land.canvas.height = canvas.height;
+      const front = ctx;
+      ctx = land.ctx;
+      ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+      ctx.lineJoin = ctx.lineCap = "round";
+      terrain(owned, next, trees);
+      ctx = front;
+    }
+    ctx.drawImage(land.canvas, 0, 0, w, h);
     const caught = drag?.kind === "box" ? enclosed() : picked;
     for (const a of [...owned].sort((x, y) => caught.has(x.index) - caught.has(y.index))) {
       const lit = hover === a.index && !armed && !drag,
@@ -432,7 +473,7 @@ const Atlas = (() => {
       ctx.strokeRect(...plot(a));
     }
     for (const n of game.radios) cell(n, false);
-    const k = clamp(cam.scale * 2.1, 0.62, 1.7);
+    const k = clamp(cam.scale * 2.1, owned.length > 9 ? 0.26 : 0.62, 1.7);
     for (const e of s.links) {
       if (e.medium !== "radio") continue;
       ctx.setLineDash([1, 7 * k]);
@@ -452,7 +493,7 @@ const Atlas = (() => {
     for (const n of s.nodes) {
       const p = see(n);
       if (n.kind === "home") {
-        const reached = !!game.route(n) && !game.needsTLS(n);
+        const reached = game.served(n) && !game.needsTLS(n);
         if (!reached) lost.push(p);
         house(p, COLORS[n.job], k);
       } else if (n.kind === "santa") {
@@ -493,13 +534,16 @@ const Atlas = (() => {
       owned
         .map((a) => {
           const homes = game.homes().filter((n) => n.region === a.index);
-          const off = homes.filter((h) => game.needsTLS(h) || !game.route(h)).length;
-          return `<button data-area="${a.index}" class="${off ? "issue" : ""} ${picked.has(a.index) ? "picked" : ""}"><b>${picked.has(a.index) ? icon("check") : ""}${townName(a.index)}</b><span>${icon("house")}${homes.length}</span>${off ? `<em>あと ${off} 軒</em>` : ""}</button>`;
+          const off = homes.filter((h) => game.needsTLS(h) || !game.served(h)).length;
+          return `<button data-area="${a.index}" class="${off ? "issue" : ""} ${picked.has(a.index) ? "picked" : ""} ${hover === a.index ? "near" : ""}"><b>${picked.has(a.index) ? icon("check") : ""}${townName(a.index)}</b><span>${icon("house")}${homes.length}</span>${off ? `<em>あと ${off} 軒</em>` : ""}</button>`;
         })
         .join("") + (next ? `<i>${icon("lock")}</i>` : "");
     if (signs.dataset.html !== html) signs.innerHTML = signs.dataset.html = html;
     // On a small screen two neighbours only have room for their names.
-    signs.classList.toggle("tight", !!owned.length && plot(owned[0])[2] < 118);
+    const wide = plot(owned[0])[2];
+    signs.classList.toggle("tight", wide < 118);
+    // In a wide country only the towns that need something say their name.
+    signs.classList.toggle("dense", owned.length > 9 && wide < 104);
     [...owned, ...(next ? [next] : [])].forEach((a, i) => {
       const [x, y, width, height] = plot(a),
         el = signs.children[i],
@@ -691,7 +735,7 @@ const Atlas = (() => {
     const poor = new Set(
       game
         .homes()
-        .filter((h) => !game.route(h))
+        .filter((h) => !game.served(h))
         .map((h) => h.region),
     );
     const html = [[0, 0, 0], [1, 0, 1], [0, 1, 3], [1, 1, 2]]

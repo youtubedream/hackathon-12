@@ -144,6 +144,8 @@ main {
   cursor: grabbing;
 }
 #terrain,
+#hills,
+#woods,
 #regions,
 #traffic,
 #guide,
@@ -281,29 +283,12 @@ main {
   animation: drift 0.7s linear infinite;
 }
 .paused .motion,
-.paused .pulse,
-.paused .glint {
+.paused .pulse {
   animation-play-state: paused;
 }
 
 #instructionHand {
   filter: drop-shadow(1px 2px 2px #22354244);
-}
-@keyframes sparkle {
-  0%,
-  8%,
-  100% {
-    opacity: 0.12;
-  }
-  22% {
-    opacity: 0.83;
-  }
-  60% {
-    opacity: 0.26;
-  }
-}
-.glint {
-  animation: sparkle 7s ease-in-out infinite;
 }
 @keyframes float {
   0% {
@@ -340,7 +325,6 @@ main {
 .controls,
 #modeTag,
 #notice,
-#risk,
 #hint,
 #growth,
 #dock,
@@ -376,12 +360,21 @@ main {
   color: var(--muted);
   letter-spacing: -0.01em;
 }
-#income {
-  font-size: 0.28em;
-  color: var(--safe);
-  letter-spacing: 0;
-  margin-left: 0.35em;
-  white-space: nowrap;
+#purse {
+  font-size: 24px;
+  gap: 4px;
+}
+#purse b {
+  font-weight: 790;
+}
+#purse small {
+  margin-left: 0.18em;
+  font-size: 0.62em;
+  color: var(--muted);
+}
+#purse .icon {
+  width: 22px;
+  height: 22px;
 }
 .counts {
   display: flex;
@@ -510,7 +503,6 @@ main {
 }
 #growth,
 #hint,
-#risk,
 #notice,
 #dock {
   left: 50%;
@@ -588,9 +580,16 @@ main {
   gap: 8px;
   font-size: 13px;
   pointer-events: none;
+  width: max-content;
   max-width: calc(100vw - 20px);
   white-space: normal;
   z-index: 4;
+}
+#notice small {
+  display: block;
+  margin-top: 2px;
+  font-size: 0.86em;
+  opacity: 0.82;
 }
 #notice .icon {
   width: 19px;
@@ -598,15 +597,6 @@ main {
 }
 #notice.error {
   background: #a8332d;
-}
-#risk {
-  top: var(--top);
-  font-size: 14px;
-  line-height: 37px;
-  color: #aa302a;
-  background: #fff3e5;
-  padding: 0 13px;
-  border-left: 3px solid #dd503b;
 }
 .advanced #growth {
   bottom: calc(var(--bottom) + var(--height) + 7px);
@@ -693,6 +683,22 @@ main {
   color: var(--amber);
   font-size: 12px;
   font-weight: 710;
+}
+/* A price is a number with its unit in smaller letters. */
+.yen {
+  white-space: nowrap;
+}
+.yen abbr {
+  font-size: 0.78em;
+  font-weight: inherit;
+  color: inherit;
+  opacity: 0.85;
+}
+.tool .price .yen {
+  word-spacing: -1px;
+}
+.tool .price .yen abbr {
+  font-size: 9px;
 }
 .tool .label {
   font-size: 11px;
@@ -1250,9 +1256,8 @@ dialog[data-view="stats"] {
     width: 17px;
     height: 17px;
   }
-  #income {
-    font-size: 12px;
-    margin-left: 5px;
+  #purse {
+    font-size: 19px;
   }
   #modeTag {
     font-size: 11px;
@@ -1325,8 +1330,7 @@ dialog[data-view="stats"] {
   .zoom [data-zoom="reset"].outside:after {
     font-size: 11px;
   }
-  #risk,
-  #notice {
+    #notice {
     top: calc(var(--top) + 76px);
     font-size: 12px;
   }
@@ -1424,11 +1428,8 @@ dialog[data-view="stats"] {
   .wallet.overflow {
     font-size: 29px;
   }
-  .wallet.compact #income {
-    display: none;
-  }
-  #income {
-    font-size: 10px;
+  #purse {
+    font-size: 17px;
   }
   .counts {
     gap: 9px;
@@ -1492,8 +1493,8 @@ dialog[data-view="stats"] {
     width: 16px;
     height: 16px;
   }
-  #income {
-    font-size: 10px;
+  #purse {
+    font-size: 17px;
   }
   .controls button,
   .zoom button,
@@ -1530,13 +1531,6 @@ dialog[data-view="stats"] {
     font-size: 10px;
     gap: 5px;
   }
-  #risk {
-    top: calc(var(--top) + 33px);
-    font-size: 11px;
-    line-height: 28px;
-    padding-inline: 8px;
-  }
-  #risk .icon { width: 17px; height: 17px; }
   .advanced #ticks {
     width: 65px;
   }
@@ -1613,7 +1607,6 @@ dialog[data-view="stats"] {
   stroke-width: clamp(10px, calc(var(--mark-size) * 8px), 32px);
 }
 .far .track .motion,
-.far .glint,
 .tiny .region-label,
 .tiny #traffic {
   display: none;
@@ -2109,12 +2102,12 @@ dialog[data-view="stats"] .close {
   justify-content: flex-start;
   min-width: 0;
   min-height: 52px;
-  padding: 5px 27px 5px 12px;
+  padding: 5px 28px 5px 7px;
   background: var(--slot);
   font-size: 13px;
   text-align: left;
   touch-action: none;
-  gap: 8px;
+  gap: 5px;
 }
 #deviceList button:hover:enabled, #deviceList button[aria-pressed="true"] {
   background: #435864;
@@ -2157,11 +2150,10 @@ dialog[data-view="stats"] .close {
   #hardware { width: min(390px, calc(100vw - 16px)); }
   #deviceList { grid-template-columns: repeat(min(3, var(--cols)), minmax(0, 1fr)); }
   #deviceList button {
-    padding: 5px;
+    padding: 5px 5px 5px 7px;
     gap: 5px;
     font-size: 11px;
     min-height: 44px;
-    justify-content: center;
   }
   #deviceList button .icon { width: 18px; height: 18px; }
   #deviceList small, #deviceHint { font-size: 11px; }
@@ -2172,6 +2164,20 @@ dialog[data-view="stats"] .close {
 }
 .track.attacked:not(.removing) .rail { stroke: #b24a74; }
 .track.attacked .motion { stroke: #ffdb92; }
+/* A queue on a line: the colour of the line stays, a border and arrows are
+   added, so that it can be told apart without seeing colours. */
+.track.jammed > path:first-child { stroke: #4a2210; }
+.track.jammed > path:nth-child(2) { stroke: #ffbd3a; stroke-width: var(--jam); }
+.track.jammed :is(.halo, .motion) { visibility: hidden !important; }
+.flow path { fill: none; stroke: #2c1409; stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }
+.ring { fill: none; }
+.queueSign { cursor: pointer; font-weight: 760; outline: none; }
+.queueSign rect { fill: #fff6dd; stroke: #4a2210; stroke-width: 1.8; }
+.queueSign.flood rect { stroke: #8a3fae; }
+.queueSign text { fill: #3a1b0d; }
+.queueSign .bang { fill: #fff; font-size: 13px; font-weight: 900; }
+.queueSign:focus-visible rect { stroke-width: 3.6; }
+.tiny .queueSign:not(.worst) { display: none; }
 
 /* The journal shares the existing time and wish filters with the graph. */
 .outstanding h3.logTabs {
@@ -2297,3 +2303,11 @@ dialog[data-view="probe"] > h2 { margin-bottom: 12px; }
 
 .legAS { margin-top: 4px; font-size: 12px; color: #06645e; font-weight: 700; overflow-wrap: anywhere; }
 .legAS:empty { display: none; }
+
+/* The price keeps clear of the arrow that opens a list. */
+.tool:has(.price) .fold {
+  transform: translateX(-8px);
+}
+@media (max-height: 470px) {
+  .tool:has(.price) .fold { transform: translateX(-11px); }
+}

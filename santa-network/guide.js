@@ -37,14 +37,17 @@ const Guide = (() => {
   // The line nearest to Santa that has room for a firewall. Every letter from
   // that house passes there, whichever line of the route it is.
   function gate(g, home) {
-    const route = (home && g.route(home)?.route) || [];
-    for (const id of [...route].reverse()) {
+    const route = ((home && g.route(home)?.route) || []).slice().reverse();
+    // With several Santas each letter may take another way at the end. Close
+    // to Santa is best, but first of all where every one of them comes by.
+    const narrow = route.filter((id) => !g.route(home, 0, { avoid: id }));
+    for (const id of [...narrow, ...route]) {
       const line = g.links.get(id),
         path = line && g.path(line);
       for (const share of path ? [0.5, 0.4, 0.6, 0.3, 0.7] : []) {
         const p = along(path, share);
         if (g.spliceTarget("firewall", p) === line && !g.spliceError("firewall", line, p.x, p.y))
-          return { spot: p, last: id === route.at(-1) };
+          return { spot: p, line, last: id === route[0], first: id === route.at(-1) };
       }
     }
     return null;
@@ -72,7 +75,7 @@ const Guide = (() => {
   function offline(g, home = null) {
     const n = g.radios.find((v) => !g.uplink(v) && (!home || (v.region === home.region && !hw.pairError(v, home)))),
       hub = n && upstream(g, n);
-    return hub ? { say: "基地局から、" + (n.region ? "ISP" : "ルーター") + " へ線を1本。", wire: [n, hub] } : null;
+    return hub ? { say: "基地局から、" + (n.region ? "PoP" : "ルーター") + " へ線を1本。", wire: [n, hub] } : null;
   }
   const device = (kind) => ({ tool: '[data-tool="router"]', also: `[data-device="${kind}"]`, kind });
 
@@ -95,6 +98,27 @@ const Guide = (() => {
       };
     if (!g.parent(helper)) return { key: "helper-line", say: "サンタもルーターへ。", wire: [helper, core] };
     return home && { key: "third", say: "青い家をつなげば、完成！", wire: [home, core] };
+  }
+
+  // What a new town needs: a site, a line to the others, and its first house.
+  function annex(g, area) {
+    const here = (n) => n.region === area.index,
+      homes = g.homes().filter(here),
+      home = homes.find((h) => !g.parent(h)) || homes[0];
+    if (!hw.allowed(g.s, "isp"))
+      return { say: "この町にはまだ PoP がない。<br>「研究」で ISP になろう。", tool: '[data-tool="security"]', look: home };
+    const pops = g.s.nodes.filter((n) => n.kind === "isp"),
+      own = pops.find(here);
+    if (!own) return { say: "この町に、自社の PoP を置こう。", ...device("isp"), spot: site(g, "isp", { x: area.x + (home ? (home.x - area.x) * 0.35 : 0), y: area.y - 170 }, area.index) };
+    if (home && g.route(home)) return null;
+    // The third town goes to the site next to Santa, later ones to the nearest.
+    const hub = pops
+      .filter((n) => !here(n) && g.reaches(n, (v) => v.kind === "santa"))
+      .sort((a, b) => (area.index === 2 ? a.region - b.region : 0) || dist(a, own) - dist(b, own))
+      .find((n) => !g.wireError(own, n));
+    if (!pops.some((n) => n !== own && linked(g, n, own)))
+      return hub ? { say: area.index === 2 ? "サンタの町の PoP へ、線を1本。" : "近くの町の PoP へ、線を1本。", wire: [own, hub] } : { wait: true };
+    return home && !g.parent(home) && !g.wireError(home, own) ? { say: "家を PoP へ。", wire: [home, own] } : null;
   }
 
   // Advice in the campaign, when a subject first matters. Null means done.
@@ -139,8 +163,8 @@ const Guide = (() => {
         .sort((a, b) => dist(b, g.parent(b)) - dist(a, g.parent(a)))[0];
       if (!far) return { wait: true };
       const isp = idle ? g.s.nodes.find((n) => n.kind === "isp" && n.region === idle.region) : g.parent(far);
-      if (idle) return isp ? { say: "OLT を ISP へ。そのあと、家を OLT へ引き直そう。", wire: [idle, isp] } : null;
-      return { say: "遠い家は光回線で速くなる。ISP の近くに OLT を。", ...device("olt"), look: far, spot: site(g, "olt", { x: isp.x, y: isp.y + 140 }, isp.region) };
+      if (idle) return isp ? { say: "OLT を PoP へ。そのあと、家を OLT へ引き直そう。", wire: [idle, isp] } : null;
+      return { say: "遠い家は光回線で速くなる。PoP の近くに OLT を。", ...device("olt"), look: far, spot: site(g, "olt", { x: isp.x, y: isp.y + 140 }, isp.region) };
     },
     radio(g) {
       if (g.radios.length) return offline(g);
@@ -148,7 +172,7 @@ const Guide = (() => {
         isp = g.s.nodes.find((n) => n.kind === "isp" && n.region === area.index),
         here = g.homes().filter((h) => h.region === area.index);
       // Worth it while houses are still coming, or waiting for a line.
-      if (!area.index || !isp || (here.length >= g.perTown && here.filter((h) => !g.parent(h)).length < 2)) return { wait: true };
+      if (!area.index || !isp || (here.length >= g.townSize() && here.filter((h) => !g.parent(h)).length < 2)) return { wait: true };
       return {
         say: "基地局を置くと、近くの家は線なしでつながる。",
         ...device("radio"),
@@ -162,19 +186,26 @@ const Guide = (() => {
       if (g.s.nodes.some((n) => n.kind === "firewall")) return null;
       const place = gate(g, g.nodes.get(g.s.warningHome || g.s.attack?.home));
       return {
-        say: "悪い子が来る！<br>" + (place && !place.last ? "紫の家からの線に" : "サンタの手前の線に") + " FW を置こう。",
+        say: "悪い子が来る！<br>" + (!place || place.last ? "サンタの手前の線に" : place.first ? "紫の家からの線に" : "サンタへの通り道に") + " FW を置こう。",
         ...device("firewall"),
         spot: place?.spot || null,
       };
     },
+    // The third town belongs to nobody yet. Become a provider, put a site
+    // there, and join it to the site next to Santa.
+    pop: (g) => (g.areas()[2] ? annex(g, g.areas()[2]) : { wait: true }),
     ix(g) {
       const hub = g.s.nodes.find((n) => n.kind === "ix"),
-        isps = g.areas().map((a) => g.s.nodes.find((n) => n.kind === "isp" && n.region === a.index)).filter(Boolean);
+        pops = g.s.nodes.filter((n) => n.kind === "isp"),
+        // One site of each company is enough at an exchange.
+        firms = pops.filter((n, i) => pops.findIndex((v) => v.asIndex === n.asIndex) === i);
+      if (firms.length < 2) return { wait: true };
       if (hub) {
-        const next = isps.find((n) => !linked(g, n, hub));
-        return next ? { say: "各町の ISP を IX へ。", wire: [next, hub] } : null;
+        const met = new Set(g.neighbors(hub).map((e) => g.nodes.get(other(e, hub.id)).asIndex)),
+          next = firms.find((n) => !met.has(n.asIndex));
+        return next ? { say: "ちがう会社の PoP を IX へ。", wire: [next, hub] } : null;
       }
-      return isps.length > 2 ? { say: "IX に ISP を集めると、長い線を減らせる。", ...device("ix") } : { wait: true };
+      return pops.length > 2 ? { say: "IX なら、会社どうしが1か所で直接つながる。", ...device("ix") } : { wait: true };
     },
     outside(g) {
       const t = g.s.outside;
@@ -190,14 +221,36 @@ const Guide = (() => {
     const cost = a.kind ? g.price(a.kind) : 0;
     return cost && !g.canPay(cost + net.COST.link) ? { wait: true } : { key: id, ...a };
   }
+  // A first family served inside its own town leaves the PoPs without a line
+  // to the Santas. The next one that relies on them needs it.
+  function backbone(g) {
+    for (const h of g.homes()) {
+      const parent = g.parent(h);
+      if (!h.region || !parent || (g.pending(h)?.age || 0) <= 7 || g.route(h)) continue;
+      const right = (v) => v.kind === "santa" && v.job === h.job;
+      for (const pop of g.s.nodes) {
+        if (pop.kind !== "isp" || !g.reaches(parent, (v) => v === pop) || g.reaches(pop, right)) continue;
+        const router = g.s.nodes.find((n) => n.kind === "router" && n.region === pop.region && g.reaches(n, right) && !g.wireError(pop, n));
+        if (router) return { key: "pop" + pop.id, say: "この PoP からサンタのほうへ、線をもう1本。", wire: [pop, router] };
+      }
+    }
+    return null;
+  }
   function stuck(g, skip) {
     const h = g.homes().find((n) => !g.parent(n) && (g.pending(n)?.age || 0) > 7 && n.id !== skip);
-    if (!h) return null;
+    if (!h) return backbone(g);
     const station = !g.radioReserved(h) && offline(g, h);
     if (station) return { key: "station" + h.id, ...station };
-    const hub = g.s.nodes.find((n) => n.region === h.region && n.kind === (h.region ? "isp" : "router") && !g.wireError(h, n));
+    const town = h.region > 1 && annex(g, g.areas()[h.region]);
+    if (town && !town.wait && !(town.kind && !g.canPay(g.price(town.kind) + net.COST.link))) return { key: "town" + h.region, ...town };
+    // A place that already leads to the right Santa comes first.
+    const leads = (n) => Number(g.reaches(n, (v) => v.kind === "santa" && v.job === h.job)),
+      own = h.region ? "isp" : "router";
+    const hub = g.s.nodes
+      .filter((n) => n.region === h.region && ["isp", "router"].includes(n.kind) && (n.kind === own || leads(n)) && !g.wireError(h, n))
+      .sort((a, b) => leads(b) - leads(a) || Number(b.kind === own) - Number(a.kind === own) || a.id - b.id)[0];
     return { key: "home" + h.id, say: hub ? "この家がまだつながっていないよ。" : hw.accessHint(h) + "　でつなごう。", ...(hub ? { wire: [h, hub] } : { look: h }) };
   }
-  return { opening, topic, topics, stuck, site };
+  return { opening, topic, topics, stuck, site, gate };
 })();
 if (typeof module !== "undefined") module.exports = Guide;

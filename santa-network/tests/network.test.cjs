@@ -32,7 +32,7 @@ test("LAN membership survives growth and neither drag direction nor a relay brid
   const [server, router, first] = g.s.nodes;
   assert.equal(g.wire(first, server), null);
   const access = g.wire(first, router);
-  while (g.spawn());
+  while (g.homes().length < 12) assert.ok(g.spawn());
   const fourth = g.homes().find((h) => h.job === "game");
   assert.deepEqual(
     g
@@ -85,7 +85,7 @@ test("a second town reaches the Santa through its own provider", () => {
   assert.equal(g.connect(r, g.nodes.get(2)), null);
   assert.equal(g.connect(r, g.add("ix", 1600, 200, null, true)), null);
   assert.ok(g.connect(h, isp));
-  assert.equal(g.route(h), null, "an ISP needs a router in front of the servers");
+  assert.equal(g.route(h), null, "a PoP needs a router in front of the servers");
   assert.equal(inspect(g, h).problem.code, "site");
   connect(g, isp, r, local);
   assert.deepEqual(g.stops(h, g.route(h).route), [h, isp, r, local]);
@@ -109,7 +109,7 @@ test("a house on fibre needs the terminal and the provider behind it", () => {
   assert.equal(fiber.medium, "fiber");
   assert.equal(g.route(h), null);
   assert.equal(inspect(g, h).problem.code, "isp");
-  assert.match(g.connectError(olt, gateway), /OLT は家と ISP の間/);
+  assert.match(g.connectError(olt, gateway), /OLT は家と PoP の間/);
   connect(g, olt, isp);
   const path = g.route(h);
   assert.deepEqual(g.stops(h, path.route), [h, olt, isp, gateway, santa]);
@@ -306,6 +306,7 @@ test("built-in home routers join one ISP, cross a same-region IX, and share a se
   const a = add("isp", 850, 360);
   const ix = add("ix", 760, 600);
   const b = add("isp", 600, 625);
+  g.setProvider(b, false);
   g.buyRouting();
   g.buyRouting();
   g.start();
@@ -318,7 +319,7 @@ test("built-in home routers join one ISP, cross a same-region IX, and share a se
   const missing = inspect(g, home).problem;
   assert.equal(missing.code, "ix");
   assert.equal(missing.target, ix);
-  assert.ok(missing.action.includes("ISP " + b.id));
+  assert.ok(missing.action.includes("PoP " + b.id));
   connect(g, ix, b);
   assert.notEqual(a.asIndex, b.asIndex);
   for (const [h, server] of [
@@ -337,7 +338,7 @@ test("built-in home routers join one ISP, cross a same-region IX, and share a se
   const saved = snapshot(g);
   assert.ok(restore(structuredClone(saved)));
   const tampered = structuredClone(saved);
-  tampered.nodes.find((n) => n.id === b.id).asIndex = a.asIndex;
+  tampered.nodes.find((n) => n.id === b.id).asIndex = 7;
   assert.equal(restore(tampered), null);
   const v1 = structuredClone(saved);
   v1.networkModel = 1;
@@ -360,6 +361,8 @@ test("two built-in home gateways share an ISP and reach two specialists behind o
   const exchange = g.add("ix", 1060, 315, null, true);
   g.openRegion();
   const isp = g.add("isp", 1460, 315, null, true);
+  upstream.asIndex = 0;
+  isp.asIndex = 1;
   g.buyRouting();
   g.buyRouting();
   const red = g.add("home", 1770, 235, "toy", true);

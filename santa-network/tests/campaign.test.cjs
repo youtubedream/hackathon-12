@@ -1,19 +1,19 @@
 "use strict";
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const { fresh, restore, TECH, ROUTING, REWARD, ALLOWANCE, DT, portLimit, capacity } = require("../engine.js");
+const { fresh, restore, TECH, ROUTING, BLOCK_PRICE, BUSINESS, tariff, ALLOWANCE, DT, portLimit, capacity } = require("../engine.js");
 
 const { expand } = require("./autoplay.cjs");
 
 function audit(g) {
   const s = g.s;
   const investment = [...s.nodes, ...s.links].reduce((total, n) => total + n.spent, 0);
-  const research = [...TECH.slice(0, s.security), ...ROUTING.slice(0, s.routing)].reduce(
+  const research = [...TECH.slice(0, s.security), ...ROUTING.slice(0, s.routing), ...BUSINESS.slice(0, s.business)].reduce(
     (total, t) => total + t[2],
     0,
   );
-  assert.equal(s.points + investment + research, s.earned + ALLOWANCE, "every point is either earned, spent or refunded");
-  assert.ok(s.earned >= s.delivered * REWARD);
+  assert.equal(s.points + investment + research + s.blocks * BLOCK_PRICE, s.earned + ALLOWANCE, "every point is either earned, spent or refunded");
+  assert.ok(s.earned >= s.delivered * tariff(g.homes().length));
   assert.ok(s.points >= 0);
   assert.equal(s.orders.length, new Set(s.orders.map((o) => o.home)).size);
   for (const n of s.nodes) {
@@ -61,8 +61,8 @@ test(`${minutes} minutes in normal mode preserve the budget, correct specialist,
   const s = g.s;
   assert.equal(s.ended, false);
   assert.equal(s.cleared, true, "the night is over after ten minutes");
-  assert.equal(g.homes().length, 12);
-  assert.equal(s.regions, 3);
+  assert.ok(g.homes().length > 12 * (minutes / 10), "the towns went on growing");
+  assert.ok(s.regions > 3);
   assert.equal(s.gifts, 2, "two presents for the player on the way");
   assert.ok(s.security >= 3 && s.routing >= 2);
   assert.ok(s.blocked >= 1);

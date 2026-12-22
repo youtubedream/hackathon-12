@@ -1,7 +1,7 @@
 "use strict";
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const { Game, empty, fresh, restore, ROUTING, DT, asName, region } = require("../engine.js");
+const { Game, empty, fresh, restore, ROUTING, DT, OWN_AS, asName, region } = require("../engine.js");
 const { night } = require("./autoplay.cjs");
 
 function mesh() {
@@ -51,10 +51,10 @@ test("the fifth home connects directly to the local ISP and reaches the server r
   const h = g.homes().at(-1),
     router = g.nodes.get(2);
   assert.equal(h.region, 1);
-  assert.match(g.connectError(h, router), /町をまたぐ線は ISP どうし/);
+  assert.match(g.connectError(h, router), /町をまたぐ線は PoP どうし/);
   const remote = g.add("router", 1500, 495);
   assert.equal(g.connect(g.nodes.get(1), remote), null);
-  assert.match(g.connectError(remote, router), /ISP/);
+  assert.match(g.connectError(remote, router), /PoP/);
   const ispA = g.add("isp", 1460, 170, null, true);
   const ispB = g.add("isp", 945, 170, null, true);
   assert.ok(g.connect(h, ispA));
@@ -65,7 +65,7 @@ test("the fifth home connects directly to the local ISP and reaches the server r
   const server = g.add("santa", 740, 545, h.job, true);
   assert.ok(g.connect(server, router));
   const path = g.route(h);
-  assert.deepEqual(g.asPath(h, path.route), [1, 0]);
+  assert.deepEqual(g.asPath(h, path.route), [OWN_AS], "both sites belong to one company");
   assert.ok(restore(structuredClone(g.s)));
 });
 test("BGP-4 permits transit, prefers fewer AS hops and rejects an AS loop", () => {
@@ -80,6 +80,8 @@ test("BGP-4 permits transit, prefers fewer AS hops and rejects an AS loop", () =
   const ab = g.connect(a, b);
   g.openRegion();
   const c = g.add("isp", 1470, 980);
+  // Three companies.
+  for (const n of [a, b, c]) n.asIndex = n.region;
   const t = g.add("santa", 1600, 1100, "game");
   const exit = g.add("border", 1760, 1000, null, true);
   g.connect(c, exit);
@@ -93,6 +95,7 @@ test("BGP-4 permits transit, prefers fewer AS hops and rejects an AS loop", () =
   const ac = g.connect(a, c);
   assert.deepEqual(g.asPath(h, g.route(h).route), [0, 2]);
   const separate = g.add("isp", 930, 675);
+  g.setProvider(separate, false);
   const local = g.add("santa", 680, 680, "game");
   const otherExit = g.add("border", 800, 690, null, true);
   g.connect(separate, otherExit);
@@ -249,7 +252,9 @@ test("a redundant backbone only explores each connected AS once before reaching 
   const g = new Game(empty(true));
   const vertex = (i) => {
     const a = i ? g.openRegion() : region(0);
-    return g.add("isp", a.x, a.y, null, true);
+    const n = g.add("isp", a.x, a.y, null, true);
+    n.asIndex = n.region;
+    return n;
   };
   let join = vertex(0);
   const h = g.add("home", 380, 400, "toy", true);

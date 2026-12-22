@@ -8,7 +8,7 @@ function debugMode() {
   panel.id = "debug";
   panel.innerHTML = `<summary>デバッグ <small>保存されません</small></summary>
     <form class="values">
-      <label>pt <input name="points" type="number" min="0" max="999999" step="1"></label>
+      <label>yen <input name="points" type="number" min="0" max="999999999" step="1"></label>
       <label>評判 <input name="rep" type="number" min="1" max="100" step="1"></label>
       <label>配達数 <input name="delivered" type="number" min="0" max="99999" step="1"></label>
       <button>反映</button>
@@ -17,6 +17,7 @@ function debugMode() {
       <button data-debug="home">未接続の家を追加</button>
       <button data-debug="step">＋1秒（停止中）</button>
       <button data-debug="attack">悪い子を呼ぶ</button>
+      <button data-debug="world">世界をひらく</button>
       <button data-debug="keep">盤面を一時保存</button>
       <button data-debug="back" disabled>保存した盤面に戻す</button>
     </div>
@@ -54,7 +55,7 @@ function debugMode() {
       delete form.elements[key].dataset.edited;
       return Number.isFinite(n) ? clamp(n, min, max) : s[key];
     };
-    s.points = value("points", 0, 999999);
+    s.points = value("points", 0, 999999999);
     s.rep = value("rep", 1, 100);
     s.delivered = value("delivered", 0, 99999);
     s.grown = Math.min(s.grown, s.delivered);
@@ -63,7 +64,7 @@ function debugMode() {
       game.nightfall();
     }
     // Reveal what a campaign with this many deliveries would have found.
-    for (const [kind, count] of Object.entries({ build: 1, specialization: 3, switch: 4, dns: 6, research: 8, firewall: 8, radio: 14 }))
+    for (const [kind, count] of Object.entries({ build: 1, specialization: 3, switch: 4, dns: 6, research: 8, firewall: 8, olt: 9, isp: 9, splitter: 11, radio: 14 }))
       if (s.delivered >= count) s.discovered[kind] = true;
     game.revision++;
     board.redraw();
@@ -71,7 +72,6 @@ function debugMode() {
     if (modal === "security") show("security");
   }
   function addHome() {
-    if (game.homes().length >= Network.MAX_HOMES) return notice("家はこれ以上増やせません", true);
     const outside = s.outside;
     game.start();
     game.nightfall();
@@ -81,7 +81,7 @@ function debugMode() {
   }
   function keep() {
     kept = JSON.stringify({ ...s, events: [] });
-    note.textContent = `一時保存　${s.time.toFixed(2)} 秒・${s.points} pt・回線 ${s.links.length} 本`;
+    note.textContent = `一時保存　${s.time.toFixed(2)} 秒・${Units.words(s.points)}・回線 ${s.links.length} 本`;
     panel.querySelector('[data-debug="back"]').disabled = false;
   }
   function back() {
@@ -105,6 +105,12 @@ function debugMode() {
       if (home && game.route(game.nodes.get(home))) game.badKid(s.security >= 1 ? 4 : 0, home);
       else notice("つながっている家がありません", true);
       handleEvents();
+    } else if (act === "world") {
+      if (!s.started) game.start();
+      if (s.guide || !game.night) return notice("先に最初の町をつなぎます", true);
+      s.cleared = true;
+      Realm.load(null);
+      Globe.launch();
     } else if (act === "step") {
       for (let i = 0; i < Math.round(1 / DT); i++) game.tick();
       handleEvents();

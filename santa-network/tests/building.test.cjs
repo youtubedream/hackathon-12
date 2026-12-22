@@ -130,7 +130,7 @@ test("wiring that is refused says why and costs nothing", () => {
   const second = g.add("home", 860, 620, "toy", true);
   const before = JSON.stringify(g.s);
   assert.equal(g.wire(second, router), null);
-  assert.match(g.wireError(second, router), /ポイント/);
+  assert.match(g.wireError(second, router), /お金/);
   assert.match(g.wireError(second, santa), /ルーターが必要/);
   assert.match(g.wireError(second, home), /家どうし/);
   assert.equal(JSON.stringify(g.s), before);

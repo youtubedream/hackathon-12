@@ -6,60 +6,43 @@ const use = (name, x, y, size, color = "currentColor", sw = 2.1) =>
 const INK = "#273944",
   COLORS = { toy: "#f04b41", game: "#3684de", trunk: "#e6a130" };
 const PAPER = "#f6f9f8";
-// Scenery in map space, shared by the map and the sheet of the whole region.
-const WATER = [
-  ["M1000 -24000 V-156 L836 8 Q806 38 806 83 V157 Q806 185 788 203 L741 250 Q704 287 704 326 V429 Q704 464 671 497 L572 596 Q538 630 479 630 H326 Q283 630 233 680 L-23600 24513", 51],
-  ["M-23000 -23160 L130  -30 Q165 5 165 48 V126 Q165 166 194 195 L231 232 Q254 255 254 273 V285 Q254 310 224 340 L184 380 Q163 401 163 443 V536 Q163 565 189 591 L251 653", 12],
-  ["M-24000 800H-46Q-19 800 4 777L91 690Q126 655 126 598V478Q126 440 160 406L253 313", 34],
-];
-const TREES = [
-  [277, 224, 1],
-  [422, 178, 0.9],
-  [527, 206, 0.68],
-  [887, 264, 0.94],
-  [930, 430, 1.1],
-  [813, 516, 0.72],
-  [561, 562, 0.78],
-  [380, 474, 0.92],
-  [268, 379, 0.62],
-  [329, 569, 1],
-  [675, 251, 0.5],
-  [770, 128, 0.58],
-  [244, 106, 0.9],
-  [88, 257, 0.95],
-  [82, 367, 0.67],
-  [148, 475, 0.92],
-  [73, 648, 0.89],
-  [218, 689, 0.87],
-  [464, 684, 0.7],
-  [732, 693, 0.92],
-  [931, 679, 0.78],
-  [1090, 550, 1],
-  [1182, 397, 0.68],
-  [1031, 190, 0.86],
-  [1142, 74, 1.1],
-  [483, 22, 0.6],
-  [844, 13, 0.97],
-  [357, 84, 0.72],
-  [614, 85, 0.84],
-  [920, 77, 0.75],
-  [-36, 37, 1.2],
-  [-86, 555, 1],
-  [1287, 305, 0.8],
-  [410, -88, 0.9],
-  [1028, 920, 1],
-  [566, 901, 0.85],
-  [206, 898, 0.94],
-  [1207, 841, 1.2],
-  [293, -162, 1],
-  [785, -69, 0.84],
-];
 const svgNS = "http://www.w3.org/2000/svg";
 const clamp = (x, a, b) => Math.max(a, Math.min(x, b));
 const tr = (p) => `translate(${p.x} ${p.y})`;
 const point = (a, b, t) => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
 const ease = (t) => t * t * (3 - 2 * t);
 const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+// The same line as a row of short pieces with the distance from its start, to
+// place a parcel on it without asking the browser to measure the drawing.
+function rope(points) {
+  const out = [{ ...points[0], at: 0 }];
+  const add = (p) => {
+    const last = out.at(-1),
+      d = Network.dist(last, p);
+    if (d) out.push({ x: p.x, y: p.y, at: last.at + d });
+  };
+  for (let i = 1; i < points.length - 1; i++) {
+    const [a, b, c] = [points[i - 1], points[i], points[i + 1]];
+    const d = Math.min(19, Network.dist(a, b) / 2, Network.dist(b, c) / 2),
+      p = point(b, a, d / Network.dist(a, b)),
+      q = point(b, c, d / Network.dist(b, c));
+    for (let k = 0; k <= 6; k++) add(point(point(p, b, k / 6), point(b, q, k / 6), k / 6));
+  }
+  add(points.at(-1));
+  return out;
+}
+function onRope(line, offset) {
+  let lo = 0,
+    hi = line.length - 1;
+  if (!hi) return { x: line[0].x, y: line[0].y };
+  while (hi - lo > 1) {
+    const mid = (lo + hi) >> 1;
+    if (line[mid].at <= offset) lo = mid;
+    else hi = mid;
+  }
+  const [a, b] = [line[lo], line[hi]];
+  return point(a, b, clamp((offset - a.at) / (b.at - a.at), 0, 1));
+}
 function curved(points) {
   const xy = (p) => p.x + " " + p.y;
   let path = "M" + xy(points[0]);
@@ -84,7 +67,14 @@ const nodeName = (n) =>
     : n.kind === "home"
       ? "子供の家 " + n.id
       : Network.name(n.job) + "サンタ";
-const townName = (i) => ["もみの木町", "ゆきだるま町", "ほしぞら町"][i] ?? "第" + (i + 1) + "の町";
+const TOWN_NAMES =
+  "もみの木町 ゆきだるま町 ほしぞら町 ひいらぎ町 すずの町 こおり町 そりみち町 だんろ町 てぶくろ町 となかい町 しらかば町 ろうそく町 くつした町 オーロラ町 つらら町 ふくろう町 まつぼっくり町 ココア町 りんご町 きつね町 マフラー町 うさぎ町 かがりび町 はつゆき町".split(" ");
+// After the last name they start again, as new parts of the same towns.
+const townName = (i) => {
+  const name = TOWN_NAMES[i % TOWN_NAMES.length],
+    round = Math.floor(i / TOWN_NAMES.length);
+  return round ? name + (round + 1) : name;
+};
 const stationLabel = (n) =>
   nodeName(n) + (n.kind === "home" ? "・家庭用ルーター内蔵・" + Network.name(n.job) + "がほしい" : "");
 // A temporary sender badge keeps the original house, wish and wiring intact.
@@ -204,7 +194,6 @@ class Board {
     this.base = this.auto.scale;
     this.center = this.auto.center;
     this.queuedFit = false;
-    this.terrain();
     this.redraw();
   }
   get scale() {
@@ -367,6 +356,7 @@ class Board {
       path.el.style.setProperty("--halo", width + 12 * this.unit);
       path.el.style.setProperty("--hit", width + 19 * this.unit);
       path.el.style.setProperty("--keyline", width + 5 * this.unit);
+      path.el.style.setProperty("--jam", width + 13 * this.unit);
     }
   }
   follow(immediate = false) {
@@ -439,7 +429,7 @@ class Board {
   // Scrolling out stops at the widest view, however hard the wheel was spun.
   // Only a new turn of the wheel from there climbs on to the globe.
   scroll(step, p) {
-    if (Globe.open) return Globe.pull(Math.exp(step));
+    if (Globe.open) return Globe.pull(Math.exp(step * 1.5), p);
     const now = performance.now(),
       fresh = now - (this.scrolled || 0) > 280;
     this.scrolled = now;
@@ -453,7 +443,7 @@ class Board {
   }
   // The buttons and keys: the same way out, one step at a time.
   step(factor) {
-    if (Globe.open) return factor > 1 ? Globe.land() : undefined;
+    if (Globe.open) return Globe.step(factor);
     if (factor < 1 && this.lowest) return Globe.launch();
     this.magnify(this.zoom * factor);
   }
@@ -504,121 +494,50 @@ class Board {
     }
     return closest;
   }
-  terrain() {
-    // Fixed scenery in map space: the same groves and river banks are visible at
-    // every scale. Construction mode alone adds alignment dots.
-    const terrain = TREES
-      .map(([x, y, s], i) => {
-        const items = [
-          [
-            [-25, 12, 33],
-            [0, -6, 46],
-            [26, 7, 31],
-            [5, 20, 24],
-          ],
-          [
-            [-13, 1, 33],
-            [8, 7, 28],
-            [22, -14, 20],
-          ],
-          [
-            [0, 0, 38],
-            [22, 9, 22],
-          ],
-          [
-            [0, 0, 36],
-            [-24, -6, 24],
-            [-15, 11, 20],
-            [12, 14, 22],
-          ],
-        ][i % 4];
-        return `<g transform="${tr(this.local({ x, y }))} scale(${s})">${items
-          .map(
-            ([x, y, r], j) =>
-              `<g transform="translate(${x} ${y}) scale(${r / 36})">
-          <ellipse cx="5" cy="13" rx="15" ry="4" fill="#dce9e9" transform="rotate(18 5 13)"/>
-          ${use("pine2", 0, 0, 36, j % 2 ? "#b2d2ca" : "#a7cac3")}
-          ${use("pine2", 0, -4, 28, "#d2e6df")}
-          <path d="M-6 -10L0 -17L6 -10Z" fill="#fff"/>
-        </g>`,
-          )
-          .join("")}</g>`;
-      })
-      .join("");
-    const orient = this.tall ? "translate(" + Network.Y + " 0) rotate(90)" : "";
-    const flecks = [
-      [397, 227],
-      [496, 457],
-      [594, 302],
-      [773, 435],
-      [628, 591],
-      [335, 366],
-      [880, 384],
-      [345, 182],
-      [544, 505],
-      [802, 207],
-      [620, 133],
-      [944, 482],
-      [541, 360],
-      [235, 471],
-      [678, 180],
-      [328, 531],
-    ];
-    const spark = flecks
-      .map(
-        ([x, y], i) =>
-          `<g class="glint" style="animation-delay:-${(i * 0.43).toFixed(2)}s">${use("star", x, y, 6 + (i % 3) * 3, "#c5d9dc")}</g>`,
-      )
-      .join("");
-    const ripples = [
-      [749, 237],
-      [699, 331],
-      [715, 424],
-      [662, 495],
-      [588, 577],
-      [467, 634],
-      [322, 628],
-      [243, 681],
-      [795, 125],
-      [956, -112],
-    ];
-    $("terrain").innerHTML = `
-      <defs>
-        <pattern id="grid" width="20" height="20" patternUnits="userSpaceOnUse">
-          <circle cx="0" cy="0" r="1.1" fill="#9eb6bf"/>
-        </pattern>
-        <pattern id="drift" x="0" y="0" width="254" height="230" patternUnits="userSpaceOnUse">
-          <path d="M35 62h6 M39 58v8 M175 143h4 M177 141v4" stroke="#e2ecef" stroke-width="1.3" stroke-linecap="round"/>
-          <circle cx="67" cy="156" r="2" fill="#e0ecee"/><circle cx="149" cy="11" r="1.4" fill="#dfebed"/>
-          <circle cx="201" cy="82" r="1.7" fill="#e0ebed"/><circle cx="17" cy="14" r="1.8" fill="#e0ebed"/>
-        </pattern>
-      </defs>
-      <rect x="-24000" y="-24000" width="48000" height="48000" fill="${PAPER}"/>
-      <g transform="${orient}">
-        <g fill="#eaf2f2">
-          <path d="M-24000 190H65Q121 190 154 157L221 90Q243 68 303 68H445Q515 68 565 18L722 -139V-24000H-24000Z"/>
-          <path d="M-24000 706H241Q286 706 339 759L501 921Q555 966 665 966H942Q994 966 1070 890L24000 -22040V24000H-24000Z"/>
-          <path d="M1053 -24000V112Q1053 139 1018 174L943 249Q910 282 910 331V418Q910 455 960 505L1205 750H24000V-24000Z"/>
-          <path d="M-24000 600H275Q302 600 320 582L368 534Q385 517 363 495L223 355H-24000Z"/>
-        </g>
-        <rect x="-24000" y="-24000" width="48000" height="48000" fill="url(#drift)"/>
-        <g fill="none" stroke-linejoin="round">
-          ${WATER
-            .map(
-              ([d, w]) => `
-          <path d="${d}" stroke="white" stroke-width="${w + 9}"/>
-          <path d="${d}" stroke="#b4dce9" stroke-width="${w + 2}"/>
-          <path d="${d}" stroke="#c6e5ef" stroke-width="${w - 3}"/>`,
-            )
-            .join("")}
-        </g>
-        <path d="M703 453l-7 18-15 12 7-16zm-13-133 4-25 6 6-4 24zM778 194l15-18-4 14-13 11zM598 543l15-7 4 4-20 13z" fill="#f3fbfc"/>
-        ${ripples.map(([x, y], i) => `<g transform="translate(${x} ${y})" fill="none" stroke="#f6fcff" opacity=".84" stroke-width="2" stroke-linecap="round"><path d="M-8 0h13m-7 5h12"/><path d="M12 -8h${i % 2 ? 5 : 2}"/></g>`).join("")}
-        ${spark}
-      </g>
-      ${terrain}
-      <rect id="dotgrid" x="-24000" y="-24000" width="48000" height="48000" fill="url(#grid)"/>
-    `;
+  // The country is drawn once. A town that opens shows its mountain, and
+  // trees fall where something is built.
+  scenery() {
+    const country = this.g.country,
+      at = (p) => this.local(p),
+      place = [country.seed, country.turn, this.tall].join("/");
+    if (this.placeKey !== place) {
+      this.placeKey = place;
+      this.townsKey = this.woodsKey = this.drawn = null;
+      $("terrain").innerHTML = `
+        <defs><pattern id="grid" width="20" height="20" patternUnits="userSpaceOnUse">
+          <circle cx="0" cy="0" r="1.1" fill="#8ea8b2"/>
+        </pattern></defs>
+        ${Ground.scenery(country, at)}
+        <rect id="dotgrid" x="-24000" y="-24000" width="48000" height="48000" fill="url(#grid)"/>`;
+    }
+    const { regions } = this.g.s;
+    // A newly opened town adds its mountain and loses its wild trees.
+    if (this.townsKey !== place + regions || this.townsOf !== this.g) {
+      this.townsKey = place + regions;
+      this.townsOf = this.g;
+      $("wild").innerHTML = Ground.firs(Ground.groves(this.g).wild, at, false);
+      const hills = $("hills"),
+        woods = $("woods");
+      if (this.drawn?.place !== place || this.drawn.game !== this.g || this.drawn.regions > regions) {
+        hills.replaceChildren();
+        woods.replaceChildren();
+        this.drawn = { place, game: this.g, regions: 0, marks: [] };
+      }
+      for (; this.drawn.regions < regions; this.drawn.regions++) {
+        for (const h of this.g.land(this.drawn.regions).hills) hills.insertAdjacentHTML("beforeend", Ground.mountain(country, h, at));
+        woods.insertAdjacentHTML("beforeend", "<g></g>");
+      }
+    }
+    if (this.woodsKey !== this.g.revision + "/" + this.townsKey || this.woodsOf !== this.g) {
+      this.woodsKey = this.g.revision + "/" + this.townsKey;
+      this.woodsOf = this.g;
+      Ground.standing(this.g).forEach((trees, i) => {
+        const mark = trees.length + "/" + trees.reduce((a, t) => a + t.x, 0);
+        if (this.drawn.marks[i] === mark) return;
+        this.drawn.marks[i] = mark;
+        $("woods").children[i].innerHTML = Ground.firs(trees, at) + this.g.land(i).hills.map((h) => Ground.height(country, h, at)).join("");
+      });
+    }
   }
   // Score the four sides of each house against the actual line segments,
   // station silhouettes and already occupied wish balloons. Keep the icon
@@ -912,7 +831,7 @@ class Board {
         label.choices.find((q) => {
           const x = origin.x + q * this.scale;
           if (x < pad || x > this.w - pad) return false;
-          if (y < hudHeight && (x < 295 + pad || x > this.w - 194 - pad)) return false;
+          if (y < hudHeight && (x < 400 + pad || x > this.w - 194 - pad)) return false;
           return true;
         });
       if (pos === label.last) continue;
@@ -922,6 +841,7 @@ class Board {
     }
   }
   districts() {
+    this.scenery();
     const layer = $("regions"),
       areas = this.g.areas();
     if (areas.length < 2) {
@@ -976,24 +896,6 @@ class Board {
       const best = anchors.sort((a, b) => rank(a) - rank(b))[0];
       names.push({ y, choices: anchors.map((v) => x + v * w), last: null });
       const mark = `<text class="region-label" text-anchor="middle" x="${x + best * w}" y="${y}" fill="#577781">${townName(area.index)}</text>`;
-      if (area.index) {
-        const grove = [
-          [0.1, 0.69],
-          [0.28, 0.17],
-          [0.78, 0.27],
-          [0.85, 0.8],
-          [0.51, 0.55],
-          [0.17, 0.37],
-          [0.46, 0.89],
-        ];
-        out += `<g opacity=".9">${grove
-          .map(([a, b], i) => {
-            const dx = (((a + area.index * 0.19) % 0.82) + 0.09) * w,
-              dy = (((b + area.index * 0.11) % 0.82) + 0.09) * h;
-            return `<g transform="translate(${x + dx} ${y + dy})">${use("pine2", 0, 0, i % 2 ? 40 : 30, "#b0d2ca")}${use("pine2", 22, 9, 22, "#c8ded9")}</g>`;
-          })
-          .join("")}</g>`;
-      }
       out += mark;
     }
     const drawing =
@@ -1096,13 +998,15 @@ class Board {
     }
     for (const { e, color } of added) {
       const el = $("line" + e.id),
-        rail = el.querySelector(".rail");
+        rail = el.querySelector(".rail"),
+        line = rope(this.g.path(e).map((p) => this.local(p)));
       this.paths.set(e.id, {
         el,
         rail,
         color,
         geometry: e.path,
-        len: rail.getTotalLength(),
+        line,
+        len: line.at(-1).at,
         motion: el.querySelector(".motion"),
       });
     }
@@ -1152,7 +1056,7 @@ class Board {
   }
   // A line that will connect is solid and ends on the station. Anything else
   // is a loose dashed end, with the reason next to the pointer.
-  preview(a, p, b, path, error = "") {
+  preview(a, p, b, path, error = "", note = "") {
     this.clearPreview();
     const invalid = !!b && !!error;
     this.svg.classList.add("drawing");
@@ -1176,13 +1080,13 @@ class Board {
         ? `<circle cx="${end.x}" cy="${end.y}" r="${(b.kind === "santa" ? 62 : 52) * u}" fill="none" stroke="${color}" stroke-width="${5 * u}"/>`
         : `<circle cx="${end.x}" cy="${end.y}" r="${7 * u}" fill="white" stroke="#7d929c" stroke-width="${3 * u}"/>`);
     this.svg.dataset.snapped = b ? (invalid ? "bad" : "yes") : "no";
-    this.tip(p, b ? error || "離すとつながります" : "", invalid);
+    this.tip(p, b ? error || "離すとつながります" + (note ? "　" + note : "") : "", invalid);
   }
   tip(p, text, bad = false) {
     const tip = $("wireTip");
     tip.hidden = !text;
     if (!text) return;
-    tip.textContent = text;
+    tip.innerHTML = text;
     tip.className = bad ? "bad" : "";
     const half = tip.offsetWidth / 2 + 8;
     tip.style.left = clamp(p.x, half, Math.max(half, this.w - half)) + "px";
@@ -1224,6 +1128,10 @@ class Board {
     if (shape.kind === "radio")
       for (const h of this.g.radioCandidates(shape).filter((v) => v.x !== shape.x || v.y !== shape.y).slice(0, Network.hw.radioSlots(shape)))
         html += `<circle class="joins" transform="${tr(this.local(h))}" r="${42 * u}" fill="none" stroke="${Network.devices.radio.color}" stroke-width="${4 * u}"/>`;
+    if (shape.kind === "radio")
+      for (const h of this.g.radioShade(shape))
+        html += `<g transform="${tr(this.local(h))} scale(${u})"><circle r="42" fill="none" stroke="#8a6d5a" stroke-width="4" stroke-dasharray="4 7"/>
+          <g transform="translate(0 -52)"><rect x="-37" y="-12" width="74" height="22" rx="11" fill="#74594a"/><text y="4" text-anchor="middle" font-size="13" font-weight="760" fill="#fff">山のかげ</text></g></g>`;
     return html;
   }
   ghost(kind, p, bad, job, edge = null, peers = [], shape = {}) {
@@ -1272,12 +1180,12 @@ class Board {
       directions.set(e.id, reverse);
       const t = Math.min(1, o.progress + fraction / o.duration);
       const offset = path.len * (reverse ? 1 - t : t);
-      const pos = path.rail.getPointAtLength(offset);
+      const pos = onRope(path.line, offset);
       const riders = lanes.get(e.id);
       if (riders.length > 1) {
         const rank = riders.indexOf(o) - (riders.length - 1) / 2;
-        const a = path.rail.getPointAtLength(Math.max(0, offset - 1));
-        const b = path.rail.getPointAtLength(Math.min(path.len, offset + 1));
+        const a = onRope(path.line, Math.max(0, offset - 1));
+        const b = onRope(path.line, Math.min(path.len, offset + 1));
         const band = Math.min(20, 40 / (riders.length - 1)) * this.unit * rank;
         const scale = (band * Math.min(t * 6, (1 - t) * 6, 1)) / Math.max(0.01, Network.dist(a, b));
         pos.x -= (b.y - a.y) * scale;

@@ -2,7 +2,7 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { fresh, restore, MAX_HOMES, ALLOWANCE, TECH, ROUTING, DT, region, dist, hw } = require("../engine.js");
+const { fresh, restore, PACE, ALLOWANCE, TECH, ROUTING, BLOCK_PRICE, BUSINESS, DT, region, dist, hw } = require("../engine.js");
 const { inspect } = require("../diagnostics.js");
 const { expand } = require("./autoplay.cjs");
 
@@ -26,8 +26,8 @@ function purchase(g, kind, area, near) {
 function budget(g) {
   const s = g.s;
   const hardware = [...s.nodes, ...s.links].reduce((total, n) => total + n.spent, 0);
-  const studies = [...TECH.slice(0, s.security), ...ROUTING.slice(0, s.routing)];
-  assert.equal(s.points + hardware + studies.reduce((total, study) => total + study[2], 0), s.earned + ALLOWANCE);
+  const studies = [...TECH.slice(0, s.security), ...ROUTING.slice(0, s.routing), ...BUSINESS.slice(0, s.business)];
+  assert.equal(s.points + hardware + studies.reduce((total, study) => total + study[2], 0) + s.blocks * BLOCK_PRICE, s.earned + ALLOWANCE);
 }
 
 test("a paid campaign grows from a single router to fibre, a transit provider, an exchange and a data center", () => {
@@ -36,12 +36,12 @@ test("a paid campaign grows from a single router to fibre, a transit provider, a
   let dawn = 0;
   for (let second = 0; second < 1200; second++) {
     dawn ||= g.s.cleared && g.homes().length;
-    if (dawn && g.homes().length === MAX_HOMES && g.s.routing >= 2 && g.s.security >= 2 && g.s.points >= 900) break;
-    if (second % 3 === 0) expand(g, g.homes().length === MAX_HOMES ? 950 : 0);
+    if (dawn && g.s.routing >= 2 && g.s.security >= 2 && g.s.points >= 900) break;
+    if (second % 3 === 0) expand(g, dawn ? 950 : 0);
     for (let i = 0; i < 1 / DT; i++) g.tick();
     g.s.events.length = 0;
   }
-  assert.equal(dawn, MAX_HOMES, "every house is there before sunrise");
+  assert.ok(dawn >= PACE, "three full towns before sunrise");
   assert.ok(!g.s.ended && g.s.points >= 900);
   budget(g);
 
@@ -58,25 +58,29 @@ test("a paid campaign grows from a single router to fibre, a transit provider, a
   };
   // A second, independent way from the third town to servers in the second.
   const olt = build("olt", 2, home);
+  g.discover("splitter");
+  const splitter = build("splitter", 2, home);
   const isp = build("isp", 2, olt);
   const transit = build("transit", 2, isp);
-  const peer = build("isp", 1, transit);
+  // The contract's site in the second town belongs to the other company.
+  const peer = g.nodes.get(g.s.outside.local);
+  while (g.neighbors(peer).length > hw.portLimit(peer) - 5) assert.ok(g.upgrade(peer));
   const router = build("router", 1, peer);
   const wall = build("firewall", 1, router);
   const sw = build("switch", 1, wall);
   const dns = build("dns", 1, peer);
   const pc = g.expandDC(sw, home.job);
   assert.ok(pc);
-  connect(olt, isp, transit, peer, router, wall, sw);
+  connect(splitter, olt, isp, transit, peer, router, wall, sw);
   connect(peer, dns);
-  assert.ok(g.wire(home, olt));
+  assert.ok(g.wire(home, splitter));
   home.policy[home.job] = pc.id;
   const throughProvider = inspect(g, home);
   assert.deepEqual(throughProvider.areas, [isp.asIndex, -transit.id, peer.asIndex]);
   assert.equal(throughProvider.rows.at(-1).n, pc);
 
   // A new peer affects the next route. Do not teleport the current parcel.
-  for (let i = 0; i < 40 / DT && !(g.pending(home)?.phase === "travel" && !g.pending(home).gift); i++) g.tick();
+  for (let i = 0; i < 40 / DT && !(g.pending(home)?.phase === "travel" && g.pending(home).dst === pc.id && !g.pending(home).gift); i++) g.tick();
   const active = g.pending(home);
   assert.ok(active.route.length);
   const before = active.route.slice();

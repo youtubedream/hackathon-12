@@ -11,6 +11,8 @@
     <link rel="stylesheet" href="traffic.css" />
     <link rel="stylesheet" href="scenes.css" />
     <link rel="stylesheet" href="coach.css" />
+    <link rel="stylesheet" href="world.css" />
+    <link rel="stylesheet" href="care.css" />
   </head>
   <body class="opening">
     <main>
@@ -21,18 +23,26 @@
         aria-label="配送マップ。設備どうしをドラッグかタップでつなぎます。"
       >
         <g id="terrain"></g>
+        <g id="hills" aria-hidden="true"></g>
+        <g id="woods" aria-hidden="true"></g>
         <g id="regions" aria-hidden="true"></g>
         <g id="cells" aria-hidden="true"></g>
         <g id="tracks"></g>
         <g id="guide" aria-hidden="true"></g>
         <g id="traffic"></g>
         <g id="townGuide" pointer-events="none" aria-hidden="true"></g>
+        <g id="jams" pointer-events="none" aria-hidden="true"></g>
         <g id="stations"></g>
+        <g id="queues"></g>
         <g id="preview"></g>
         <g id="fx"></g>
       </svg>
       <div id="sky" aria-hidden="true"></div>
-      <canvas id="globe" hidden aria-hidden="true"></canvas>
+      <section id="planet" aria-label="冬の地球。ドラッグで回し、ホイールやピンチで拡大します。" hidden>
+        <canvas id="globe" aria-hidden="true"></canvas>
+        <canvas id="orbits" aria-hidden="true"></canvas>
+        <div id="marks"></div>
+      </section>
       <section id="atlas" aria-label="地域マップ" hidden>
         <canvas aria-hidden="true"></canvas>
         <div class="signs"></div>
@@ -57,17 +67,23 @@
         <p></p>
         <button data-act="land"><span data-icon="house"></span>町にもどる</button>
       </section>
+      <button id="cover" data-do="left" title="まだ届いていない町を見る" hidden></button>
+      <section id="worldLog" aria-label="世界のできごと" hidden></section>
+      <div id="eve" role="status" hidden></div>
+      <div id="practice" hidden></div>
+      <div id="worldHint" role="status"></div>
+      <nav id="worldDock" aria-label="世界の道具" hidden></nav>
+      <aside id="site" class="scrolls" aria-label="選んだ場所" hidden></aside>
       <section id="balance" aria-label="配送実績">
-        <button class="wallet" data-act="stats" aria-label="配送状況">
-          <span data-icon="coin"></span>
-          <span class="purse"
-            ><b id="points">0</b><small>pt</small>
-            <span id="income" hidden></span>
-          </span>
+        <button class="wallet" data-act="stats" aria-label="配送速度">
+          <span data-icon="giftfull"></span><b id="pps">0</b><small id="ppsUnit">PPS</small>
         </button>
         <div class="counts">
+          <button data-act="stats" id="purse" title="残高">
+            <span data-icon="coin"></span><b id="points">0</b><small id="pointsUnit">yen</small>
+          </button>
           <button data-act="stats" id="deliveries" title="配達数と配送状況">
-            <span data-icon="giftfull"></span><b id="score">0</b>
+            <span data-icon="circle-check"></span><b id="score">0</b>
           </button>
           <button data-act="stats" id="reputation" title="評判">
             <span data-icon="heartfull"></span><b id="rep">100</b>
@@ -89,7 +105,9 @@
         </button>
       </nav>
       <div id="night" hidden></div>
+      <button id="abroad" data-act="orbit" hidden><span data-icon="earth"></span>世界の町へ</button>
       <div id="modeTag"></div>
+      <section hidden id="alert" role="status" aria-label="悪い子の知らせ"></section>
       <section id="coach" aria-live="polite" aria-label="サンタのアドバイス" hidden></section>
       <button id="giftWaiting" data-act="gift" hidden><span data-icon="giftfull"></span>贈り物を選ぶ</button>
       <div id="notice" role="status"></div>
@@ -97,12 +115,11 @@
       <section id="townOffer" aria-label="町外配送の契約" hidden>
         <button class="dismiss" data-act="town-close" aria-label="契約せず地図に戻る">×</button>
         <h2>町の外へ届けるには</h2>
-        <p>町の外へは通信会社（ISP）が運びます。町と町の間の線は ISP が引いてくれるので、つなぐのは次の2本だけです。</p>
-        <ol><li>子供の家 → その町の ISP</li><li>こちらの町の ISP → ルーター</li></ol>
+        <p>町の外へは通信会社（ISP）が運びます。それぞれの町に会社の拠点（PoP）ができ、間の線も会社が引いてくれます。つなぐのは次の2本だけです。</p>
+        <ol><li>子供の家 → その町の PoP</li><li>こちらの町の PoP → ルーター</li></ol>
         <div class="townPrices"></div>
         <button class="townSign" data-act="town-sign"></button>
       </section>
-      <button hidden id="risk" data-act="security"></button>
       <button id="growth" data-act="stats" title="次の家までの配達数">
         <span id="goaltext" class="goaltext">次の家まで</span>
         <span id="ticks" aria-hidden="true"></span>
@@ -122,6 +139,10 @@
         <span data-icon="circle-help"></span>
       </button>
       <div class="zoom">
+        <span id="scale"></span>
+        <button id="centerOpen" data-act="center" title="管理センター（C）" hidden>
+          <span data-icon="chart-no-axes-column"></span>管理<b id="centerBadge"></b>
+        </button>
         <button id="areaMap" data-act="areas" aria-label="地域マップ" title="地域マップ（M）" hidden>
           <svg viewBox="0 0 48 48" aria-hidden="true"></svg>
         </button>
@@ -139,6 +160,9 @@
             </svg>
             通信ログ
           </h2>
+          <nav id="logTabs" aria-label="ログの種類" hidden>
+            <button data-logs="mail" aria-pressed="true">通信</button><button data-logs="ops" aria-pressed="false">運用</button>
+          </nav>
           <label id="trafficSearchBox">
             <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
               <circle cx="10" cy="10" r="6.5"/><path d="m15 15 6 6"/>
@@ -157,7 +181,12 @@
           </button>
         </div>
         <div id="trafficBody">
+          <section id="opsLog" aria-label="運用の記録" hidden>
+            <nav></nav>
+            <ol class="scrolls"></ol>
+          </section>
           <div id="trafficHistory">
+            <button id="lastOp" hidden></button>
             <table aria-label="ゲーム内の通信履歴">
               <thead>
                 <tr>
@@ -209,6 +238,7 @@
           <span class="trafficKeys">↑ ↓ で移動　 Esc で戻る</span>
         </div>
       </aside>
+      <section hidden id="center" aria-label="管理センター"></section>
       <nav hidden id="commands" aria-label="この設備の操作"></nav>
       <aside hidden id="panel" aria-label="選択した設備"></aside>
       <aside id="partInfo" hidden role="dialog" aria-labelledby="infoTitle"></aside>
@@ -223,18 +253,30 @@
     <script src="assets/references.js"></script>
     <script src="assets/icons.js"></script>
     <script src="assets/sounds.js"></script>
+    <script src="units.js"></script>
     <script src="equipment.js"></script>
+    <script src="land.js"></script>
     <script src="engine.js"></script>
     <script src="diagnostics.js"></script>
     <script src="guide.js"></script>
+    <script src="care.js"></script>
+    <script src="ground.js"></script>
     <script src="map.js"></script>
+    <script src="jams.js"></script>
+    <script src="remedy.js"></script>
+    <script src="center.js"></script>
     <script src="reports.js"></script>
     <script src="traffic.js"></script>
     <script src="selection.js"></script>
     <script src="scenes.js"></script>
     <script src="coach.js"></script>
+    <script src="alarm.js"></script>
     <script src="debug.js"></script>
-    <script src="globe.js"></script>
+    <script src="earth.js"></script>
+    <script src="world.js"></script>
+    <script src="planet.js"></script>
+    <script src="panels.js"></script>
+    <script src="realm.js"></script>
     <script src="atlas.js"></script>
     <script src="game.js"></script>
   </body>

@@ -115,6 +115,7 @@ const Results = (() => {
     return `<section class="resetAsk">
       <h2 id="modal-title">${s.sandbox ? "サンドボックス" : "配送網"}をリセット</h2>
       <p>${game.homes().length} 軒の家と回線を消して、最初の 1 軒に戻ります。最高記録は残ります。</p>
+      <label class="seedLine">世界の番号<input id="seed" type="number" inputmode="numeric" min="1" max="999" step="1" value="${randomSeed()}"><small>同じ番号なら、同じ山と海岸線になります${s.seed ? "　いまは " + s.seed : ""}</small></label>
       ${button("close", icon("arrow-left") + "戻る", "backToGame")}
       ${button("retry", icon("rotate-ccw") + "最初から", "playAgain")}
     </section>`;
@@ -279,6 +280,28 @@ function demonstrate(topic) {
       box(205, 56, "tower", tint, false, 42) +
       house(281, 24) +
       use("cabin", 288, 86, 47, red);
+  } else if (topic === "business-0") {
+    const tint = Network.devices.isp.color;
+    scene =
+      [[62, 30], [165, 84], [268, 30]].map(([x, y], i) => `<circle cx="${x}" cy="${y}" r="${i ? 27 : 24}" fill="#e3f1f2" stroke="${tint}" stroke-width="1.6" stroke-dasharray="4 4"/>`).join("") +
+      line("M62 30 L165 84 L268 30", tint, 'class="demoCable" pathLength="1"') +
+      moving("M62 30 L165 84 L268 30", packet(false), 3.4) +
+      box(62, 30, "route", tint, false, 36) +
+      `<g class="demoArrives">${box(165, 84, "route", tint, false, 36)}${box(268, 30, "route", tint, false, 36)}</g>`;
+  } else if (topic === "business-1") {
+    // Every town on one board, and the red line in it is put right.
+    const tint = Network.devices.isp.color;
+    const row = (y, state) =>
+      use("route", 88, y, 20, tint, 2.4) +
+      `<rect x="106" y="${y - 4}" width="96" height="8" rx="4" fill="#d6e2e6"/><rect x="106" y="${y - 4}" width="${state}" height="8" rx="4" fill="${tint}"/>`;
+    scene =
+      `<rect x="66" y="4" width="198" height="104" rx="10" fill="#fff" stroke="${tint}" stroke-width="3"/>` +
+      row(26, 62) +
+      row(56, 96) +
+      row(86, 40) +
+      sign(230, 26, "check", green, 20) +
+      `<g class="demoLeaves">${sign(230, 56, "circle-alert", red, 22)}</g><g class="demoArrives">${sign(230, 56, "check", green, 20)}</g>` +
+      sign(230, 86, "check", green, 20);
   } else if (topic === "works-0") {
     const wires = ["M165 56 H60", "M165 56 H214 L238 32 H292", "M165 56 H214 L238 80 H292"];
     scene =
@@ -338,11 +361,11 @@ const Research = (() => {
       nodes: [
         [278, 534],
         [159, 378],
-        [159, 222],
-        [278, 66],
+        [159, 236],
+        [159, 96],
       ],
       mobile: [
-        [14, 75],
+        [14, 78],
         [14, 53],
         [14, 31],
         [14, 9],
@@ -355,30 +378,43 @@ const Research = (() => {
       nodes: [
         [722, 534],
         [841, 417],
-        [841, 300],
-        [841, 183],
-        [722, 66],
+        [841, 310],
+        [841, 203],
+        [841, 96],
       ],
       mobile: [
-        [86, 75],
-        [86, 58.5],
+        [86, 78],
+        [86, 60],
         [86, 42],
         [86, 25.5],
         [86, 9],
       ],
     },
-    // Not a protocol, so it does not grow out of IP: a pair of its own.
+    // Not protocols, so they do not grow out of IP: pairs of their own.
     works: {
       name: "建設",
       steps: Network.WORKS,
       emblem: "hammer",
       nodes: [
-        [442, 66],
-        [558, 66],
+        [587, 66],
+        [707, 66],
       ],
       mobile: [
-        [50, 53],
-        [50, 23],
+        [50, 26],
+        [50, 8.5],
+      ],
+    },
+    business: {
+      name: "通信事業",
+      steps: Network.BUSINESS,
+      emblem: "earth",
+      nodes: [
+        [293, 66],
+        [413, 66],
+      ],
+      mobile: [
+        [50, 62],
+        [50, 44],
       ],
     },
   };
@@ -393,21 +429,23 @@ const Research = (() => {
     ],
     routing: [
       "2本目の道が役に立つように",
-      "IX と上位 ISP が使えるように",
+      "IX とトランジットが使えるように",
       "遅れそうな手紙を先に",
       "線を外しても荷物が消えない",
     ],
     works: ["置くだけで、つながる", "せまい町にも、建てられる"],
+    business: ["設備の一覧に「PoP」がふえる", "右下の「管理」から、全部の町を見て直せる"],
   };
   let topic = "ip";
   function next() {
     if (atRisk()) return "security-" + (riskNow()?.risk ?? s.risk);
+    if (game.homes().some((h) => game.unserved(h))) return "business-0";
     if (game.homes().some((h) => game.needsTLS(h))) return "security-1";
     const side = s.security < TECH.length ? "security" : "routing";
     return side + "-" + Math.min(s[side], paths[side].steps.length - 1);
   }
   function label(n, cost, subtitle = "") {
-    return `<span class="techName"><b>${n}</b>${subtitle ? `<small>${subtitle}</small>` : ""}${cost && !s.sandbox ? `<span class="techCost ${game.canPay(cost) ? "" : "unfunded"}">${icon("coin")}${cost}</span>` : ""}</span>`;
+    return `<span class="techName"><b>${n}</b>${subtitle ? `<small>${subtitle}</small>` : ""}${cost && !s.sandbox ? `<span class="techCost ${game.canPay(cost) ? "" : "unfunded"}">${Units.yen(cost)}</span>` : ""}</span>`;
   }
   function node(k, i) {
     const config = paths[k],
@@ -417,7 +455,7 @@ const Research = (() => {
       [xm, ym] = config.mobile[i];
     const done = i < s[k],
       live = i === s[k];
-    const status = done ? "導入済み" : live ? (game.canPay(cost) ? "導入可能" : "ポイント不足") : "未解放";
+    const status = done ? "導入済み" : live ? (game.canPay(cost) ? "導入可能" : "残高不足") : "未解放";
     const stamp = done ? "check" : live ? null : "lock";
     return `<button class="techNode ${k} ${done ? "known" : live ? "ready" : "future"}" data-tech="${id}" aria-pressed="${topic === id}"
      aria-label="${name}　${year ? year + "年　" : ""}${status}　${money(cost)}" style="--x:${x / 10}%;--y:${y / 6}%;--xm:${xm}%;--ym:${ym}%">
@@ -429,7 +467,7 @@ const Research = (() => {
     const lines = Object.entries(paths)
       .map(([k, branch]) => {
         const pts = mobile ? branch.mobile : branch.nodes;
-        const lone = k === "works";
+        const lone = k === "works" || k === "business";
         const root = mobile ? [50, 92] : [500, 534];
         return pts
           .map(([x, y], i) => {
@@ -438,7 +476,6 @@ const Research = (() => {
             const route = [[px, py]];
             if (!i && mobile) route.push([x === 14 ? 28 : 72, 92]);
             if (!mobile && k === "routing" && i === 1) route.push([x, py - 119]);
-            if (!mobile && k === "routing" && i === 3) route.push([px, y + 119]);
             route.push([x, y]);
             const d = curved(route.map(([x, y]) => (mobile ? { x: x * 3.6, y: y * 4.3 } : { x, y })));
             const state = i < s[k] ? "done" : i === s[k] ? "next" : "later";
@@ -463,7 +500,7 @@ const Research = (() => {
     const known = s[k] > i,
       locked = s[k] < i,
       afford = game.canPay(cost);
-    const change = known ? "" : '<span class="demand">' + icon({ security: "shield-check", routing: "route", works: "hammer" }[k]) + gains[k][i] + "</span>";
+    const change = known ? "" : '<span class="demand">' + icon({ security: "shield-check", routing: "route", works: "hammer", business: "route" }[k]) + gains[k][i] + "</span>";
     const detail =
       k === "security"
         ? [
@@ -474,14 +511,14 @@ const Research = (() => {
             "乗っ取られたたくさんの家から来る大量の手紙を、入口の近くでまとめて捨てます。",
           ][i]
         : k === "works" && i
-          ? desc + "引っ越し代は1軒 " + Network.MOVING_FEE + " pt です。"
+          ? desc + "引っ越し代は1軒 " + Units.yen(Network.MOVING_FEE) + " です。"
           : desc;
-    const toll = s.sandbox ? "" : `<span class="toll">${icon("coin")}${format(cost)}<small>pt</small></span>`;
+    const toll = s.sandbox ? "" : `<span class="toll">${Units.yen(cost)}</span>`;
     const buy = known
       ? `<span class="researched">${icon("check")}導入済み</span>`
       : locked
         ? `<button class="prerequisite" data-parent="${k}-${i - 1}">${icon("lock")}${meta.steps[i - 1][0]} が必要 ${icon("chevron-right")}</button>`
-        : `<button data-act="buy" class="invest" ${afford ? "" : "disabled"}>${afford ? icon("circle-plus") + "導入する" + toll : "あと " + format(cost - game.spendable()) + " pt"}</button>`;
+        : `<button data-act="buy" class="invest" ${afford ? "" : "disabled"}>${afford ? icon("circle-plus") + "導入する" + toll : "あと " + Units.yen(cost - game.spendable())}</button>`;
     return `${demonstrate(topic)}
       <div class="vintage">${year ? year + " 年" : meta.name}${!s.sandbox && (known || locked || !afford) ? toll : ""}</div>
       <h3>${name}</h3><p>${detail}</p>${change}${buy}
@@ -492,7 +529,7 @@ const Research = (() => {
     const start = `<button class="techNode known origin" data-tech="ip" aria-label="IP 通信　導入済み" aria-pressed="${topic === "ip"}">
        <span class="medal">${icon("globe")}</span><span class="techName"><b>IP</b></span></button>`;
     return `<h2 id="modal-title" class="sr">技術ツリー</h2>
-      <div class="researchBalance" aria-label="所持ポイント">${icon("coin")}<b>${s.sandbox ? "∞" : format(s.points)}</b>${s.sandbox ? "" : "<small>pt</small>"}</div>
+      <div class="researchBalance" aria-label="残高">${icon("coin")}<b>${s.sandbox ? "∞" : Units.held(s.points)}</b>${s.sandbox ? "" : "<small>yen</small>"}</div>
       <button class="close researchExit" data-act="close" aria-label="研究を閉じる" title="配送マップに戻る（Esc）">${icon("x")}</button>
       <div id="techGrid">${tracks(false)}${tracks(true)}
         ${start}
@@ -524,7 +561,7 @@ const Research = (() => {
     if (modal !== "security") return;
     const [k, i] = topic.split("-");
     if (!paths[k] || +i !== s[k]) return;
-    if ({ routing: () => game.buyRouting(), security: () => game.buyTech(), works: () => game.buyWorks() }[k]()) {
+    if ({ routing: () => game.buyRouting(), security: () => game.buyTech(), works: () => game.buyWorks(), business: () => game.buyBusiness() }[k]()) {
       finish("", 0, false);
       show("security");
       $("techGrid")
@@ -548,13 +585,13 @@ const Research = (() => {
     e.preventDefault();
     let [branch, num] = topic.split("-");
     let index = Number(num);
-    // Left and right walk over the three branches, up and down along one.
-    const order = ["routing", "works", "security"],
+    // Left and right walk over the branches, up and down along one.
+    const order = ["routing", "business", "works", "security"],
       side = e.key === "ArrowLeft" ? -1 : e.key === "ArrowRight" ? 1 : 0;
     if (branch === "ip") {
       branch = side > 0 ? "security" : side < 0 ? "routing" : "works";
       index = 0;
-    } else if (side) branch = order[clamp(order.indexOf(branch) + side, 0, 2)];
+    } else if (side) branch = order[clamp(order.indexOf(branch) + side, 0, order.length - 1)];
     else index += e.key === "ArrowUp" ? 1 : -1;
     const dest = index < 0 ? "ip" : branch + "-" + Math.min(paths[branch].steps.length - 1, index);
     choose(dest, true);
@@ -641,7 +678,7 @@ const Handbook = (() => {
       "夜明けまで、みんなに届ける",
       "connect",
       "18:00 から 6:00 まで、子供の家とサンタを回線でつないで、手紙とプレゼントを往復させます。家は全部で12軒、町は3つです。",
-      "1個届くと 10 pt。早く届く町ほど、次の手紙も早く来ます。朝の評価は、届けた数と評判で決まります。",
+      "1個届くと 10 yen。家が12軒を超えると、1個の料金は少しずつ下がります（最低 4 yen）。早く届く町ほど、次の手紙も早く来ます。朝の評価は、届けた数と評判で決まります。",
     ],
     [
       "wire",
@@ -670,10 +707,10 @@ const Handbook = (() => {
     [
       "map",
       "町の外",
-      "ISP どうしで町をこえる",
+      "PoP どうしで町をこえる",
       "routing-1",
-      "町の外の家は、その町の ISP につなぎます。こちらの町の ISP はルーターにつなぎます。町と町の間は ISP どうしの線です。",
-      "町が3つになったら、BGP-4 を導入して IX に ISP を集めると、長い線を減らせます。",
+      "PoP は、通信会社（ISP）が町ごとに置く接続拠点です。町の外の家はその町の PoP へ、サンタの町の PoP はルーターへつなぎます。町と町の間は PoP どうしの線です。",
+      "最初の2つは契約した会社の PoP です。研究で「ISPになる」と、3つ目の町から自社の PoP を好きな場所に置けます。何か所に置いても、会社は1つです。",
     ],
     [
       "tower",
@@ -704,7 +741,7 @@ const Handbook = (() => {
       "片づける",
       "移動と撤去",
       "remove",
-      "設備を押して「移動」で、線をつないだまま動かせます。別の設備を上に重ねて押すと、線を引き継いで入れ替わります。「撤去」は赤い輪が一周するまで長押しです。使ったポイントはすべて戻ります。",
+      "設備を押して「移動」で、線をつないだまま動かせます。別の設備を上に重ねて押すと、線を引き継いで入れ替わります。「撤去」は赤い輪が一周するまで長押しです。使ったお金はすべて戻ります。",
       "配達中の線を外すと、その荷物はロスになります。最初のサンタとルーターも外せて、置き直しは無料です。",
     ],
     [
@@ -713,7 +750,7 @@ const Handbook = (() => {
       "0 になると配送終了",
       "reputation",
       "35秒待たせると −4、荷物をなくすと −3、悪い子の被害は −8 から −12 です。",
-      "左上のポイントを押すと、だれが待っているかと、最近の出来事を見られます。",
+      "左上の残高を押すと、だれが待っているかと、最近の出来事を見られます。",
     ],
     ["mouse-pointer-2", "操作キー", "キーボードとマウス"],
   ];
