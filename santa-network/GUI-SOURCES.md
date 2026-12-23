@@ -29,8 +29,8 @@
 
 |対象|参照した GUI と場面|ここでの採用範囲|
 |---|---|---|
-|配送速度、残高と収入|[Upload Labs 日本語実況 11:29](https://www.youtube.com/watch?v=VBngzA-lh90&t=689s) ・ [Upload Labs 日本語実況 0:59](https://www.youtube.com/watch?v=VBngzA-lh90&t=59s) ・ [Antimatter Dimensions 1:28:36](https://www.youtube.com/watch?v=9u3eTWJpQ78&t=5316s)|左上の最も大きい数字を配送速度に使う。PPS は k・M・G で桁をまとめる。残高はその下の帯で確認する。|
-|配達数と評判|[Mini Motorways Steam 画像1](https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/1127500/ss_605e3ca3cea0ce5dd5d784e51afd7a1b681f9443.1920x1080.jpg?t=1796092230) ・ [Bloons TD 6 2:39](https://www.youtube.com/watch?v=fIVF0P-KUE8&t=159s)|コイン、チェック、ハートに沿って残高、配達数、評判を一列に表示。選ぶと配達の内訳を開く。|
+|配送速度、残高と収入|[Upload Labs 日本語実況 11:29](https://www.youtube.com/watch?v=VBngzA-lh90&t=689s) ・ [Upload Labs 日本語実況 0:59](https://www.youtube.com/watch?v=VBngzA-lh90&t=59s) ・ [Antimatter Dimensions 1:28:36](https://www.youtube.com/watch?v=9u3eTWJpQ78&t=5316s)|左上の最も大きい数字を配送速度に使う。PPS は k・M・G で桁をまとめる。プレゼントの横にPPS、その下に残高を表示する。|
+|配達数と評判|[Mini Motorways Steam 画像1](https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/1127500/ss_605e3ca3cea0ce5dd5d784e51afd7a1b681f9443.1920x1080.jpg?t=1796092230) ・ [Bloons TD 6 2:39](https://www.youtube.com/watch?v=fIVF0P-KUE8&t=159s)|コイン、チェック、ハートを残高、配達数、評判の順に並べる。それぞれを押して配送状況を開ける。|
 |時間操作とメニュー|[Mini Airways Steam 画像5](https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/2289650/ss_7ed93e2beb06d2ca9b8a1cf6634d089374f67108.1920x1080.jpg?t=1792582525) ・ [Infinitode 2 7:36](https://www.youtube.com/watch?v=nGqBKtQOlv8&t=456s) ・ [Mini Motorways 5:05](https://www.youtube.com/watch?v=GKqlRgPVmM4&t=305s)|再生・停止、倍率、メニューの順に右上にまとめる。一時停止したまま配線と建設を続けられる。|
 |次の家の進捗|[Antimatter Dimensions 5:41](https://www.youtube.com/watch?v=9u3eTWJpQ78&t=341s) ・ [Revolution Idle 日本語実況 1:38](https://www.youtube.com/watch?v=Vn0Vtvvn0a8&t=98s)|次の目標は細い目盛りと件数で表示する。目盛りが多い段階では連続した棒にする。|
 |入金と異常の通知|[Cookie Clicker 8:12](https://www.youtube.com/watch?v=gobd34AFT18&t=492s) ・ [Upload Labs 9:04](https://www.youtube.com/watch?v=lrWTS7Hzcq8&t=544s)|配達先で加点と遅延を表示。操作を止めずに、重大な予告だけを全体にも表示する。|

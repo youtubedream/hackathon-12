@@ -253,7 +253,18 @@ async function exercise(width, height, mode) {
       return b.left >= -1 && b.top >= -1 && b.right <= innerWidth + 1 && b.bottom <= innerHeight + 1;
     };
     const place = (selector) => JSON.stringify(rect(selector));
+    const counters = ["#balance .wallet", "#purse", "#deliveries", "#reputation"];
+    check(
+      counters.every((q) => find(q).matches('button[data-act="stats"]') && inView(q) && reachable(q)) &&
+        visible(find(".wallet #pps")) && !!find('.wallet [data-icon="giftfull"]'),
+      "delivery speed, money, deliveries and reputation have independent controls from the first wire",
+    );
+    const clearOf = (q, r) => {
+      const a = rect(q), b = rect(r);
+      return a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top;
+    };
     check(inView("#coach"), "the advice is on screen " + place("#coach"));
+    check(clearOf("#balance", "#coach"), "the first advice leaves the counters visible " + place("#coach"));
     check([santa, r, h].every((n) => {
       const p = board.screen(n);
       return $("node" + n.id).contains(document.elementFromPoint(p.x, p.y));
@@ -272,7 +283,9 @@ async function exercise(width, height, mode) {
       check(s.nodes.every((n) => {
         const p = board.screen(n), e = half(n) * 0.6;
         return p.x > 0 && p.y > 0 && p.x < innerWidth && p.y < innerHeight && (p.y - e > b.bottom || p.y + e < b.top || p.x - e > b.right || p.x + e < b.left);
-      }), "every station is in view and clear of the advice: " + text);
+      }), "every station is in view and clear of the advice: " + text + " " + JSON.stringify({
+        hint: b, stations: s.nodes.map((n) => [n.id, board.screen(n), half(n) * 0.6]),
+      }));
     };
     step(() => game.homes().length === 2, 1);
     advised("もう1軒");
@@ -305,10 +318,26 @@ async function exercise(width, height, mode) {
     step(() => s.delivered >= 5);
     check(s.points > 0 && s.rep === 100, "it pays from the start");
     check(!document.querySelector('[data-act="stages"], [data-stage]'), "there are no stages to pick");
+    check(counters.every((q) => reachable(q) && clearOf(q, "#night") && clearOf(q, ".controls")),
+      "time and map counters stay separate " + [place("#balance"), place("#night"), place(".controls")]);
+    for (const q of counters) {
+      click(q);
+      check(modal === "stats", q + " opens the statistics");
+      closeModal();
+    }
     click("#menu");
     check(inView("#modal"), "menu fits");
     closeModal();
     checkIcons();
+
+    rich(888888888);
+    s.delivered = 88888888;
+    s.security = 2;
+    game.pps = () => 888888;
+    hud();
+    check([...counters, "#security"].every((q) =>
+      inView(q) && reachable(q) && ["#night", ".controls", "#modeTag"].every((other) => clearOf(q, other))),
+      "large counters and security fit while paused " + [place("#balance"), place("#night"), place(".controls")]);
 
     // Issue 22: clicking and dropping agree at every point of a router.
     for (const scale of [1, 0.62]) {
@@ -1064,6 +1093,21 @@ async function exercise(width, height, mode) {
       // Bottom toolbar, optional host configuration and no finite-IP faults.
       let c = country(4);
       let before = money();
+      for (const part of [c.router, game.neighbors(game.homes()[0])[0]]) {
+        jump(part.id);
+        const bar = rect("#panel");
+        check(
+          obj() === part && bar.bottom >= height - 44 && bar.height < height * 0.46 &&
+            inView("#panel") && !$("panel").querySelector("h3") && $("partInfo").hidden &&
+            !/問題なく動いています|できること|いまは影響ありません/.test(text("#panel")),
+          part.kind + " opens directly in the bottom toolbar " + place("#panel"),
+        );
+        check(
+          document.querySelectorAll('#panel button[data-act="upgrade"]').length === 1 &&
+            reachable('#panel #commands [data-act="upgrade"]') && !find("#panel").querySelector("[data-offer]"),
+          part.kind + " has one accessible upgrade command",
+        );
+      }
       jump(c.trunk.id);
       check(obj() === c.trunk && text("#inspectNote").includes("帯域") && rect("#panel").bottom >= height - 40, "a line without trouble says so");
       for (const n of [c.list[0], c.far, c.router, s.nodes[0]]) {
@@ -1169,6 +1213,8 @@ async function exercise(width, height, mode) {
       hud();
       check(game.alarm()?.phase === "coming" && Alarm.rate() === 0.25 && $("pace").textContent.includes("0.25"), "a warning slows the clock down " + $("pace").textContent);
       check(inView("#alert") && text("#alert").includes("予告中") && text("#alert").includes("対象") && +find("#alert .left b").textContent > 40, "the alert has phase, target and time " + place("#alert") + text("#alert"));
+      check([...counters, "#security"].every((q) => inView(q) && reachable(q) && clearOf(q, "#night") && clearOf(q, "#alert")),
+        "the restored security indicator is reachable during a warning " + [place("#balance"), place("#night"), place("#alert")]);
       check(["fix", "place", "log"].every((what) => pressable('#alert [data-alarm="' + what + '"]')) && reachable("#pace"), "alarm actions and the single global speed control can be pressed");
       // The loop deliberately caps a stalled frame at 250 ms. Sample the
       // same frames even when several viewport tests share one renderer.

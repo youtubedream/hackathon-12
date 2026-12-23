@@ -16,7 +16,7 @@
   --pad:clamp(14px,2.1vw,32px);
   --top:max(clamp(14px,2.5vh,24px),env(safe-area-inset-top));
   --bottom:max(clamp(13px,2.4vh,24px),env(safe-area-inset-bottom));
-  --hud-floor:calc(var(--top) + 94px);
+  --hud-floor:calc(max(clamp(20px,3vh,33px),env(safe-area-inset-top)) + clamp(46px,5vw,60px) + 47px);
 }
 #map .placeLabel {fill:#193a4b;stroke:#fbfdf7;stroke-width:6}
 #map.far .snow {display:none}
@@ -28,38 +28,14 @@
 #map .track .rail {stroke-linejoin:round}
 #map .track .keyline {stroke:#fffef8}
 #sky {background:linear-gradient(168deg,#1c5587 0%,#225681 60%,#b77b83);opacity:calc(var(--dark,0)*.15)}
-/* One hit area for all three statistics that open the same ledger. */
-body #balance {
-  top:var(--top);left:var(--pad);width:max-content;
-  margin:0;padding:0;background:none;color:var(--ink);box-shadow:none;border:0;
+/* The original map counters use the typography and independent buttons
+   in style.css. Keep their insets and colours local to this corner. */
+#balance {
+  --ink:#263944; --muted:#57717d; --red:#e9403d; --safe:#07806e;
+  --pad:clamp(22px,3.2vw,48px);
+  --top:max(clamp(20px,3vh,33px),env(safe-area-inset-top));
+  color:var(--ink);
 }
-#balance .totals {
-  display:flex;flex-direction:column;align-items:flex-start;
-  gap:0;background:var(--card);border-radius:7px;
-  box-shadow:var(--edge-shadow);overflow:hidden;line-height:1;
-}
-#balance .totals:hover {box-shadow:var(--edge-shadow),0 0 0 2px #21837d}
-#balance .wallet {
-  width:100%;display:flex;align-items:center;gap:5px;padding:4px 14px 6px 8px;
-  font-size:34px;font-weight:800;line-height:1;
-}
-#balance .wallet .icon {width:46px;height:32px}
-#balance .wallet small {margin:0;padding-top:8px;color:#527078;letter-spacing:0;font-size:14px}
-.brand {font:850 26px/1.2 Outfit,sans-serif;letter-spacing:-.045em;white-space:nowrap}
-.brand i {font-style:normal;color:#da4034}
-body:not(.opening) #balance .brand,.onGlobe #balance .brand,.opening:not(.onGlobe) .wallet :is(#pps,#ppsUnit) {display:none}
-#balance .counts {
-  display:flex;gap:14px;align-items:center;background:var(--ink);color:#fff;
-  padding:6px 12px 7px;width:100%;margin:0;justify-content:space-between;
-}
-#balance .counts>span {display:inline-flex;align-items:center;gap:4px;white-space:nowrap;font-size:16px}
-#balance .counts b {font-weight:720}
-#balance .counts .icon {width:16px;height:16px}
-#balance #purse {font-size:17px}
-#balance #purse .icon {width:18px;height:18px}
-#balance #purse small {margin:3px 3px 0 0;color:#ffde93;font-size:12px}
-#balance #deliveries .icon {color:#7ae2bd}
-#balance #reputation .icon,#balance #rep.low {color:#ff7963}
 body .controls {
   top:var(--top);right:var(--pad);gap:0;
   color:var(--ink);box-shadow:var(--edge-shadow);background:var(--card);
@@ -154,26 +130,17 @@ body .zoom {right:var(--pad);bottom:var(--bottom);gap:1px}
 #hardware #deviceList .ware {border-radius:4px}
 #hardware #deviceHint {font-weight:600}
 @media(max-width:1020px) {
-  :root {--pad:14px;--top:max(12px,env(safe-area-inset-top));--hud-floor:calc(var(--top) + 82px)}
-  #balance .wallet {font-size:29px;padding:3px 9px 4px 5px}
-  #balance .wallet .icon {width:40px;height:28px}
-  #balance .counts {gap:10px;padding:6px 10px}
-  #balance .counts>span,#balance #purse {font-size:15px}
+  :root {--pad:14px;--top:max(12px,env(safe-area-inset-top))}
   #night {width:34vw;gap:5px}
   #night .dial {width:31px;height:31px}
   #night #clock {font-size:15px;min-width:42px}
   #night>.icon {width:18px;height:18px}
 }
+@media(min-width:651px) and (max-width:1080px) and (min-height:521px) {
+  #night {left:57%;width:32vw}
+}
 @media(max-width:760px) {
-  :root {--pad:max(10px,env(safe-area-inset-left));--top:max(10px,env(safe-area-inset-top));--hud-floor:calc(var(--top) + 69px)}
-  .brand {font-size:19px}
-  #balance .wallet {font-size:25px;gap:3px;padding:2px 8px 3px 4px}
-  #balance .wallet small {font-size:12px;padding-top:5px}
-  #balance .wallet .icon {width:34px;height:25px}
-  #balance .counts {gap:8px;padding:5px 8px}
-  #balance .counts>span,#balance #purse {font-size:13px;gap:2px}
-  #balance #purse small {font-size:10px}
-  #balance .counts .icon,#balance #purse .icon {width:14px;height:14px}
+  :root {--pad:max(10px,env(safe-area-inset-left));--top:max(10px,env(safe-area-inset-top))}
   .controls button {height:36px;width:35px}
   .controls #pace {font-size:15px;min-width:36px;padding-inline:4px}
   .controls #toggle .icon {width:22px;height:22px}
@@ -192,18 +159,27 @@ body .zoom {right:var(--pad);bottom:var(--bottom);gap:1px}
   #tools .tool .label,#worldDock .tool .label {font-size:11px}
 }
 @media(max-width:650px) and (min-height:521px) {
-  #night {top:calc(var(--top) + 65px);width:calc(100vw - 2 * var(--pad));padding-inline:5px 10px;gap:6px}
-  #night:not([hidden]) ~ #coach,#night:not([hidden]) ~ #notice,#alert {top:calc(var(--top) + 101px)}
-  #alert:not([hidden]) ~ #notice {top:calc(var(--top) + 184px)}
+  :root { --hud-floor:calc(max(15px,env(safe-area-inset-top)) + 80px); }
+  #night {top:var(--hud-floor);width:calc(100vw - 2 * var(--pad));padding-inline:5px 10px;gap:6px}
+  #night:not([hidden]) ~ #coach,#night:not([hidden]) ~ #notice,#alert,#night:not([hidden]) ~ #alert {top:calc(var(--hud-floor) + 36px)}
+  #alert:not([hidden]) ~ #notice {top:calc(var(--hud-floor) + 119px)}
   #hint:not(:empty),#worldHint:not(:empty) {font-size:12px;max-width:calc(100vw - 24px);white-space:normal;width:max-content}
   .zoom button {width:32px;height:32px}
 }
-@media(max-width:380px) {
-  #balance .counts {gap:5px;padding-inline:5px}
-  #balance .counts>span,#balance #purse {font-size:12px}
-  #balance #purse small {display:none}
+@media(max-width:650px) {
+  #balance { --pad:17px; --top:max(15px,env(safe-area-inset-top)); }
+}
+@media(max-width:370px) {
+  #balance { --pad:12px; }
+}
+@media(max-width:450px), (max-height:520px) and (max-width:1020px) {
+  body:not(.onGlobe) #balance.long-counts .counts {gap:4px;white-space:nowrap}
+  body:not(.onGlobe) #balance.long-counts .counts button {font-size:12px;gap:2px}
+  body:not(.onGlobe) #balance.long-counts #purse {font-size:13px}
+  body:not(.onGlobe) #balance.long-counts .counts .icon {width:14px;height:14px}
 }
 @media(max-height:520px) and (orientation:landscape) {
+  #balance { --pad:15px; --top:max(7px,env(safe-area-inset-top)); }
   :root {--top:max(7px,env(safe-area-inset-top));--pad:9px;--bottom:9px;--hud-floor:67px}
   body #coach,#night:not([hidden]) ~ #coach {font-size:11.5px;gap:5px;line-height:1.35;max-width:43vw;padding:3px 4px 3px 7px}
   .guided #coach:not([hidden]) {top:var(--top);left:calc(50% + 16px);transform:translateX(-50%);width:38vw}
@@ -223,16 +199,22 @@ body .zoom {right:var(--pad);bottom:var(--bottom);gap:1px}
   body.inspecting #alert nav { margin:0; grid-column:auto; }
   body.inspecting #alert nav button { font-size:11px; padding-inline:6px; }
   #alert:not([hidden]) ~ #notice { top:calc(var(--top) + 152px); }
-  #night {width:31vw;left:54%;top:var(--top)}
+  #night {width:27vw;left:63.5%;top:var(--top)}
+  #balance.long-counts ~ #night {width:23vw;left:66.5%}
   #night .dial {display:none}
   #tools .tool .label,#worldDock .tool .label {font-size:11px}
 }
-@media(prefers-reduced-motion:reduce) {#sky {transition:none}}
-/* The world map shares the same single wallet and clock controls. */
-body.onGlobe #balance {
-  top:var(--top);left:var(--pad);min-width:0;width:max-content;padding:0;
-  border-radius:0;box-shadow:none;background:none;
+/* Short screens have one row for the totals. Keep the clock and the
+   opening instructions clear of it when there is no room alongside. */
+@media(max-height:520px) and (orientation:landscape) and (max-width:760px) {
+  #night, #balance.long-counts ~ #night { top:calc(var(--top) + 33px); left:50%; width:38vw; }
+  .guided #coach:not([hidden]) { top:calc(var(--top) + 36px); width:58vw; max-width:58vw; left:50%; }
 }
+@media(max-height:520px) and (orientation:landscape) and (max-width:555px) {
+  #balance.long-counts { gap:6px; }
+  #balance.long-counts .wallet { font-size:24px; }
+}
+@media(prefers-reduced-motion:reduce) {#sky {transition:none}}
 body.onGlobe .controls { top:var(--top);right:var(--pad);padding:0;border-radius:7px; }
 body.onGlobe #cover { left:var(--pad);top:var(--hud-floor);border-radius:5px; }
 body.onGlobe #coach { top:calc(var(--hud-floor) + 96px); }
@@ -246,6 +228,11 @@ body.onGlobe #eve { border-radius:6px; }
   #eve .score span { font-size:12px; }
 }
 @media (max-height:520px) and (min-width:561px) {
+  .onGlobe #balance {
+    flex-direction:column;align-items:flex-start;gap:0;min-width:0;
+    padding:4px 9px;
+  }
+  .onGlobe #balance .wallet { font-size:27px; }
   body.onGlobe #cover { left:var(--pad);right:auto;top:calc(var(--top) + 72px);width:149px; }
   body.onGlobe #eve, body.onGlobe #coach {
     top:var(--top);left:calc(var(--pad) + max(178px, 26vw));width:min(340px,calc(100vw - max(178px, 26vw) - 160px));

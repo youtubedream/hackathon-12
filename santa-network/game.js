@@ -555,10 +555,18 @@ function updateGoal() {
 function hud() {
   updatePoints();
   const total = Realm.net ? Realm.net.s.delivered : s.delivered;
-  setText("score", compact(total));
+  const delivered = compact(total);
+  setText("score", delivered);
   setText("rep", s.sandbox ? "—" : s.rep);
+  setText("level", s.security);
   $("deliveries").setAttribute("aria-label", "配達数 " + total);
   $("reputation").setAttribute("aria-label", s.sandbox ? "評判の制限なし" : "評判 " + s.rep);
+  $("security").setAttribute("aria-label", "セキュリティ Lv. " + s.security);
+  $("security").hidden = s.security === 0 && !atRisk();
+  // On a phone the second row shares space with the pause indicator.
+  // Count the displayed digits and suffixes without measuring the map.
+  const digits = delivered.length + $("points").textContent.length;
+  $("balance").classList.toggle("long-counts", digits > ($("security").hidden ? 9 : 6));
 
   document.body.classList.toggle("guided", s.guide);
   $("rep").classList.toggle("low", s.rep <= 30);

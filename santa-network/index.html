@@ -81,17 +81,23 @@
       <nav id="worldDock" aria-label="世界の道具" hidden></nav>
       <aside id="site" class="scrolls" aria-label="選んだ場所" hidden></aside>
       <section id="balance" aria-label="配送実績">
-        <button class="totals" data-act="stats" title="配送の統計を開く">
-          <span class="wallet">
-            <span data-icon="postmark"></span><span class="brand">Stanter <i>net</i></span>
-            <b id="pps">0</b><small id="ppsUnit">PPS</small>
-          </span>
-          <span class="counts">
-            <span id="purse" title="残高"><span data-icon="coin"></span><b id="points">0</b><small id="pointsUnit">yen</small></span>
-            <span id="deliveries" title="配達数"><span data-icon="circle-check"></span><b id="score">0</b></span>
-            <span id="reputation" title="評判"><span data-icon="heartfull"></span><b id="rep">100</b></span>
-          </span>
+        <button class="wallet" data-act="stats" aria-label="配送速度">
+          <span data-icon="giftfull"></span><b id="pps">0</b><small id="ppsUnit">PPS</small>
         </button>
+        <div class="counts">
+          <button data-act="stats" id="purse" title="残高">
+            <span data-icon="coin"></span><b id="points">0</b><small id="pointsUnit">yen</small>
+          </button>
+          <button data-act="stats" id="deliveries" title="配達数と配送状況">
+            <span data-icon="circle-check"></span><b id="score">0</b>
+          </button>
+          <button data-act="stats" id="reputation" title="評判">
+            <span data-icon="heartfull"></span><b id="rep">100</b>
+          </button>
+          <button data-act="security" id="security" title="セキュリティ" hidden>
+            <span data-icon="strong"></span><b id="level">0</b>
+          </button>
+        </div>
       </section>
       <nav class="controls" aria-label="時間とメニュー">
         <button id="toggle" data-act="toggle" aria-label="一時停止" title="一時停止（Space）">
