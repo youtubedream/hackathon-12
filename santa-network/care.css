@@ -1,0 +1,441 @@
+.offer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  min-height: 48px;
+  margin-top: 7px;
+  padding: 6px 13px;
+  border-radius: 10px;
+  background: #dfe9ec;
+  text-align: left;
+  line-height: 1.35;
+}
+.offer span {
+  min-width: 0;
+}
+.offer b {
+  display: block;
+  font-size: 13.5px;
+}
+.offer small {
+  display: block;
+  color: #4d646f;
+  font-size: 11.5px;
+  font-weight: 560;
+}
+.offer em {
+  flex: none;
+  color: #855500;
+  font-style: normal;
+  font-weight: 760;
+  white-space: nowrap;
+}
+.offer.main {
+  background: #0b7f6d;
+  color: #fff;
+}
+.offer.main small {
+  color: #dff5ef;
+}
+.offer.main em {
+  color: #ffe6a6;
+}
+.offer:disabled {
+  background: #e6ebed;
+  color: #6d7f87;
+  opacity: 1;
+}
+.offer:disabled :is(small, em) {
+  color: inherit;
+}
+form.ip button {
+  min-height: 40px;
+  padding: 0 13px;
+  border-radius: 9px;
+  background: #dfe9ec;
+  font-size: 13px;
+}
+form.ip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px 7px;
+}
+form.ip label,
+.choose span {
+  color: var(--muted);
+  font-size: 12px;
+}
+form.ip label {
+  flex-basis: 100%;
+}
+form.ip > span {
+  display: flex;
+  align-items: center;
+  height: 40px;
+  padding-left: 10px;
+  border: 1.5px solid #a9bcc3;
+  border-radius: 9px;
+  background: #fff;
+  font-weight: 700;
+}
+form.ip i {
+  font-style: normal;
+  color: var(--muted);
+}
+form.ip input {
+  width: 3.4em;
+  height: 100%;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 16px;
+  outline: none;
+}
+form.ip > span:focus-within {
+  border-color: #1784c7;
+  box-shadow: 0 0 0 2px #1784c755;
+}
+form.ip output {
+  flex-basis: 100%;
+  color: var(--muted);
+  font-size: 12px;
+}
+form.ip output.wrong {
+  color: #b3261e;
+  font-weight: 700;
+}
+form.ip button:enabled:not([type]) {
+  background: #0b7f6d;
+  color: #fff;
+}
+/* A raid: what, where, how long, and what helps. */
+#alert {
+  position: absolute;
+  z-index: 2;
+  left: 50%;
+  top: calc(var(--top) + 46px);
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 2px 11px;
+  width: min(480px, calc(100vw - 24px));
+  overflow: hidden;
+  transform: translateX(-50%);
+  padding: 9px 14px 12px;
+  border-radius: 13px;
+  background: #fff4e2;
+  color: #5b2a06;
+  box-shadow: 0 4px 18px #1f303a3d, inset 0 0 0 2px #e58a1f;
+  font-size: 13px;
+  line-height: 1.4;
+}
+#alert > .icon {
+  width: 30px;
+  height: 30px;
+}
+#alert p {
+  min-width: 0;
+  margin: 0;
+}
+#alert p b {
+  display: block;
+  font-size: 14.5px;
+}
+#alert p i {
+  margin-right: 8px;
+  padding: 1px 8px 2px;
+  border-radius: 6px;
+  background: #b9560a;
+  color: #fff;
+  font-size: 12px;
+  font-style: normal;
+}
+#alert .impact {
+  display: block;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+#alert .left {
+  white-space: nowrap;
+}
+#alert .left b {
+  margin: 0 2px;
+  font-size: 25px;
+  font-variant-numeric: tabular-nums;
+}
+#alert nav {
+  grid-column: 1 / -1;
+  display: flex;
+  gap: 6px;
+  margin-top: 6px;
+}
+#alert nav button {
+  min-height: 38px;
+  padding: 0 12px;
+  gap: 4px;
+  border-radius: 9px;
+  background: #fff;
+  color: var(--ink);
+  font-size: 13px;
+  box-shadow: inset 0 0 0 1px #5b2a0633;
+}
+#alert nav .fix {
+  flex: 1;
+  background: #0b7f6d;
+  color: #fff;
+}
+#alert nav .fix:disabled {
+  background: #8fa5a3;
+  opacity: 1;
+}
+#alert nav .icon {
+  width: 17px;
+  height: 17px;
+}
+#alert nav [data-alarm="rate"] {
+  min-width: 62px;
+  margin-left: auto;
+  font-weight: 800;
+}
+#alert u {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 4px;
+  background: #e58a1f;
+}
+#alert[data-phase="now"] {
+  background: #ffeae7;
+  color: #6e1711;
+  box-shadow: 0 4px 18px #1f303a3d, inset 0 0 0 2px #d0382c;
+}
+#alert[data-phase="now"] p i,
+#alert[data-phase="now"] u {
+  background: #c22e23;
+}
+#alert:is([data-phase="held"], [data-phase="calm"]) {
+  background: #e3f4ee;
+  color: #07503f;
+  box-shadow: 0 4px 18px #1f303a3d, inset 0 0 0 2px #1a9679;
+}
+#alert:is([data-phase="held"], [data-phase="calm"]) :is(p i, u) {
+  background: #0b7f6d;
+}
+#alert.brief nav {
+  display: none;
+}
+#pace.slow {
+  color: #b9560a;
+}
+#pace.slow {
+  font-size: 17px;
+  letter-spacing: -0.03em;
+}
+#alert:not([hidden]) ~ #coach,
+#night:not([hidden]) ~ #alert:not([hidden]) ~ #coach {
+  top: calc(var(--top) + 156px);
+}
+
+/* What happened to the network itself. */
+#logTabs {
+  display: flex;
+  gap: 4px;
+}
+#logTabs[hidden] {
+  display: none;
+}
+#logTabs button {
+  min-height: 34px;
+  padding: 0 14px;
+  border-radius: 7px;
+}
+#logTabs [aria-pressed="true"] {
+  background: var(--console-active);
+  color: #fff;
+}
+#lastOp {
+  display: flex;
+  justify-content: flex-start;
+  gap: 10px;
+  width: 100%;
+  min-height: 24px;
+  margin-bottom: 2px;
+  padding: 1px 9px;
+  border-radius: 7px;
+  background: #fff;
+  color: #06594d;
+  font-size: 12px;
+  text-align: left;
+  box-shadow: 0 1px 4px #1f303a30;
+}
+#lastOp[hidden] {
+  display: none;
+}
+/* It takes the place of the oldest line. */
+#trafficLog:not(.expanded) #lastOp:not([hidden]) ~ table tbody tr:nth-last-child(n + 4) {
+  display: none;
+}
+#lastOp b {
+  flex: 1 0 auto;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#lastOp span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #5b707a;
+}
+#lastOp.bad {
+  color: #a42c24;
+}
+#lastOp.warn {
+  color: #8a4a00;
+}
+.expanded #lastOp {
+  display: none;
+}
+#trafficLog.ops :is(#trafficHistory, #trafficDetail, #trafficSearchBox, #trafficFilter, #latest, #trafficCount, .trafficKeys) {
+  display: none;
+}
+#opsLog {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+#opsLog[hidden] {
+  display: none;
+}
+#opsLog nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 10px 15px;
+}
+#opsLog nav button {
+  min-height: 36px;
+  padding: 0 13px;
+  gap: 5px;
+  border-radius: 8px;
+  background: #ffffff1c;
+}
+#opsLog nav [aria-pressed="true"] {
+  background: var(--console-active);
+}
+#opsLog nav .only {
+  background: #73e1c433;
+}
+#opsLog ol {
+  flex: 1;
+  margin: 0;
+  padding: 0 15px 15px;
+  overflow-y: auto;
+  list-style: none;
+}
+#opsLog li {
+  border-bottom: 1px solid var(--console-line);
+}
+#opsLog li button {
+  display: grid;
+  grid-template-columns: 4em minmax(9em, 17em) 1fr;
+  gap: 4px 14px;
+  width: 100%;
+  min-height: 38px;
+  padding: 5px 0;
+  text-align: left;
+}
+#opsLog li button:disabled {
+  opacity: 1;
+}
+#opsLog time {
+  color: var(--console-sub);
+  font-family: var(--mono);
+}
+#opsLog li small {
+  margin-left: 8px;
+  color: var(--console-sub);
+}
+#opsLog li b {
+  font-weight: 640;
+}
+#opsLog .bad b {
+  color: #ffa39b;
+}
+#opsLog .good b {
+  color: #7fe6b4;
+}
+#opsLog .warn b {
+  color: #ffcf7a;
+}
+
+@media (max-width: 1080px) {
+  #alert,
+  #night:not([hidden]) ~ #alert {
+    top: calc(var(--top) + 112px);
+  }
+  #alert:not([hidden]) ~ #coach,
+  #night:not([hidden]) ~ #alert:not([hidden]) ~ #coach {
+    top: calc(var(--top) + 222px);
+  }
+}
+@media (max-width: 760px) {
+  #alert {
+    padding: 7px 11px 10px;
+    gap: 2px 8px;
+  }
+  #alert > .icon {
+    width: 24px;
+    height: 24px;
+  }
+  #alert p b {
+    font-size: 13px;
+  }
+  #alert .left b {
+    font-size: 21px;
+  }
+  #alert nav button {
+    padding: 0 9px;
+  }
+  #opsLog li button {
+    grid-template-columns: 3.6em 1fr;
+  }
+  #opsLog li b {
+    grid-column: 2;
+  }
+}
+@media (max-height: 520px) and (min-width: 561px) {
+  #alert,
+  #night:not([hidden]) ~ #alert {
+    top: calc(var(--top) + 34px);
+    width: min(400px, 48vw);
+    grid-template-columns: 1fr auto;
+    padding: 5px 10px 8px;
+  }
+  #alert > .icon {
+    display: none;
+  }
+  #alert nav {
+    margin-top: 3px;
+  }
+  #alert nav button {
+    min-height: 32px;
+    padding: 0 8px;
+    font-size: 12px;
+  }
+  #alert p b {
+    font-size: 12.5px;
+  }
+  #alert .aim {
+    font-size: 11.5px;
+  }
+  #alert .left b {
+    font-size: 18px;
+  }
+}

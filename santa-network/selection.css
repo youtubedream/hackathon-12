@@ -1,0 +1,1218 @@
+/* A selection has a small set of map commands and occupies the existing tool area. */
+.inspecting :is(#dock, #growth, #hint),
+.erasing #growth,
+.aiming #inspectNote {
+  display: none;
+}
+.inspecting #frost {
+  background:
+    radial-gradient(ellipse 335px 154px at 2% 3%, #f6f9f8 15%, #f6f9f8ee 53%, transparent),
+    linear-gradient(0deg, #f6f9f8 1%, #f6f9f8e8 9%, transparent 21%);
+}
+.inspecting #stations .station.primarySelection .body {
+  scale: var(--selected-scale);
+  transform-origin: 0 0;
+}
+.inspecting #stations .primarySelection .placeLabel {
+  visibility: hidden;
+}
+#panel {
+  position: absolute;
+  display: flex;
+  align-items: stretch;
+  bottom: var(--bottom);
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100vw - 22px);
+  background: var(--deep);
+  color: white;
+  white-space: nowrap;
+  z-index: 3;
+  min-height: calc(var(--height) + 6px);
+  padding: 3px;
+  gap: 2px;
+  border-radius: 4px;
+  box-shadow:
+    0 2px 0 #14232c,
+    0 5px 9px #142a351e;
+}
+#panel button,
+.loadout,
+.journey,
+.routeSlots {
+  background: var(--slot);
+}
+#panel button {
+  border-radius: 1px;
+}
+#panel .close {
+  margin: 0;
+  width: 40px;
+  height: auto;
+  color: #c8d7db;
+  background: var(--deep);
+}
+#panel .close .icon {
+  width: 20px;
+  height: 20px;
+}
+.identity {
+  padding: 7px 14px 7px 10px;
+  text-align: left;
+  justify-content: flex-start;
+  gap: 12px;
+}
+.effigy {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.effigy.game {
+  color: #64acf4;
+}
+.effigy > .icon {
+  width: 40px;
+  height: 40px;
+}
+.effigy b {
+  position: absolute;
+  right: -4px;
+  bottom: -3px;
+  display: grid;
+  place-items: center;
+  height: 19px;
+  width: 19px;
+  border-radius: 50%;
+  color: var(--deep);
+  font-size: 12px;
+  font-weight: 820;
+  background: #d7e6e9;
+  border: 2px solid var(--slot);
+}
+.identifier {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  text-align: left;
+}
+.identifier > b {
+  font-size: 15px;
+  letter-spacing: 0.02em;
+}
+.identifier small {
+  font-size: 12px;
+  font-weight: 590;
+  color: #b5cbd4;
+}
+.loadout,
+.journey {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 17px;
+  gap: 18px;
+  line-height: 1.2;
+}
+.loadout > div {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.loadout span {
+  font-size: 11px;
+  color: #bbced7;
+}
+.loadout b {
+  font-size: 19px;
+  line-height: 1;
+  font-weight: 700;
+}
+.loadout b small {
+  font-size: 11px;
+}
+.loadout .occupancy {
+  gap: 10px;
+  min-width: 92px;
+}
+.occupancy span {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  justify-content: space-between;
+}
+.occupancy b {
+  color: white;
+  font-size: 16px;
+}
+.sockets {
+  display: flex;
+  gap: 3px;
+  flex: 1;
+}
+.sockets i {
+  height: 8px;
+  background: #536d7b;
+  flex: 1;
+}
+.sockets i.busy {
+  background: #6bdbbe;
+}
+.full .sockets i.busy {
+  background: #ff7e70;
+}
+.full b {
+  color: #ff998c;
+}
+.jobSlots {
+  display: flex;
+  gap: 2px;
+}
+.jobSlots button {
+  width: var(--cell);
+  min-width: 50px;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  gap: 4px;
+  font-size: 11px;
+}
+.jobSlots button span {
+  color: white;
+}
+.jobSlots .toy,
+.routeSlots .toy,
+.journey .toy {
+  color: #ff7c70;
+}
+.jobSlots .game,
+.routeSlots .game,
+.journey .game {
+  color: #77baff;
+}
+.jobSlots button[aria-pressed="true"] {
+  background: #3d5664 !important;
+  box-shadow: inset 0 -4px currentColor;
+  color: inherit;
+}
+.jobSlots button.toy[aria-pressed="true"] {
+  color: #ff796c;
+}
+.jobSlots button.game[aria-pressed="true"] {
+  color: #73b8ff;
+}
+.jobSlots .icon {
+  width: 30px;
+  height: 30px;
+}
+.jobSlots .pendingMark {
+  position: absolute;
+  top: 2px;
+  right: 1px;
+  width: 14px;
+  height: 14px;
+  color: #ffe18e;
+}
+.routeSlots {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 3px;
+  padding: 5px 10px;
+}
+.routeSlots label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  position: relative;
+}
+.routeSlots select {
+  width: 110px;
+  height: 27px;
+  padding: 1px 21px 1px 7px;
+  appearance: none;
+  background: #405765;
+  color: white;
+  font-size: 12px;
+  border: 0;
+  border-radius: 2px;
+  text-overflow: ellipsis;
+}
+.routeSlots option {
+  background: var(--deep);
+}
+.routeSlots .icon:last-child {
+  height: 15px;
+  width: 15px;
+  position: absolute;
+  right: 3px;
+}
+.journey {
+  align-items: flex-start;
+  flex-direction: column;
+  gap: 5px;
+  max-width: min(43vw, 360px);
+}
+.journey b {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  font-size: 15px;
+}
+.journey b .icon {
+  width: 23px;
+  height: 23px;
+}
+.journey div {
+  color: #bdd1d9;
+  font-size: 12px;
+  max-width: 100%;
+  display: flex;
+  gap: 12px;
+}
+#elapsed {
+  color: #ffdc80;
+  font-size: 14px;
+}
+#asRoute {
+  overflow-x: auto;
+  overscroll-behavior: contain;
+  max-width: 100%;
+  scrollbar-width: thin;
+}
+#state.problematic {
+  color: #ff9b88;
+}
+#inspectNote,
+#salvage {
+  position: absolute;
+  color: var(--ink);
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  white-space: nowrap;
+  gap: 12px;
+  font-weight: 690;
+  line-height: 1.32;
+}
+#inspectNote:empty {
+  display: none;
+}
+#inspectNote {
+  bottom: calc(100% + 7px);
+  min-height: 32px;
+  gap: 8px;
+}
+#inspectNote:has(button) {
+  padding: 3px 3px 3px 13px;
+  background: var(--deep);
+  color: white;
+  box-shadow: 0 2px 0 #17252a48;
+}
+#inspectNote b {
+  color: var(--safe);
+}
+#inspectNote button {
+  height: 37px;
+  padding: 0 8px;
+  gap: 4px;
+}
+#inspectNote button .icon {
+  height: 18px;
+  width: 18px;
+}
+#inspectNote button[data-act="job-confirm"] {
+  color: var(--amber);
+  padding: 0 12px;
+}
+#inspectNote em,
+#salvage em {
+  font-style: normal;
+  color: #b8352d;
+}
+#salvage {
+  bottom: calc(var(--bottom) + var(--height) + 7px);
+  min-height: 34px;
+  pointer-events: none;
+  z-index: 4;
+}
+#salvage > * {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+#salvage .icon {
+  width: 18px;
+  height: 18px;
+}
+#salvage b {
+  color: var(--safe);
+  font-size: 18px;
+  gap: 3px;
+}
+#salvage b small {
+  font-size: 12px;
+}
+#salvage em .icon {
+  width: 14px;
+  height: 14px;
+}
+#salvage .cutLines {
+  color: #476373;
+}
+#salvage .cutLines .icon {
+  width: 15px;
+}
+#salvage b.divert {
+  font-size: 14px;
+}
+#salvage,
+#inspectNote:not(:has(button)) {
+  text-shadow:
+    0 0 4px var(--paper),
+    0 1px var(--paper),
+    1px 0 var(--paper),
+    -1px 0 var(--paper);
+}
+#holdDial {
+  pointer-events: none;
+  position: absolute;
+  transform: translate(-50%, -50%);
+  fill: none;
+  z-index: 1;
+  overflow: visible;
+}
+#holdDial circle {
+  vector-effect: non-scaling-stroke;
+}
+#holdDial .blank {
+  stroke: var(--paper);
+  stroke-width: 9px;
+}
+#holdDial .base {
+  stroke: #e75b4f;
+  stroke-width: 3px;
+  stroke-dasharray: 5 5;
+  stroke-linecap: round;
+}
+#holdDial .sweep {
+  stroke: #e9382b;
+  stroke-width: 5.5px;
+}
+.taking #holdDial .base {
+  stroke: #ffcabe;
+  stroke-dasharray: none;
+  stroke-width: 5px;
+}
+.taking .motion {
+  animation-play-state: paused;
+}
+.aiming .station.removing .halo {
+  fill: #ffe4df;
+  opacity: 1;
+}
+.aiming .track.removing .rail {
+  stroke: #eb4739;
+  stroke-width: calc(var(--line) * 1.1);
+}
+.aiming .track.removing .halo {
+  stroke: #f05c47;
+  opacity: 1;
+  stroke-opacity: 0.26;
+}
+.aiming .track.removing .motion {
+  stroke: #fff;
+  stroke-dasharray: 4 7;
+  stroke-width: 4;
+  opacity: 0.9;
+  visibility: visible !important;
+  animation: none;
+}
+.aiming .track.removing .peer {
+  visibility: hidden;
+}
+.aiming .orbit {
+  visibility: hidden;
+}
+#map[data-tool="erase"] {
+  cursor: crosshair;
+  -webkit-touch-callout: none;
+}
+#map[data-tool="erase"] :is(.track, .station) {
+  cursor: crosshair;
+}
+#map[data-tool="erase"] .station.home {
+  cursor: not-allowed;
+}
+@media (hover: hover) {
+  #commands button:enabled:hover {
+    filter: brightness(1.09);
+    box-shadow: 0 0 0 3px #283d4685;
+  }
+  #panel button:enabled:hover {
+    background: #415967;
+  }
+}
+@media (max-width: 925px) {
+  .identifier small span {
+    display: none;
+  }
+  .identity {
+    padding-inline: 8px 10px;
+    gap: 8px;
+  }
+  .identifier b {
+    font-size: 13px;
+  }
+  .loadout {
+    gap: 13px;
+    padding: 6px 11px;
+  }
+  .loadout b {
+    font-size: 16px;
+  }
+  .loadout .occupancy {
+    min-width: 76px;
+  }
+  .loadout .occupancy b {
+    font-size: 14px;
+  }
+  .occupancy span {
+    gap: 5px;
+  }
+  .inspecting .help {
+    display: none;
+  }
+}
+@media (max-width: 765px) {
+  .inspecting .zoom {
+    display: none;
+  }
+}
+@media (max-width: 590px) {
+  .aiming :is(.help, .zoom) {
+    visibility: hidden;
+  }
+  #panel {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    gap: 2px;
+  }
+  .identity {
+    grid-row: 1;
+    grid-column: 1;
+  }
+  .effigy > .icon {
+    width: 31px;
+    height: 31px;
+  }
+  .effigy b {
+    width: 16px;
+    height: 16px;
+    font-size: 10px;
+  }
+  .identifier b {
+    font-size: 12px;
+  }
+  .identifier small {
+    font-size: 10px;
+  }
+  #panel .close {
+    width: 32px;
+    grid-row: 1;
+    grid-column: 3;
+  }
+  .loadout,
+  .journey {
+    grid-row: 1;
+    grid-column: 2;
+    gap: 9px;
+    padding: 6px 9px;
+  }
+  .loadout .occupancy {
+    min-width: 0;
+    gap: 7px;
+  }
+  .loadout .occupancy b {
+    font-size: 13px;
+  }
+  .loadout .occupancy span {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 5px;
+  }
+  .loadout .occupancy {
+    position: relative;
+    gap: 4px;
+    min-width: 53px;
+  }
+  .sockets {
+    gap: 1px;
+  }
+  .sockets i {
+    height: 4px;
+  }
+  .loadout span {
+    font-size: 10px;
+  }
+  .loadout b {
+    font-size: 14px;
+  }
+  .journey {
+    gap: 4px;
+    max-width: none;
+    min-width: 0;
+  }
+  .journey b {
+    font-size: 12px;
+    gap: 4px;
+  }
+  .journey div {
+    font-size: 10px;
+    gap: 7px;
+  }
+  #elapsed {
+    font-size: 11px;
+  }
+  .journey .icon {
+    display: none;
+  }
+  .jobSlots,
+  .routeSlots {
+    grid-column: 1/-1;
+    grid-row: 2;
+    flex-direction: row;
+  }
+  .jobSlots button {
+    width: 50%;
+    height: 40px;
+    flex-direction: row;
+    gap: 8px;
+  }
+  .jobSlots .icon {
+    width: 24px;
+    height: 24px;
+  }
+  .routeSlots {
+    padding: 3px 6px;
+    gap: 12px;
+  }
+  .routeSlots label {
+    gap: 5px;
+    flex: 1;
+    min-width: 0;
+  }
+  .routeSlots select {
+    width: 100%;
+    height: 35px;
+  }
+  #salvage,
+  #inspectNote {
+    font-size: 12px;
+    gap: 6px;
+    max-width: calc(100vw - 16px);
+    width: max-content;
+    flex-wrap: wrap;
+  }
+  #salvage b {
+    font-size: 14px;
+  }
+  #salvage .icon {
+    width: 16px;
+    height: 16px;
+  }
+  #panel:has(.routeSlots),
+  #panel:has(.jobSlots) {
+    min-width: min(334px, calc(100vw - 14px));
+  }
+
+  .inspecting #salvage {
+    bottom: calc(var(--bottom) + 108px);
+  }
+  .inspecting #frost {
+    background: linear-gradient(0deg, #f6f9f8 1%, #f6f9f8de 18%, transparent 30%);
+  }
+  #inspectNote:has(button) {
+    padding-left: 4px;
+  }
+}
+@media (max-width: 389px) {
+  #panel {
+    max-width: calc(100vw - 10px);
+  }
+  #panel .identity {
+    gap: 6px;
+    padding: 6px;
+  }
+  .identifier b {
+    font-size: 11px;
+  }
+  .loadout {
+    padding: 4px 5px;
+    gap: 6px;
+  }
+  .loadout .occupancy {
+    min-width: 42px;
+  }
+  .loadout b,
+  .loadout .occupancy b {
+    font-size: 12px;
+  }
+  .loadout b small {
+    font-size: 10px;
+  }
+  #panel .close {
+    width: 28px;
+  }
+  .effigy > .icon {
+    width: 26px;
+    height: 26px;
+  }
+  .journey {
+    padding: 4px;
+  }
+  .journey b {
+    font-size: 11px;
+  }
+}
+@media (max-width: 470px), (max-height: 510px) {
+  #commands {
+    --size: 44px;
+  }
+  #commands button span {
+    font-size: 10px;
+  }
+  #commands button[data-act="upgrade"] span {
+    font-size: 12px;
+  }
+  #commands button .icon {
+    height: 21px;
+    width: 21px;
+  }
+}
+@media (max-height: 510px) and (orientation: landscape) {
+  #panel {
+    bottom: max(5px, env(safe-area-inset-bottom));
+    min-height: 52px;
+  }
+  .jobSlots button {
+    font-size: 10px;
+    gap: 1px;
+  }
+  .jobSlots button > .icon {
+    height: 26px;
+    width: 26px;
+  }
+  .routeSlots {
+    padding: 3px 6px;
+    gap: 1px;
+  }
+  .routeSlots select {
+    height: 23px;
+  }
+  .loadout > div {
+    gap: 4px;
+  }
+  #salvage,
+  .inspecting #salvage {
+    bottom: 65px;
+  }
+  #inspectNote,
+  #salvage {
+    font-size: 12px;
+  }
+}
+
+/* Reserve the real toolbar's footprint while the button is held. */
+.taking :is(#panel, #dock) {
+  opacity: 0;
+}
+.taking #salvage {
+  background: var(--deep);
+  color: #f1f7f7;
+  bottom: var(--bar-inset);
+  width: min(var(--bar-width), calc(100vw - 14px));
+  min-height: var(--bar-height);
+  line-height: 1.2;
+  text-shadow: none;
+  padding: 8px 12px;
+  border-radius: 4px;
+  box-shadow: 0 2px 0 #14232c;
+  font-size: 15px;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+}
+.taking #salvage::after {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  background: #fa6a58;
+  height: 5px;
+  width: var(--taken, 0%);
+}
+.taking #salvage .cutLines {
+  color: #d4e3e6;
+}
+.taking #salvage b {
+  color: #9ae5c6;
+  font-size: 21px;
+}
+.taking #salvage em {
+  color: #ff9687;
+}
+.taking #salvage .icon {
+  width: 21px;
+  height: 21px;
+}
+.taking #salvage em .icon {
+  width: 15px;
+  height: 15px;
+}
+.taking #salvage .divert {
+  font-size: 14px;
+}
+.taking #commands button:not([data-act="remove"]) {
+  opacity: 0;
+  visibility: hidden;
+}
+body:not(.taking) #salvage.away {
+  bottom: auto;
+  top: calc(var(--top) + 10px);
+}
+@media (max-width: 920px) {
+  body:not(.taking) #salvage.away {
+    top: calc(var(--top) + 82px);
+    background: #f6f9f8ee;
+    padding: 2px 8px;
+  }
+}
+@media (max-width: 590px) {
+  .taking #salvage {
+    font-size: 12px;
+    gap: 4px 9px;
+    padding-inline: 5px;
+  }
+  .taking #salvage b {
+    font-size: 16px;
+  }
+  .taking #salvage .icon {
+    width: 15px;
+    height: 15px;
+  }
+  .taking #salvage em {
+    gap: 1px;
+  }
+}
+@media (max-height: 510px) and (orientation: landscape) {
+  body:not(.taking) #salvage.away {
+    top: 48px;
+  }
+  #panel {
+    display: flex;
+  }
+  #panel .jobSlots {
+    flex-direction: row;
+  }
+  #panel .jobSlots button {
+    flex-direction: column;
+    width: 49px;
+    min-width: 0;
+    height: auto;
+  }
+  #panel .routeSlots {
+    flex-direction: column;
+    gap: 2px;
+  }
+  #panel .routeSlots label {
+    max-width: 119px;
+  }
+  #panel .routeSlots select {
+    height: 23px;
+  }
+}
+
+/* A selected cable is its own highlight: keep both ends and the traffic in
+   view. In the overview, the same controls dock for small stations. */
+.commandLine {
+  display: contents;
+}
+#map.selectedCable .track.selected:not(.removing) .halo {
+  stroke: #223b46;
+  stroke-opacity: 1;
+  stroke-width: calc(var(--line) + var(--focus-border));
+}
+#map.selectedCable .station.selected .halo {
+  fill: #ffe18e;
+}
+#map.selectedCable .track.selected .motion {
+  opacity: 0.96;
+}
+#map.selectedCable .track.selected:not(.removing) .rail {
+  stroke-width: max(var(--line), var(--focus-border));
+}
+#map.selectedCable.far .track.selected:not(.removing) .halo {
+  stroke-width: calc(2 * var(--focus-border));
+}
+#commands.docked {
+  position: static;
+  display: flex;
+  height: auto;
+  width: auto;
+  align-items: stretch;
+  gap: 2px;
+  pointer-events: auto;
+  z-index: auto;
+}
+#commands.docked .orbit {
+  display: none;
+}
+#commands.docked button {
+  position: relative;
+  left: auto;
+  top: auto;
+  transform: none;
+  width: 72px;
+  height: auto;
+  min-height: 44px;
+  gap: 4px;
+  margin: 0;
+  padding: 5px;
+  border: 0;
+  border-radius: 1px;
+  background: var(--slot);
+  box-shadow: none;
+  animation: none;
+  color: white;
+}
+#commands.docked button > .icon {
+  width: 23px;
+  height: 23px;
+  transform: none;
+}
+#commands.docked button span {
+  position: static;
+  transform: none;
+  padding: 0;
+  color: inherit;
+  font-size: 11px;
+  line-height: 1.2;
+  background: none;
+  box-shadow: none;
+  min-width: 0;
+}
+#commands.docked button[data-act="upgrade"] span {
+  font-size: 14px;
+  color: var(--amber);
+}
+#commands.docked button[data-act="upgrade"] > .icon {
+  color: #7fe0c6;
+}
+#commands.docked button[data-act="remove"] > .icon {
+  color: #ff8c81;
+}
+#commands.docked button:disabled {
+  opacity: 0.58;
+}
+#commands.docked button:enabled:is(:hover, :focus-visible) {
+  background: #445d6a;
+}
+#commands.docked button[data-act="remove"]:is(:hover, :focus-visible) {
+  background: #813e3a;
+}
+#commands.docked button[data-act="upgrade"]:enabled:is(:hover, :focus-visible) {
+  background: #216358;
+}
+.inspecting:not(.taking) #salvage:not(.away) {
+  bottom: var(--panel-inset);
+}
+@media (max-width: 940px) {
+  #commands.docked button {
+    width: 59px;
+    gap: 2px;
+  }
+  #panel.hasActions:has(.routeSlots, .jobSlots) .identifier small span {
+    display: none;
+  }
+}
+@media (max-width: 885px) {
+  #panel.hasActions:has(.routeSlots, .jobSlots) {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    min-width: min(375px, calc(100vw - 14px));
+  }
+  #panel.hasActions:has(.routeSlots, .jobSlots) .close {
+    grid-column: 3;
+    grid-row: 1;
+  }
+  #panel.hasActions:has(.routeSlots, .jobSlots) .commandLine {
+    display: flex;
+    gap: 2px;
+    grid-column: 1/-1;
+    grid-row: 2;
+  }
+  #panel.hasActions :is(.routeSlots, .jobSlots) {
+    display: flex;
+    flex: 1;
+    flex-direction: row;
+    gap: 2px;
+    min-width: 0;
+  }
+  #panel.hasActions .jobSlots button {
+    height: auto;
+    width: auto;
+    flex: 1;
+    gap: 3px;
+    font-size: 10px;
+    flex-direction: column;
+  }
+  #panel.hasActions .jobSlots button > .icon {
+    width: 21px;
+    height: 21px;
+  }
+  #panel.hasActions .routeSlots {
+    gap: 5px;
+    padding: 3px 5px;
+  }
+  #panel.hasActions .routeSlots label {
+    flex: 1;
+    gap: 2px;
+    min-width: 0;
+  }
+  #panel.hasActions .routeSlots label > .icon {
+    width: 17px;
+    height: 17px;
+  }
+  #panel.hasActions .routeSlots label > .icon:last-child {
+    width: 11px;
+    right: 2px;
+  }
+  #panel.hasActions .routeSlots select {
+    padding-left: 4px;
+    padding-right: 12px;
+    height: 34px;
+    width: 100%;
+    font-size: 11px;
+  }
+  #commands.docked button > .icon {
+    width: 20px;
+    height: 20px;
+  }
+  #commands.docked button {
+    width: 54px;
+    padding: 3px 2px;
+  }
+}
+@media (max-width: 610px) {
+  #panel.hasActions {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    min-width: min(340px, calc(100vw - 14px));
+  }
+  #panel.hasActions .close {
+    grid-column: 3;
+    grid-row: 1;
+  }
+  #panel.hasActions .commandLine {
+    display: flex;
+    grid-column: 1/-1;
+    grid-row: 2;
+  }
+  #commands.docked {
+    flex: 1;
+  }
+  #commands.docked button {
+    width: auto;
+    min-width: 42px;
+    flex: 1;
+  }
+  #commands.docked button span {
+    font-size: 10px;
+  }
+  #commands.docked button[data-act="upgrade"] span {
+    font-size: 12px;
+  }
+  #commands.docked button[data-act="upgrade"] span .icon {
+    width: 13px;
+    height: 13px;
+  }
+  #panel.hasActions .commandLine:not(:has(.routeSlots, .jobSlots)) button {
+    flex-direction: row;
+    gap: 7px;
+  }
+  #panel.hasActions .commandLine:has(.routeSlots, .jobSlots) #commands {
+    flex: none;
+  }
+  #panel.hasActions .commandLine:has(.routeSlots, .jobSlots) #commands button {
+    width: clamp(44px, 14vw, 59px);
+  }
+  #panel.hasActions:has(.routeSlots, .jobSlots) {
+    min-width: min(350px, calc(100vw - 16px));
+  }
+}
+
+#inspectNote {
+  max-width: calc(100vw - 18px);
+  width: max-content;
+  text-align: center;
+  white-space: normal;
+  text-shadow: 0 0 6px var(--paper), 0 1px var(--paper);
+}
+#inspectNote:has(button) {
+  white-space: normal;
+  text-shadow: none;
+  border-radius: 3px;
+}
+#inspectNote button { flex: none; white-space: nowrap; }
+#inspectNote:has(> button:only-child) { padding: 3px; }
+#inspectNote [aria-pressed="true"] {
+  color: var(--amber);
+  box-shadow: inset 0 -2px var(--amber);
+}
+#inspectNote button .game { color: #79b8ff; }
+#inspectNote button .toy { color: #ff8479; }
+#inspectNote button[data-act="probe"], #inspectNote button[data-act="batch"] {
+  color: #abecd3;
+  padding-inline: 12px;
+}
+#inspectNote:not(:has(button)) {
+  max-width: 100%;
+  text-wrap: balance;
+  background: #f6f9f8ef;
+  border-radius: 4px;
+  padding: 4px 9px;
+  line-height: 1.45;
+}
+#inspectNote .deviceRole {
+  background: #f6f9f8ef;
+  border-radius: 4px;
+  padding: 4px 8px;
+  line-height: 1.5;
+}
+#effectiveTime { font: inherit; }
+#panel .identifier > b { white-space: nowrap; }
+#panel:has(.journey) { min-width: min(340px, calc(100vw - 14px)); }
+#panel .journey b { max-width: 100%; }
+#panel .journey #state { white-space: normal; }
+#panel .routeSlots select { min-width: 0; }
+#panel .routeSlots label > .icon:first-child { flex: none; }
+#panel.hasActions .routeSlots label > select { min-width: 0; }
+#panel .loadout:has(.sockets > i:nth-child(24)) .sockets { gap: 1px; }
+@media (max-width: 450px) {
+  #inspectNote:has([data-act="probe"]) {
+    flex-wrap: nowrap;
+    padding-left: 7px;
+    max-width: calc(100vw - 22px);
+  }
+  #inspectNote span { min-width: 0; }
+  #inspectNote:has([data-expand]) button { padding-inline: 5px; }
+  #inspectNote:has([data-expand]) { gap: 4px; font-size: 11px; }
+}
+
+#commands:not(.docked) button[data-act="info"] > .icon {
+  transform: none;
+  stroke-width: 2.1;
+  width: 66%;
+  height: 66%;
+}
+#partInfo {
+  position: absolute;
+  z-index: 5;
+  width: min(322px, 100vw - 20px);
+  background: white;
+  border-radius: 8px;
+  box-shadow: 0 4px 20px #1f303a29, 0 0 0 1px #1f303a24;
+  overflow: auto;
+  overscroll-behavior: contain;
+  user-select: text;
+  padding: 15px;
+  line-height: 1.65;
+}
+#infoTitle {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0 30px 0 0;
+  font-size: 16px;
+  line-height: 1.4;
+}
+#infoTitle .icon { color: var(--safe); }
+#partInfo > button[data-act="close-info"] {
+  position: absolute;
+  right: 5px;
+  top: 5px;
+  width: 40px;
+  height: 40px;
+  border-radius: 4px;
+  color: var(--muted);
+}
+#partInfo > button[data-act="close-info"]:hover { background: var(--light); }
+#partInfo p { margin: 10px 0 0; }
+
+#commands { display: flex; }
+#commands[hidden], #panel[hidden] { display: none; }
+#commands.docked button { display: flex; flex-direction: column; align-items: center; justify-content: center; }
+#commands.docked button span { min-width: 0; white-space: nowrap; }
+#commands.docked button[data-act="upgrade"] span { font-variant-numeric: tabular-nums; font-size: 12px; }
+#panel .identifier b { overflow: hidden; text-overflow: ellipsis; }
+#panel .identity, #panel .identifier { min-width: 0; }
+#panel .ports, #panel .loadout, #panel .identity { font-variant-numeric: tabular-nums; }
+#panel #inspectNote .jammed { color: #893e14; font-weight: 750; text-shadow: none; }
+#panel #inspectNote:has(button) .jammed { color: #ffe298; }
+#partInfo p { font-size: 13px; }
+#partInfo .facts { display: grid; gap: 4px; margin-top: 12px; }
+#partInfo .fact { display: flex; flex-wrap: wrap; gap: 3px 8px; justify-content: space-between; font-size: 12px; border-top: 1px solid #d8e3e5; padding-top: 4px; }
+#partInfo form { margin-top: 12px; font-size: 13px; }
+#partInfo .more { width: 100%; margin-top: 10px; padding: 6px; font-size: 13px; background: #e5eef0; border-radius: 4px; }
+.inspecting #coach, .inspecting .zoom.behindSelection { visibility: hidden; }
+@media(max-height:520px) and (orientation:landscape), (max-height:680px) and (max-width:480px) {
+  .inspecting #trafficLog:not(.expanded) #trafficBody { display: none; }
+  .inspecting #trafficLog:not(.expanded) { right: 8px; width: 34px; }
+  .inspecting #trafficLog:not(.expanded) #resizeLog { background: #fffef3df; }
+}
+@media (max-width: 950px) {
+  .inspecting .zoom { display: none; }
+}
+@media (max-width: 610px) {
+  #commands.docked button[data-act="upgrade"] span { font-size: 10.5px; }
+}
+
+/* A small landscape phone still has room for a single row of equipment
+   controls. Keep the name readable before allocating space to the icons. */
+@media (min-width: 560px) and (max-width: 740px) {
+  #panel.hasActions:has(.loadout):not(:has(.jobSlots)) {
+    display: flex;
+    max-width: calc(100vw - 12px);
+    min-height: 54px;
+  }
+  #panel.hasActions .commandLine:not(:has(.routeSlots, .jobSlots)) {
+    display: contents;
+  }
+  #panel.hasActions .commandLine:not(:has(.routeSlots, .jobSlots)) #commands {
+    flex: none;
+  }
+  #panel.hasActions .commandLine:not(:has(.routeSlots, .jobSlots)) #commands button {
+    flex: none;
+    flex-direction: column;
+    gap: 2px;
+    width: clamp(44px, 7.8vw, 54px);
+    font-size: 11px;
+  }
+  #panel .identity { gap: 6px; padding: 4px 7px; }
+  #panel .effigy > .icon { width: 29px; height: 29px; }
+  #panel .effigy b { width: 16px; height: 16px; font-size: 10px; }
+  #panel .identifier b { font-size: 12px; }
+  #panel .identifier small { font-size: 10px; overflow: hidden; text-overflow: ellipsis; }
+  #panel .loadout { padding: 5px 7px; gap: 7px; }
+  #panel .loadout .occupancy { min-width: 52px; gap: 4px; }
+  #panel .occupancy span { flex-direction: column; align-items: flex-start; gap: 3px; }
+  #panel .sockets { gap: 1px; }
+  #panel .sockets i { height: 4px; }
+  #panel .loadout span { font-size: 10px; }
+  #panel .loadout b { font-size: 14px; }
+  #panel .close { width: 32px; }
+  #commands.docked button[data-act="upgrade"] span { font-size: 10.5px; }
+}
