@@ -2,7 +2,7 @@
 // Addresses, jams, raids and what the panels say about them.
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const { Game, COST, DT, FLOOD_TIME, fresh, restore } = require("../engine.js");
+const { Game, COST, DT, FLOOD_TIME, LOSS_INTERVAL, fresh, restore } = require("../engine.js");
 const { night } = require("./autoplay.cjs");
 const Care = require("../care.js");
 
@@ -163,14 +163,16 @@ function raid(risk, prepare) {
   prepare?.(world);
   run(g, 5);
   g.s.risk = risk;
-  g.s.nextRisk = g.s.time + 14.5;
-  run(g, 1);
+  g.s.nextRisk = g.s.time + 0.5;
+  run(g, 0.5, () => {
+    if (g.s.time < g.s.nextRisk && !g.s.raids) assert.equal(g.alarm(), null);
+  });
   return world;
 }
 test("whether a raid does harm depends on the network, not on the clock", () => {
   // A letter that nobody protects is read, a protected one is not.
   const open = raid(1);
-  assert.equal(open.g.alarm().phase, "coming");
+  assert.equal(open.g.alarm().phase, "now");
   run(open.g, 40);
   assert.deepEqual([open.g.s.leaks, open.g.s.incidents, open.g.s.blocked], [1, 1, 0]);
   assert.ok(open.g.s.rep < 100);
@@ -181,28 +183,28 @@ test("whether a raid does harm depends on the network, not on the clock", () => 
   assert.ok(texts(safe.g).some((t) => t.startsWith("防御成功")));
   // Nobody writes while the spy listens, so there is nothing to steal.
   const quiet = raid(1);
-  run(quiet.g, 13);
   for (const h of quiet.g.homes()) h.ready = 1e6;
   quiet.g.s.orders = [];
   run(quiet.g, 30);
   assert.deepEqual([quiet.g.s.leaks, quiet.g.s.incidents, quiet.g.s.blocked, quiet.g.s.rep], [0, 0, 1, 100]);
 });
 
-test("the same flood delays a thin network and not a strong one", () => {
+test("spare capacity prevents congestion without stopping malicious traffic", () => {
   const strong = raid(0, ({ g }) => {
     for (const n of [...g.s.links, ...g.s.nodes]) if (n.kind !== "home") n.level = 3;
     g.revision++;
   });
   run(strong.g, 40);
-  assert.deepEqual([strong.g.s.raids, strong.g.s.incidents, strong.g.s.blocked], [1, 0, 1]);
+  assert.deepEqual([strong.g.s.raids, strong.g.s.incidents, strong.g.s.blocked, strong.g.s.rep], [1, 1, 0, 94]);
   assert.equal(strong.g.s.jams.length, 0);
   assert.ok(strong.g.s.rejected > 0 || strong.g.s.junkId > 1, "the junk did come");
 });
 
-test("the alarm runs from the warning to the end and says when deliveries are back", () => {
+test("the alarm starts at impact and says when deliveries are back", () => {
   const { g } = raid(0);
   const first = g.alarm();
-  assert.equal(first.phase, "coming");
+  assert.equal(first.phase, "now");
+  assert.equal(first.loss, 2);
   assert.ok(first.flood && first.until > g.s.time);
   const phases = [];
   const start = g.s.time;
@@ -214,8 +216,8 @@ test("the alarm runs from the warning to the end and says when deliveries are ba
     const a = g.alarm();
     if ((a?.phase || "") !== phases.at(-1)?.[0]) phases.push([a?.phase || "", g.s.time - start]);
   }
-  assert.deepEqual(phases.map(([p]) => p).slice(0, 3), ["coming", "now", "after"]);
-  const [, now, after] = phases;
+  assert.deepEqual(phases.map(([p]) => p).slice(0, 2), ["now", "after"]);
+  const [now, after] = phases;
   assert.ok(Math.abs(after[1] - now[1] - FLOOD_TIME) < 0.2);
   assert.ok(calm, "the last word is that letters arrive again");
   assert.equal(g.s.raids, g.s.incidents + g.s.blocked);
@@ -241,10 +243,10 @@ test("the suggested firewall holds back the whole flood, whichever Santa the let
   assert.ok(Care.perform(g, offer));
   assert.equal(points - g.s.points, offer.cost);
   run(g, 40, () => assert.ok(!g.s.attack || g.s.attack.status === "blocked"));
-  assert.deepEqual([g.s.raids, g.s.incidents, g.s.blocked, g.s.rep], [1, 0, 1, 100]);
+  assert.deepEqual([g.s.raids, g.s.incidents, g.s.blocked, g.s.rep], [1, 1, 0, 98]);
 });
 
-test("a listener stays on the line that was announced", () => {
+test("a listener stays on the line under attack", () => {
   const { g } = raid(1);
   const { edge } = g.alarm();
   run(g, 12, () => assert.equal(g.alarm()?.edge ?? edge, edge));
@@ -265,22 +267,24 @@ test("the speed that is chosen during a raid changes nothing about it", () => {
   assert.equal(JSON.stringify(a.s), JSON.stringify(b.s));
 });
 
-test("the center offers one press for several places and never spends more than there is", () => {
-  const { g, far, move } = country(4);
+test("the retired business upgrade keeps the ISP and balance, AUTO wiring helps a single home", () => {
+  const { g } = country(4);
   g.s.business = 2;
-  move();
+  g.op("act", { code: "business", a: 1 });
   const lone = g.add("home", 1900, 700, "toy", true);
-  assert.ok(lone && !g.parent(lone));
-  assert.ok(g.hookPlan(lone));
-  const { list, cost } = Care.plan(g);
-  assert.ok(!list.some((o) => o.id === "addresses") && list.some((o) => o.id === "hook"));
-  const points = g.s.points;
-  for (const o of list) assert.ok(Care.perform(g, o));
-  assert.equal(points - g.s.points, cost);
-  assert.ok(g.served(lone));
-  g.s.points = COST.link;
-  move();
-  assert.ok(Care.plan(g).cost <= 0);
+  const again = copy(g);
+  assert.equal(again.s.business, 1);
+  assert.equal(again.s.points, g.s.points);
+  assert.equal(again.buyBusiness(), false);
+  assert.ok(!again.s.ops.some((o) => o.code === "business" && o.a === 1));
+  const home = again.nodes.get(lone.id);
+  const hook = () => Care.offers(again, home).find((v) => v.id === "hook");
+  assert.ok(!hook());
+  assert.ok(again.buyWorks());
+  const offer = hook(), before = again.s.points;
+  assert.ok(offer && Care.perform(again, offer));
+  assert.equal(before - again.s.points, offer.cost);
+  assert.ok(again.served(home));
 });
 
 test("the record survives a reload with the open trouble, and a damaged one is refused", () => {
@@ -311,4 +315,103 @@ test("saves from before keep every subscriber", () => {
   const again = restore(old);
   assert.ok(list.every((h) => again.served(again.nodes.get(h.id))));
   assert.ok(new Game(again.s));
+});
+
+test("no forecast, then immediate and periodic reputation loss on the simulation clock", () => {
+  const { g } = country(1);
+  const { s } = g;
+  s.risk = 0;
+  s.nextRisk = s.time + 14;
+  for (const h of g.homes()) h.ready = 1e6;
+  s.orders = [];
+  run(g, 13.9, () => {
+    assert.equal(g.alarm(), null);
+    assert.equal(s.rep, 100);
+    assert.ok(!s.events.some((e) => e.type === "warning" || e.type === "attack"));
+  });
+  const old = structuredClone(s);
+  old.announced = true;
+  old.brisk = old.raids + 1; // The old forecast was dismissed at normal speed.
+  old.warningHome = g.homes()[0].id;
+  old.warningEdge = g.neighbors(g.homes()[0])[0].id;
+  old.ops.push({ type: "alert", time: old.time, no: (old.ops.at(-1)?.no || 0) + 1, risk: 0 });
+  const migrated = restore(old);
+  assert.equal(migrated.alarm(), null);
+  assert.ok(!migrated.s.ops.some((o) => o.type === "alert"));
+  migrated.tick();
+  migrated.tick();
+  assert.equal(migrated.s.rep, 98);
+  assert.equal(migrated.s.events.filter((e) => e.type === "attack").length, 1);
+  assert.equal(migrated.alarm().loss, 2);
+  assert.notEqual(migrated.s.brisk, migrated.alarm().id, "a dismissed forecast does not skip the real slowdown");
+  assert.equal(LOSS_INTERVAL, 3);
+  run(migrated, 2.95);
+  assert.equal(migrated.s.rep, 98);
+  const saved = copy(migrated);
+  assert.equal(saved.s.rep, 98);
+  saved.tick();
+  assert.equal(saved.s.rep, 97);
+  run(saved, 9);
+  assert.equal(saved.s.rep, 94);
+  assert.equal(saved.s.incidents, 1, "one attack, not five incidents");
+  assert.equal(saved.alarm().loss, 6);
+  assert.deepEqual(saved.s.ops.filter((o) => o.type === "harm").map((o) => o.a), [2, 1, 1, 1, 1]);
+  run(saved, 30);
+  assert.ok(!saved.s.attack);
+  assert.equal(saved.s.rep, 94);
+});
+
+test("DDoS: one open route continues to hurt, filtering all routes stops further loss", () => {
+  const { g } = country(3);
+  const homes = g.homes();
+  for (const h of homes) h.ready = 1e6;
+  g.s.orders = [];
+  const isolate = (home) => g.remove(g.neighbors(g.nodes.get(home))[0]);
+  g.s.risk = 4;
+  g.s.nextRisk = g.s.time;
+  g.threats();
+  const { sources } = g.s.attack;
+  assert.equal(sources.length, 3);
+  assert.equal(g.s.rep, 98);
+  assert.ok(isolate(sources[0]));
+  assert.ok(isolate(sources[1]));
+  assert.equal(g.alarm().home, sources[2]);
+  run(g, 3);
+  assert.equal(g.s.rep, 97);
+  assert.ok(g.research("security", 4));
+  assert.ok(g.alarm().held);
+  const again = copy(g);
+  run(again, 18);
+  assert.equal(again.s.rep, 97);
+  assert.equal(again.s.ops.filter((o) => o.type === "harm").length, 2);
+  again.badKid(4, sources[2]);
+  assert.equal(again.alarm(), null);
+  assert.equal(again.s.rep, 97);
+});
+
+test("an actual disclosure loses reputation until TLS is installed, with no loss when preprotected", () => {
+  const { g } = raid(1);
+  till(g, () => g.s.leaks);
+  assert.equal(g.s.rep, 92);
+  run(g, 3);
+  assert.equal(g.s.rep, 91);
+  assert.ok(g.research("security", 1));
+  run(g, 15);
+  assert.equal(g.s.leaks, 1);
+  assert.equal(g.s.rep, 91);
+});
+
+test("a stopped simulation never charges, and a lethal first hit stops at zero", () => {
+  const { g } = country(1);
+  g.s.rep = 1;
+  g.s.risk = 0;
+  g.s.nextRisk = g.s.time;
+  g.threats();
+  assert.equal(g.s.rep, 0);
+  assert.equal(g.s.lastPenalty.amount, 1);
+  assert.ok(g.s.ended && copy(g));
+  const end = g.s.time;
+  run(g, 10);
+  assert.equal(g.s.time, end);
+  assert.equal(g.s.ops.filter((o) => o.type === "harm").length, 1);
 });

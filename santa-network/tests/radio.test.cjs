@@ -315,7 +315,7 @@ test("building over a house needs the research, and leaves nothing of it behind"
   assert.equal(g.cover(h, "radio"), null);
   works(g, 2);
   until(g, () => g.pending(h)?.phase === "travel");
-  g.s.warningHome = h.id;
+  g.badKid(0, h.id);
   const plan = g.coverPlan(h, "radio");
   assert.deepEqual([plan.error, plan.evict, plan.price], ["", true, COST.radio + MOVING_FEE]);
   assert.equal(plan.keep.length, 1, "its cable becomes the line of the station");
@@ -324,7 +324,7 @@ test("building over a house needs the research, and leaves nothing of it behind"
   assert.deepEqual([tower.x, tower.y], [h.x, h.y]);
   assert.equal(g.s.points, before.points - plan.price);
   assert.deepEqual([g.s.rep, g.s.lost], [before.rep, before.lost], "a move is not a loss");
-  assert.ok(!g.nodes.has(h.id) && !g.pending(h) && g.s.warningHome === 0);
+  assert.ok(!g.nodes.has(h.id) && !g.pending(h) && !g.s.attack);
   assert.equal(g.parent(tower), router);
   assert.ok(g.s.links.every((e) => g.nodes.has(e.a) && g.nodes.has(e.b)));
   assert.ok(g.s.traffic.some((row) => row.home === h.id), "the journal still tells what happened");

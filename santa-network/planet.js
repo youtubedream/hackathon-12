@@ -787,15 +787,18 @@ color=vec4(mix(c,sky,clamp((d-1.)*r+.5,0.,1.)),1.);}`;
   let sunKey = "", warned = false;
   function tick(now) {
     frame = 0;
-    const gap = (now - last) / 1000 || 0.016, dt = Math.min(0.05, gap);
+    const gap = Math.max(0, (now - last) / 1000), dt = Math.min(0.05, gap);
     last = now;
     clock += dt;
     // Let go early and the town comes back, let go late and the climb goes on.
-    if (goal === null && rise > 0 && rise < 1 && now > idle && !held.size && !pinch) goal = rise < (heading < 0 ? 0.72 : 0.22) ? 0 : 1;
-    if (goal !== null) {
-      const pace = still.matches ? 15 : 2.4;
-      rise += clamp(goal - rise, -dt * pace, dt * pace);
-      if (Math.abs(goal - rise) < 0.001) (rise = goal), (goal = null);
+    if (!goal && rise > 0 && rise < 1 && now > idle && !held.size && !pinch)
+      travel(rise < (heading < 0 ? 0.72 : 0.22) ? 0 : 1, now);
+    if (goal) {
+      // The first frame may have been timestamped before the input. Use
+      // elapsed time, not capped simulation steps, to finish the transition.
+      const distance = Math.max(0, now - goal.start) * (still.matches ? 15 : 2.4) / 1000;
+      rise = goal.from + clamp(goal.to - goal.from, -distance, distance);
+      if (Math.abs(goal.to - rise) < 0.001) (rise = goal.to), (goal = null);
     }
     if (rise >= HAZE) {
       if (flight) {
@@ -834,7 +837,7 @@ color=vec4(mix(c,sky,clamp((d-1.)*r+.5,0.,1.)),1.);}`;
       const name = LEVELS[level()][1];
       if (scale.textContent !== name) scale.textContent = name;
     }
-    if (rise > 0) wake();
+    if (rise > 0 || goal) wake();
     else {
       Object.assign(cam, HOME, { r: ARRIVE / RAD });
       flight = null;
@@ -904,10 +907,10 @@ color=vec4(mix(c,sky,clamp((d-1.)*r+.5,0.,1.)),1.);}`;
     }
     wake();
   }
-  const travel = (to) => {
+  const travel = (to, start = performance.now()) => {
     heading = to ? 1 : -1;
-    goal = to;
-    if (!frame) last = performance.now();
+    goal = { from: rise, to, start };
+    if (!frame) last = start;
     wake();
   };
   function fly(place, ppd = null, time = 900) {
@@ -1072,9 +1075,10 @@ color=vec4(mix(c,sky,clamp((d-1.)*r+.5,0.,1.)),1.);}`;
     },
     // Called when the map itself is replaced or must be shown at once.
     close() {
+      // A map replacement can cancel a launch before its first frame.
+      goal = null;
       if (!rise) return;
       rise = 0;
-      goal = null;
       show();
       board.transform();
     },

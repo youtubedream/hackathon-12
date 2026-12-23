@@ -102,7 +102,10 @@ test("each part is offered when the problem it solves first appears, and a locke
   g.spawn();
   chain(g, g.homes().at(-1), r);
   assert.deepEqual(offered(), ["router", "switch"], "one free port left on the router");
-  g.s.nextRisk = 12;
+  g.s.nextRisk = g.s.time + 12;
+  g.threats();
+  assert.ok(!hw.allowed(g.s, "firewall"), "no advance warning through the shelf");
+  g.s.time = g.s.nextRisk;
   g.threats();
   assert.ok(hw.allowed(g.s, "firewall"));
   assert.ok(!g.unlocked("research"));
@@ -368,7 +371,8 @@ function danger(mode) {
   g.setFilter(fw, mode);
   g.s.time = g.s.nextRisk - 10;
   g.threats();
-  assert.equal(g.s.warningHome, h.id);
+  assert.equal(g.alarm(), null);
+  assert.ok(!g.s.events.some((e) => e.type === "warning"));
   assert.ok(copy(g));
   g.s.time = g.s.nextRisk;
   g.threats();
@@ -382,7 +386,7 @@ test("a flood of junk travels over the real lines, and only a wall on the way th
     ["block", "blocked"],
   ]) {
     const { g, h, t, fw } = danger(mode);
-    assert.equal(g.s.rep, 100, "letters are lost to the traffic, not to a fixed penalty");
+    assert.equal(g.s.rep, mode === "block" ? 100 : 98, "only a flood that gets through has an initial cost");
     assert.equal(g.s.attack.status, status);
     assert.equal(g.s.log[0].type, status);
     assert.deepEqual(g.s.attack.sources, [h.id]);
@@ -536,5 +540,32 @@ test("the delivery test identifies just the unusable IX on this home's route", (
   assert.deepEqual(g.stops(h, g.route(h).route), [h, isp, other, r, t]);
   assert.notEqual(inspect(g, h).problem.code, "sameAsIx");
   other.asIndex = originalAS;
+  assert.ok(copy(g));
+});
+
+test("clicking any research buys all missing prerequisites exactly once or nothing", () => {
+  const { g } = opening(false);
+  const s = g.s;
+  s.points = 219;
+  assert.deepEqual([g.researchPlan("security", 1).price, g.researchPlan("security", 1).short], [220, 1]);
+  const before = structuredClone(s);
+  assert.equal(g.research("security", 1), false);
+  assert.deepEqual(s, before);
+  s.points++;
+  assert.ok(g.research("security", 1));
+  assert.deepEqual([s.points, s.security, s.routing], [0, 2, 0]);
+  assert.ok(g.buildOptions().includes("firewall"));
+  assert.ok(!g.research("security", 1));
+  assert.ok(!g.research("security", 0));
+  assert.equal(g.researchPlan("security", 2).price, 240);
+  assert.ok(!g.research("business", 1));
+  assert.ok(!g.research("__proto__", 0));
+  assert.ok(!g.research("security", -1));
+  s.points = 235;
+  assert.ok(g.research("routing", 1));
+  assert.deepEqual([s.routing, s.points], [2, 0]);
+  s.points = 620;
+  assert.ok(g.research("works", 1));
+  assert.deepEqual([s.works, s.points], [2, 0]);
   assert.ok(copy(g));
 });

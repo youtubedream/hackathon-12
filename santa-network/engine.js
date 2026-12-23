@@ -50,13 +50,6 @@ const Network = (() => {
       "自分でインターネット接続サービスを提供し、各地域に自社の接続拠点（PoP）を設置できるようになります。",
       "route",
     ],
-    [
-      "管理センター",
-      0,
-      420,
-      "全地域の設備や空きポート、警告を1つの画面で確認し、その場で対処できます。家を近くの設備につなぐ操作もワンタップです。",
-      "chart-no-axes-column",
-    ],
   ];
   // Every site a player builds belongs to this one company, and both sites
   // of the contract belong to the company that owns the first number.
@@ -72,7 +65,6 @@ const Network = (() => {
     olt: ["isp"],
     router: ["santa", "isp", "switch"],
     isp: ["router", "isp"],
-    ix: ["isp"],
     transit: ["isp"],
   };
   // A young town is small enough that every house is a decision. Saves from
@@ -226,7 +218,7 @@ const Network = (() => {
   ];
   const FIRST_RISK = 126,
     RISK_GAP = 78,
-    WARNING = 14;
+    LOSS_INTERVAL = 3;
   // Presents delivered by dawn, less what the reputation lost.
   const RANKS = [440, 310, 200];
   const FLOOD_TIME = 14,
@@ -498,10 +490,7 @@ const Network = (() => {
       nextHome: 0,
       nextRisk: FIRST_RISK,
       risk: 0,
-      announced: false,
       consoleIntroduced: false,
-      warningHome: 0,
-      warningEdge: 0,
       attack: null,
       // After a flood the letters it held up are still on their way.
       wake: null,
@@ -552,7 +541,7 @@ const Network = (() => {
         this.s[k] ??= 0;
       this.s.guide ??= false;
       // A saved five-minute night keeps its position on the new clock. Do
-      // not change simulation time: warnings and in-flight letters
+      // not change simulation time: attacks and in-flight letters
       // are timestamped against that clock.
       if (this.s.clockOffset === undefined) {
         const elapsed = Math.min(300, Math.max(0, this.s.time - this.s.dusk));
@@ -561,7 +550,9 @@ const Network = (() => {
       this.s.works ??= 0;
       // Whoever could already build sites keeps that right.
       this.s.business ??= this.s.discovered.isp ? 1 : 0;
-      if (this.s.sandbox) this.s.business = BUSINESS.length;
+      // Version 3 also sold a second business upgrade. Retire only that
+      // entitlement, preserving the player's balance and ISP status.
+      if (this.s.business === 2 || this.s.sandbox) this.s.business = BUSINESS.length;
       this.s.wake ??= null;
       for (const k of ["brisk", "leaks"]) this.s[k] ??= 0;
       this.s.raids ??= (this.s.incidents || 0) + (this.s.blocked || 0);
@@ -577,8 +568,6 @@ const Network = (() => {
       // Older v3 saves can continue. Do not fabricate samples for time
       // before recording started in that game.
       this.s.history ??= [];
-      this.s.warningHome ??= 0;
-      this.s.warningEdge ??= 0;
       this.s.attack ??= null;
       this.s.log ??= [];
       this.s.queries ??= 0;
@@ -1104,6 +1093,7 @@ const Network = (() => {
       return "";
     }
     lockError(kind) {
+      if (kind === "ix") return "他社と相互接続すると、IX が自動で開通します";
       return kind === "isp" ? "「ISPになる」を研究すると、自社の PoP を置けます" : "この設備はまだ使えません";
     }
     add(kind, x, y, job, initial = false) {
@@ -1284,10 +1274,6 @@ const Network = (() => {
       s.gone.push(n.id);
       s.orders = s.orders.filter((o) => o.home !== n.id);
       s.junk = s.junk.filter((o) => o.home !== n.id);
-      if (s.warningHome === n.id) {
-        s.warningHome = 0;
-        s.announced = false;
-      }
       if (s.lastPenalty?.home === n.id) {
         delete s.lastPenalty.home;
         delete s.lastPenalty.reason;
@@ -1624,7 +1610,12 @@ const Network = (() => {
         this.s.links.filter((e) => e !== old && e.medium !== "radio").map((e) => this.path(e)),
       );
     }
+    usedPorts(n) {
+      const partners = n.kind === "ix" ? Object.values(this.s.market.peers).filter((id) => id === n.id).length : 0;
+      return this.neighbors(n).length + partners;
+    }
     portError(n, peer) {
+      if (n.kind === "ix" && this.usedPorts(n) >= portLimit(n)) return "IX の接続口がいっぱいです";
       const neighbors = this.neighbors(n).map((e) => this.nodes.get(other(e, n.id)));
       if (
         neighbors.length === portLimit(n) - 1 &&
@@ -1967,6 +1958,24 @@ const Network = (() => {
       this.event("recovered", { id: o.home });
       return true;
     }
+    // A click buys the missing part of a branch in order. Quote the full
+    // amount up front so a short balance cannot leave a partial purchase.
+    researchPlan(branch, index) {
+      const paths = { security: TECH, routing: ROUTING, works: WORKS, business: BUSINESS };
+      const steps = Object.hasOwn(paths, branch) && paths[branch];
+      if (!steps || !Number.isInteger(index) || !steps[index]) return null;
+      const missing = steps.slice(this.s[branch], index + 1);
+      const price = this.s.sandbox ? 0 : missing.reduce((sum, step) => sum + step[2], 0);
+      const short = Math.max(0, price - this.spendable());
+      return { missing, price, short, ok: !!missing.length && !short && !this.s.ended };
+    }
+    research(branch, index) {
+      const plan = this.researchPlan(branch, index);
+      if (!plan?.ok) return false;
+      const buy = { security: this.buyTech, routing: this.buyRouting, works: this.buyWorks, business: this.buyBusiness }[branch];
+      for (let i = 0; i < plan.missing.length; i++) buy.call(this);
+      return true;
+    }
     buyRouting() {
       const tech = ROUTING[this.s.routing];
       if (!tech || !this.canPay(tech[2])) return false;
@@ -1987,7 +1996,10 @@ const Network = (() => {
       this.pay(tech[2]);
       this.s.security++;
       this.op("act", { code: "security", a: this.s.security - 1 });
-      if (this.s.security === 1) for (const n of this.s.nodes) if (n.kind === "firewall") n.optimized = true;
+      if (this.s.security === 1) {
+        this.discover("firewall");
+        for (const n of this.s.nodes) if (n.kind === "firewall") n.optimized = true;
+      }
       for (const o of this.s.orders) if (o.phase === "waiting") o.retryAt = 0;
       this.refreshDefense();
       this.revision++;
@@ -2258,7 +2270,6 @@ const Network = (() => {
         // The attacker is to blame for a queue packed with junk.
         this.penalize(reason === "full" && this.s.junk.length ? 1 : 3, "パケットロス", o.home, reason);
         this.report("loss", o.home, { reason, at: o.at });
-        if (reason === "full" && this.s.junk.length) this.harm("flood", o.home);
         this.orderEvent("loss", o, reason);
       }
       delete o.lookup;
@@ -2408,7 +2419,6 @@ const Network = (() => {
         s.late++;
         this.penalize(4, "配達の遅延", o.home, "late");
         this.report("late", o.home, { at: o.at, edge: o.edge || 0 });
-        if (s.junk.length || s.jams.some((jam) => jam.flood)) this.harm("flood", o.home);
         this.orderEvent("late", o);
       }
       if (o.age >= TIMEOUT && s.started) {
@@ -2746,8 +2756,6 @@ const Network = (() => {
         t.delivered = s.time - t.start;
         s.nextHome = s.time + 18;
         s.nextRisk = Math.max(s.nextRisk, s.time + 44);
-        s.announced = false;
-        s.warningHome = 0;
         this.event("outsideDone", { id });
       } else if (id === t.trial?.id && t.trial.delivered === undefined) {
         t.trial.delivered = s.time - t.trial.start;
@@ -2885,8 +2893,6 @@ const Network = (() => {
           const router = this.serviceRouter(n);
           if (router) {
             s.outside = { phase: "offer", home: n.id, router: router.id, start: s.time };
-            s.announced = false;
-            s.warningHome = 0;
           } else {
             this.discover("isp");
             this.discover("research");
@@ -2915,13 +2921,14 @@ const Network = (() => {
       const path = home && this.route(home);
       const flood = risk === 0 || risk === 4;
       const edge = (flood ? path?.route[0] : this.links.has(spot) ? spot : path?.route.at(-1)) || 0;
-      if (risk !== 0 && this.s.security > risk) return { status: "blocked", edge, by: 0 };
-      if (flood && path) {
+      if ((risk === 0 && this.s.security === TECH.length) || (risk !== 0 && this.s.security > risk)) return { status: "blocked", edge, by: 0 };
+      if (flood && !path) return { status: "blocked", edge, by: 0 };
+      if (flood) {
         const filters = this.stops(home, path.route).filter((n) => n.kind === "firewall");
         const block = filters.find((n) => n.filterMode === "block");
         const limit = filters.find((n) => n.filterMode === "limit");
-        if (risk === 0 && block) return { status: "blocked", edge, by: block.id };
-        if (limit || block) return { status: "limited", edge, by: (limit || block).id };
+        if (block) return { status: "blocked", edge, by: block.id };
+        if (limit) return { status: "limited", edge, by: limit.id };
       }
       return { status: "hit", edge, by: 0 };
     }
@@ -2939,16 +2946,35 @@ const Network = (() => {
       this.refreshDefense();
       return true;
     }
+    // A distributed attack is still getting through if even one source
+    // is unfiltered. Point the map and the next repair at that route.
+    attackGuard(a) {
+      if (!a.sources) return { home: a.home, ...this.defense(a.risk, a.home, a.edge) };
+      let best = null;
+      for (const home of a.sources) {
+        const guard = { home, ...this.defense(a.risk, home) };
+        if (guard.status === "hit") return guard;
+        if (!best || (guard.status === "limited" && best.status === "blocked")) best = guard;
+      }
+      return best || { home: a.home, status: "blocked", edge: 0, by: 0 };
+    }
     refreshDefense() {
       const s = this.s,
         a = s.attack;
       if (!a || a.until <= s.time) return;
-      const { status, by, edge } = this.defense(a.risk, a.home, a.edge);
+      const { status, by, edge, home } = this.attackGuard(a);
+      a.home = home;
       a.edge = edge;
       if (a.sources) a.by = by;
       if (status === a.status) return;
       const better = status === "blocked" || (status === "limited" && a.status === "hit");
       a.status = status;
+      if (status === "blocked") delete a.nextPenalty;
+      else if (a.sources) {
+        a.open = true;
+        if (!a.harm) this.harm(a.risk, home);
+        else a.nextPenalty ??= s.time + LOSS_INTERVAL;
+      }
       if (!better) return;
       this.report("mitigated", a.home, { risk: a.risk, by, amount: 0 });
       if (!a.sources && !a.done) this.repelled(a, by);
@@ -3090,27 +3116,28 @@ const Network = (() => {
       o.progress = 0;
       o.duration = this.travelTime(e);
     }
-    // Being attacked is not yet an accident. Only what really happens to a
-    // letter counts: one that is read or changed on the line that is watched,
-    // or one that is lost or late because of a flood. Once for each raid.
-    harm(kind, home) {
+    // Count one incident. A flood starts hurting as soon as a route lets
+    // it through. Spying and tampering require an actual exposed letter.
+    harm(risk, home) {
       const s = this.s,
-        flood = kind === "flood",
-        a = flood ? (s.attack?.sources ? s.attack : s.wake) : s.attack;
-      if (!a || a.done || (flood ? false : a.risk !== kind || a.status !== "hit" || s.time >= a.until)) return;
+        a = s.attack;
+      if (!a || a.done || a.risk !== risk || a.status === "blocked" || s.time >= a.until) return;
       a.done = a.harm = true;
       s.incidents++;
-      const amount = flood || s.sandbox ? 0 : 6 + a.risk * 2;
-      this.op("harm", { risk: a.risk, home, part: a.edge || 0, a: amount });
-      if (flood) return;
-      if (a.risk === 1) s.leaks++;
-      this.penalize(amount, TECH[a.risk][3]);
-      this.report("hit", home, { risk: a.risk, amount, by: 0 });
-      this.event("incident", {
-        id: home,
-        risk: a.risk,
-        text: "悪い子による" + HAZARDS[a.risk] + (amount ? "　評判 −" + amount : ""),
-      });
+      if (risk === 1) s.leaks++;
+      const amount = this.raidLoss(a, home, a.sources ? 2 : 6 + risk * 2);
+      this.report(a.status, home, { risk, amount, by: a.by || 0 });
+    }
+    raidLoss(a, home, points) {
+      const { risk } = a,
+        before = this.s.rep;
+      this.penalize(Math.min(before, points), TECH[risk][3], home, "attack");
+      const amount = before - this.s.rep;
+      a.loss = (a.loss || 0) + amount;
+      a.nextPenalty = this.s.time + LOSS_INTERVAL;
+      this.op("harm", { risk, home, part: a.edge || 0, a: amount });
+      this.event("incident", { id: home, risk, amount });
+      return amount;
     }
     // The raid came to nothing, thanks to a defense or to enough room.
     repelled(a, by = 0) {
@@ -3128,7 +3155,7 @@ const Network = (() => {
     }
     threats() {
       const s = this.s;
-      if (s.attack && s.time >= s.attack.until) {
+      if (s.attack && s.time + 1e-8 >= s.attack.until) {
         const a = s.attack,
           { sources, filtered = 0, rejected = 0, home, risk } = a;
         s.attack = null;
@@ -3151,38 +3178,29 @@ const Network = (() => {
       }
       // The flood has stopped, but the letters it held up still have to go.
       if (s.wake && !s.junk.length && !s.jams.some((jam) => jam.flood)) this.settle();
-      if (s.sandbox || s.guide || !s.started || this.teachingISP()) return;
-      if (this.calm) {
-        s.announced = false;
-        s.warningHome = 0;
+      if (s.sandbox || s.guide || !s.started || this.teachingISP() || this.calm) return;
+      const a = s.attack;
+      if (a) {
+        if (a.harm && a.status !== "blocked" && s.time + 1e-8 >= a.nextPenalty) {
+          // Routing can change while letters are moving. Check the current
+          // route at the instant of collection, never the real-time frame.
+          this.refreshDefense();
+          if (a.status !== "blocked") this.raidLoss(a, a.home, 1);
+        }
         return;
       }
-      if (!s.announced && s.time >= s.nextRisk - WARNING) {
-        s.announced = true;
-        s.warningHome = this.riskTarget();
-        this.discover("firewall", "firewall");
-        if (s.risk === 1) this.discover("research", "research");
-        const { status, edge } = this.defense(s.risk, s.warningHome);
-        s.warningEdge = edge;
-        if (status !== "blocked") {
-          this.op("alert", { risk: s.risk, home: s.warningHome, part: edge });
-          this.event("warning", { id: s.warningHome, risk: s.risk });
-        }
-      }
-      if (s.time < s.nextRisk) return;
-      this.badKid(s.risk, s.warningHome || this.riskTarget());
-      s.warningHome = 0;
-      s.announced = false;
+      if (s.time + 1e-8 < s.nextRisk) return;
+      this.discover("firewall", "firewall");
+      if (s.risk === 1) this.discover("research", "research");
+      this.badKid(s.risk, this.riskTarget());
       s.nextRisk = s.time + RISK_GAP;
       s.risk = (s.risk + 1) % TECH.length;
     }
-    // What a player should look at now: a raid that is announced and gets
-    // through, one that goes on, or a flood that is over but still felt.
+    // Nothing is exposed on the map or clock before the first attack.
     alarm() {
       const s = this.s,
         a = s.attack;
-      const flood = (risk) => risk === 0 || risk === 4;
-      if (a && s.time < a.until && (a.sources ? a.open || a.status !== "blocked" : !a.done))
+      if (a && !this.calm && s.time < a.until && (a.open || a.status !== "blocked"))
         return {
           phase: "now",
           id: s.raids,
@@ -3193,23 +3211,20 @@ const Network = (() => {
           flood: !!a.sources,
           count: a.sources?.length || 1,
           held: a.status === "blocked",
+          loss: a.loss || 0,
         };
-      if (s.announced && this.nodes.has(s.warningHome)) {
-        const { status, edge } = this.defense(s.risk, s.warningHome, s.warningEdge);
-        if (status !== "blocked")
-          return { phase: "coming", id: s.raids + 1, risk: s.risk, home: s.warningHome, edge, until: s.nextRisk, flood: flood(s.risk), count: 1 };
-      }
       if (s.wake?.open) return { phase: "after", id: s.raids, risk: s.wake.risk, home: s.wake.home, edge: 0, until: 0, flood: true, count: 1 };
       return null;
     }
     badKid(risk, home) {
       const s = this.s,
         tech = TECH[risk];
-      const guard = this.defense(risk, home, s.warningEdge);
-      s.warningEdge = 0;
-      const { edge } = guard;
-      let { status, by } = guard;
       const flood = risk === 0 || risk === 4;
+      const a = { risk, home, until: s.time + FLOOD_TIME };
+      if (flood) Object.assign(a, { sources: this.flooders(risk, home), next: s.time });
+      const guard = this.attackGuard(a);
+      const { edge, status, by } = guard;
+      home = guard.home;
       this.settle();
       if (s.attack && !s.attack.done) this.repelled(s.attack);
       s.raids++;
@@ -3221,11 +3236,7 @@ const Network = (() => {
         this.event("protected", { id: home, text: "トナカイの見回りが悪い子を追い返しました" });
         return;
       }
-      s.attack = { risk, home, status, edge, until: s.time + FLOOD_TIME };
-      if (flood) Object.assign(s.attack, { sources: this.flooders(risk, home), next: s.time, open: status !== "blocked" });
-      if (flood) s.attack.by = by;
-      // A filter in place is a good sign. Whether the flood did any harm is
-      // only known once it is over and all letters are through.
+      s.attack = Object.assign(a, guard, { open: status !== "blocked" });
       if (status === "blocked") {
         this.report(status, home, { risk, amount: 0, by });
         if (flood) this.op("attack", { risk, home, part: by || edge });
@@ -3234,16 +3245,8 @@ const Network = (() => {
         return;
       }
       this.op("attack", { risk, home, part: edge });
-      if (!flood) return;
-      this.report(status, home, { risk, amount: 0, by });
-      this.event("incident", {
-        id: home,
-        risk,
-        text:
-          this.nodes.has(home) && this.parent(this.nodes.get(home))?.kind === "radio"
-            ? "悪い子の大量の手紙！　基地局の線の上に FW を置こう"
-            : "悪い子の大量の手紙！　FW を通り道に置くか、紫の家の線を外そう",
-      });
+      this.event("attack", { id: home, risk });
+      if (flood) this.harm(risk, home);
     }
     // Three choices on the way through the night. All of them act at once,
     // so the player immediately sees what the choice did to the network.
@@ -3452,8 +3455,8 @@ const Network = (() => {
       !count(s.queries) ||
       !count(s.cacheHits) ||
       s.cacheHits > s.queries ||
-      (s.warningHome !== 0 && !homes.has(s.warningHome)) ||
-      !count(s.warningEdge)
+      (s.warningHome !== undefined && s.warningHome !== 0 && !homes.has(s.warningHome)) ||
+      (s.warningEdge !== undefined && !count(s.warningEdge))
     )
       return false;
     const a = s.attack;
@@ -3464,6 +3467,8 @@ const Network = (() => {
         (a.home !== 0 && !homes.has(a.home)) ||
         (a.edge !== 0 && !game.links.has(a.edge)) ||
         !Number.isFinite(a.until) ||
+        (a.loss !== undefined && !count(a.loss)) ||
+        (a.nextPenalty !== undefined && (!Number.isFinite(a.nextPenalty) || a.nextPenalty < 0)) ||
         (a.sources !== undefined &&
           (!Array.isArray(a.sources) || !a.sources.every((id) => homes.has(id)) || !Number.isFinite(a.next))))
     )
@@ -3661,7 +3666,7 @@ const Network = (() => {
     )
       return null;
     if (
-      ![state.sandbox, state.started, state.ended, state.opening, state.announced].every(
+      ![state.sandbox, state.started, state.ended, state.opening, state.announced ?? false].every(
         (b) => typeof b === "boolean",
       )
     )
@@ -3912,7 +3917,7 @@ const Network = (() => {
     }
     state.faults = state.faults.filter((f) => f.code !== "address");
     const ops = state.ops.filter((row) =>
-      row.type !== "lease" && row.type !== "dry" && row.code !== "addresses" &&
+      row.type !== "alert" && !(row.code === "business" && row.a === 1) && row.type !== "lease" && row.type !== "dry" && row.code !== "addresses" &&
       !(row.code === "address" && row.type !== "act"));
     if (ops.length !== state.ops.length) {
       const last = state.ops.at(-1).no;
@@ -3934,6 +3939,14 @@ const Network = (() => {
       }
     }
     if (!validRecords(game, homes)) return null;
+    // Old forecasts have no effect. Do not charge again on reload, or
+    // collect missed intervals for an attack from an earlier version.
+    if (state.brisk > state.raids) state.brisk = 0;
+    delete state.announced;
+    delete state.warningHome;
+    delete state.warningEdge;
+    if (state.attack?.harm && state.attack.status !== "blocked")
+      state.attack.nextPenalty ??= state.time + LOSS_INTERVAL;
     const pendingHomes = new Set();
     const pendingIds = new Set();
     for (const order of state.orders) {
@@ -4059,7 +4072,7 @@ const Network = (() => {
       (!Number.isSafeInteger(state.lastPenalty.amount) ||
         (state.lastPenalty.home !== undefined && game.nodes.get(state.lastPenalty.home)?.kind !== "home") ||
         (state.lastPenalty.reason !== undefined &&
-          !["removed", "full", "late", "timeout"].includes(state.lastPenalty.reason)) ||
+          !["removed", "full", "late", "timeout", "attack"].includes(state.lastPenalty.reason)) ||
         typeof state.lastPenalty.cause !== "string" ||
         /[<>&]/.test(state.lastPenalty.cause))
     )
@@ -4175,7 +4188,7 @@ const Network = (() => {
     ISP_FEE,
     LATE,
     TIMEOUT,
-    WARNING,
+    LOSS_INTERVAL,
     FLOOD_TIME,
     RATE_WINDOW,
     X,

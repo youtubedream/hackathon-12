@@ -43,12 +43,23 @@ async function exercise(width, height, mode) {
         buttons: type === "up" ? 0 : button === 1 ? 4 : 1,
       }),
     );
-  const drag = (a, b) => {
+  // Sibling SVG layers paint back to front. A cable can be pointer-inert
+  // and still cover a station, so a hit test alone would miss this bug.
+  const behind = (back, front) => !!(back.compareDocumentPosition(front) & Node.DOCUMENT_POSITION_FOLLOWING);
+  const underStations = (path) => path && behind(path, $("stations")) && getComputedStyle(path).pointerEvents === "none";
+  const drag = (a, b, checkPreview = false) => {
     const p = board.screen(a),
       q = board.screen(b);
     pointer("down", p, $("node" + a.id));
     pointer("move", q);
+    if (checkPreview) {
+      check(underStations(document.querySelector("#preview path")), "both ends of the drag are behind their icons");
+      const tip = $("wireTip").getBoundingClientRect(), badge = $("node" + b.id).querySelector(".halo").getBoundingClientRect();
+      check(!$("wireTip").hidden && (tip.bottom <= badge.top || tip.top >= badge.bottom),
+        "the quote stays clear of the destination icon " + JSON.stringify([tip, badge]));
+    }
     pointer("up", q);
+    if (checkPreview) check(!$("preview").childElementCount, "dropping clears tentative wires");
   };
   const panMap = (button, pointerType = "mouse", node = null) => {
     board.fit();
@@ -160,7 +171,8 @@ async function exercise(width, height, mode) {
     // outnumber those frames by a wide margin on a busy renderer.
     const untilPainted = async (ready, label) => {
       for (let i = 0; i < 150 && !ready(); i++) await new Promise(requestAnimationFrame);
-      if (!ready()) throw Error("Camera did not settle: " + label);
+      if (!ready()) throw Error("Camera did not settle: " + label + " " +
+        JSON.stringify({ rise: Globe.rise, hidden: $("planet").hidden, world: document.body.classList.contains("onGlobe"), atlas: Atlas.open }));
     };
     const localView = () => untilPainted(() => !Globe.open && $("planet").hidden, "local map");
     const worldView = () => untilPainted(() => Globe.rise === 1 && !$("planet").hidden && document.body.classList.contains("onGlobe"), "Earth");
@@ -217,7 +229,7 @@ async function exercise(width, height, mode) {
       };
       check(introducing().includes("残高不足"), "one yen short of the firewall");
       set({ points: TECH[0][2] });
-      check(introducing().includes("導入可能"), "the price suffices");
+      check(introducing().includes("クリックで導入"), "the price suffices");
       const homes = game.homes().length;
       click("[data-debug=home]");
       const added = game.homes().at(-1);
@@ -270,9 +282,11 @@ async function exercise(width, height, mode) {
       return $("node" + n.id).contains(document.elementFromPoint(p.x, p.y));
     }), "nothing covers the first three stations");
     // Issue 29: the first letter goes through the router, never straight to Santa.
-    drag(h, santa);
+    check(["tracks", "guide", "traffic", "survey", "jams"].every((id) => behind($(id), $("stations"))),
+      "normal wires, tutorial dashes, packets and overlays sit behind the icons");
+    drag(h, santa, true);
     check(!game.parent(h) && $("notice").textContent.includes("ルーター"), "a direct wire to Santa is refused with the reason");
-    drag(h, r);
+    drag(h, r, true);
     check(game.parent(h) === r, "house to router is the first wire");
     // Each step is there the moment the last one is done.
     const coach = () => $("coach").textContent.replace(/閉じる/g, "");
@@ -366,6 +380,7 @@ async function exercise(width, height, mode) {
       if (!board.nearest(far, 18)) {
         pointer("down", board.screen(h2), $("node" + h2.id));
         pointer("move", far);
+        check(underStations(find("#preview path")), "a loose wire starts under its source");
         check(svg.dataset.snapped === "no", "a loose line is not drawn as caught ×" + scale);
         pointer("up", far);
         check(!game.parent(h2) && $("notice").textContent.length > 5, "missing says why nothing was connected ×" + scale);
@@ -420,7 +435,8 @@ async function exercise(width, height, mode) {
       const site = validSite("switch"), links = game.neighbors(router).length, budget = s.points;
       const at = board.screen(site);
       pointer("move", at);
-      check(!!document.querySelector("#preview *"), "the new place is shown before letting go");
+      check(underStations(find("#preview path")) && behind($("stations"), find("#devicePreview .ghost")),
+        "moving a device keeps the wires below all stations and the carried device on top");
       pointer("down", at);
       pointer("up", at);
       check(Network.dist(router, site) < 11 && game.neighbors(router).length === links, "the station moves with its wires");
@@ -429,6 +445,7 @@ async function exercise(width, height, mode) {
         const m = $("node" + n.id).getCTM(), p = board.local(n), o = board.origin;
         return Math.hypot(m.e - (o.x + p.x * board.scale), m.f - (o.y + p.y * board.scale));
       };
+      check(!document.querySelector("#devicePreview *, #preview *"), "both placement layers clear on drop");
       check(drawn(router) < 1, "its picture stands at the new place: " + drawn(router));
       check(s.nodes.every((n) => drawn(n) < 1) && !document.querySelector(".lifted"), "and so does everything else");
       check(s.points <= budget && tool === "select", "moving ends the tool");
@@ -491,67 +508,36 @@ async function exercise(width, height, mode) {
       setTool("select");
     }
 
-    // Issue 23: hold a technology to buy exactly that one.
+    // Research nodes are buttons, with an all-or-nothing bundle price.
     {
-      rich(165);
-      s.delivered = 20;
-      hud();
+      rich(219);
       show("security");
       checkFit("research");
-      const node = (id) => find('.techNode[data-tech="' + id + '"]');
-      press(node("routing-0"));
-      check(node("routing-0").getAttribute("aria-pressed") === "true" && s.points === 165, "a short press only selects");
-      const price = Network.TECH[0][2];
-      // Losing the window's focus cancels a hold, as it should. Another size
-      // running beside this one can cause that, so such a hold starts again.
-      const hold = async (id, ms, end) => {
-        let blurred = false;
-        const blur = () => (blurred = true);
-        addEventListener("blur", blur);
-        let ring = await holdOnce(id, ms, end);
-        for (let i = 0; i < 8 && blurred; i++) {
-          blurred = false;
-          ring = await holdOnce(id, ms, end);
-        }
-        removeEventListener("blur", blur);
-        return ring;
-      };
-      const holdOnce = async (id, ms, end) => {
-        const el = node(id), b = el.getBoundingClientRect(), at = { x: b.x + b.width / 2, y: b.y + b.height / 2 };
-        pointer("down", at, el);
-        const ring = el.classList.contains("charging");
-        // Charge counts visible time, capped at 60 ms per frame. A sum of
-        // actual deltas also covers machines alternating long and short frames.
-        let last = performance.now(), visible = 0;
-        while (visible < ms) {
-          const frame = await new Promise(requestAnimationFrame);
-          visible += Math.min(60, Math.max(0, frame - last));
-          last = frame;
-        }
-        if (end) end(at);
-        else pointer("up", at, el);
-        return ring;
-      };
-      // The dialogs closed above still have their close events to deliver.
-      await wait(60);
-      check(await hold("security-0", 120), "a ring grows while holding");
-      check(s.points === 165 && s.security === 0, "letting go early buys nothing");
-      await hold("security-0", 120, (at) => pointer("move", { x: at.x + 300, y: at.y }, find("#modal")));
-      await wait(620);
-      check(s.security === 0, "sliding away cancels");
-      await hold("routing-1", 1100);
-      await hold("security-1", 1100);
-      check(s.points === 165 && s.routing === 0 && s.security === 0, "locked technologies cannot be bought");
-      await hold("security-0", 1500);
-      check(s.security === 1 && s.routing === 0 && s.points === 165 - price && price === 80, `a single hold buys one firewall (funds ${s.points}, cost ${price}, security ${s.security}, routing ${s.routing})`);
-      check(document.querySelector("#modal").textContent.includes("1 / 5") || document.querySelector("#modal").textContent.includes("1/5"), "coverage shows 1 of 5");
-      await hold("security-0", 1100);
-      check(s.points === 165 - price, "a known technology is not bought again");
-      s.points = 3;
+      const tech = (id) => find('.techNode[data-tech="' + id + '"]');
+      check(!document.querySelector('[data-tech="business-1"]') && !find("#techGrid").textContent.includes("管理センター"), "no retired research");
+      check(tech("security-1").textContent.includes("220"), "TLS quotes the firewall too");
+      check(tech("security-1").getAttribute("aria-label").includes("計 220 yen") &&
+        [...document.querySelectorAll(".techNode")].every((n) => !n.textContent.includes('">') && !n.getAttribute("aria-label").includes("<")),
+        "research labels contain words, never markup");
+      tech("security-1").focus();
+      check(find("#techInfo").textContent.includes("ファイアウォール") && !s.security, "focus previews prerequisites for free");
+      press(tech("security-1"));
+      check(s.points === 219 && !s.security && find("#techInfo .invest").disabled && find("#techInfo").textContent.includes("あと 1"), "one yen short, no partial purchase");
+      s.points = 578;
       show("security");
-      await hold("security-1", 1100);
-      check(s.security === 1 && s.points === 3, "too expensive stays unbought");
+      press(tech("security-1"), null, "touch");
+      check(s.security === 2 && s.points === 358 && tech("security-1").classList.contains("known"), "a tap on TLS buys the two missing technologies");
+      press(tech("security-0"));
+      check(s.points === 358 && s.security === 2, "an installed prerequisite can be inspected for free");
+      keydown("Enter", tech("routing-1"));
+      check(s.routing === 2 && s.points === 123, "Enter buys the selected route bundle");
+      press(tech("security-2"));
+      check(s.security === 2 && s.points === 123 && find("#techInfo").textContent.includes("あと 117"), "uses the price of missing steps only");
+      check(!find("#techGrid").textContent.includes("長押し") && !find("#techInfo").textContent.includes("長押し"), "no hold gesture needed");
       closeModal();
+      check(!$("centerOpen") && !$("center"), "management no longer appears");
+      keydown("c");
+      check(!modal, "C cannot open the retired center");
     }
 
     // A continuous wheel gesture passes the local map, the neighbourhood
@@ -696,6 +682,10 @@ async function exercise(width, height, mode) {
       g.homes().slice(0, 7).forEach((h) => g.connect(h, g.s.nodes[1]));
       loadGame(g, 0, 1);
       Globe.launch();
+      Globe.close();
+      await new Promise(requestAnimationFrame);
+      check(Globe.rise === 0 && $("planet").hidden, "a cancelled launch cannot reopen the planet on a new map");
+      Globe.launch();
       await worldView();
       const n = Realm.net, go = (cmd) => {
         const b = document.createElement("button");
@@ -829,6 +819,8 @@ async function exercise(width, height, mode) {
       const at = board.screen(site), money = s.points;
       pointer("move", at);
       check(document.querySelectorAll("#preview .joins").length >= 1 && !!document.querySelector("#preview .autoLine"), "reach, houses and the automatic line are shown first");
+      check(underStations(find("#preview .autoLine")) && behind($("stations"), find("#devicePreview .ghost")),
+        "AUTO wiring leaves the new radio and its peers in front");
       check(inView("#wireTip") && $("wireTip").textContent.includes("自動で"), "and said: " + $("wireTip").textContent);
       pointer("down", at);
       pointer("up", at);
@@ -922,11 +914,60 @@ async function exercise(width, height, mode) {
       check(!Atlas.open, "Escape lets go of the towns, then leaves the map");
     }
 
+    // #69: the operator's own village, quote, cancellation and payment.
+    {
+      rich(1000);
+      for (let i = 1; i < 4; i++) game.openRegion();
+      const pop = game.insertNode("isp", 780, 530, null, 0);
+      game.connect(pop, s.nodes[1], undefined, true);
+      board.redraw(0);
+      board.fit();
+      hud();
+      const inspect = (tile) => {
+        const flag = find('#villages .villageFlag[data-village="' + tile + '"]');
+        keydown("Enter", flag);
+        check(Villages.open, "the operator can be selected from the map");
+        click('#settlement [data-local="peer"]');
+      };
+      const cost = () => [s.points, s.nodes.length, s.links.length, JSON.stringify(s.market)].join("/");
+      const contract = () => find('#settlement [data-local="connect"]');
+      const receipt = () => $("settlement").textContent;
+      const west = Network.tileAt(-1, 0);
+      inspect(west);
+      check(receipt().includes("BGP-4") && receipt().includes("ISPになる") && find("#settlement [data-research]"), "missing peering research is actionable");
+      click('#settlement [data-local="cancel"]');
+      check(game.research("business", 0) && game.research("routing", 1), "both requirements can be purchased");
+      check(!game.buildOptions().includes("ix"), "no IX in either tool palette");
+      s.points = 169;
+      const poor = cost();
+      click('#settlement [data-local="peer"]');
+      check(contract().disabled && receipt().includes("あと 1") && poor === cost(), "no partial connection on a short balance");
+      click('#settlement [data-local="cancel"]');
+      s.points = 500;
+      const before = cost();
+      click('#settlement [data-local="peer"]');
+      check(["PoP " + pop.id, "TT&T", "地域 IX", "営業地域", "新たに配送", "収支", "170"].every((v) => receipt().includes(v)), "the quote states the two endpoints, reach, fee and new income");
+      check($("settlement").scrollWidth <= $("settlement").clientWidth + 1 && find(".contract").scrollWidth <= find(".contract").clientWidth + 1, "the quote stays within the panel");
+      check(reachable('#settlement [data-local="connect"]'), "the contract button is visible " + place('#settlement [data-local="connect"]'));
+      click('#settlement [data-local="cancel"]');
+      check(before === cost(), "cancel leaves no equipment or bill");
+      click('#settlement [data-local="peer"]');
+      contract().click();
+      const { tt: ix } = s.market.peers;
+      check(!Villages.open && ix && s.points === 330 && game.neighbors(game.nodes.get(ix))[0] && $("node" + ix), "one click installs the IX and port");
+      check(!!find('#villages [data-peer="tt"]') && !document.querySelector('#villages [data-peer="sk"]'), "only a signed carrier gets a circuit");
+      inspect(Network.tileAt(2, 0));
+      check(receipt().includes("共用") && contract().textContent.includes("無料"), "the second carrier quotes the same IX for free");
+      contract().click();
+      check(s.market.peers.sk === ix && s.points === 330 && find('#villages [data-peer="sk"]'), "the second signed carrier gets a separate circuit at no new cost");
+      check(game.market.census().firms.every((v) => v.live), "two separate active routes");
+    }
+
     // A non-spiral expansion stays in place through every map view.
     {
       const g = Network.fresh(true, 12);
       g.connect(g.homes()[0], g.s.nodes[1]);
-      g.s.business = 2;
+      g.s.business = 1;
       g.s.routing = 2;
       g.s.works = 2;
       const office = g.insertNode("isp", 780, 530, null, 0);
@@ -1041,7 +1082,7 @@ async function exercise(width, height, mode) {
       check(!Globe.open, "and back again");
     }
 
-    // Issues 60 to 62: panels that mend, the center, jams on the map and time
+    // Issues 60 to 62: bottom controls, jams on the map and time
     // to react. Two towns, and the only way between them is one thin line.
     {
       const country = (homes) => {
@@ -1153,33 +1194,7 @@ async function exercise(width, height, mode) {
       check($("resizeLog").getAttribute("aria-expanded") === "false" && inView("#panel"), "and a line leads back to the part");
       setTool("select");
 
-      // The center does the same from a list.
-      check($("centerOpen").hidden, "no center before it is researched");
-      s.business = 2;
-      hud();
-      check(inView("#centerOpen") && reachable("#centerOpen"), "the way to the center can be pressed " + place("#centerOpen"));
-      const lone = game.add("home", 1930, 680, "toy", true);
-      while (c.list.length < 12) c.move();
-      c.move();
-      pass(4);
-      click("#centerOpen");
-      check(inView("#center") && text("#center").includes("対応が必要") && !text("#center").includes("IP の予備"), "the center lists what is wrong " + place("#center"));
-      check($("center").scrollWidth <= $("center").clientWidth + 1, "the center has no horizontal overflow");
-      for (const tab of ["site", "santa", "link", "home"]) {
-        click('#center [data-center="' + tab + '"]');
-        check($("center").querySelectorAll("li .go").length > 0, "the center lists every " + tab);
-      }
-      click('#center [data-center="trouble"]');
-      click(`#center li [data-focus="${lone.id}"]`);
-      check(inView("#panel") && !$("center").hidden && obj(), "a row opens the same panel beside the list " + place("#panel"));
-      click("#panel .close");
-      check(!$("center").hidden, "closing the panel goes back to the list");
-      const waits = !game.served(lone);
-      click(`#center li [data-offer="hook:${lone.id}:"]`);
-      check(waits && game.served(lone), "and it is mended without the map");
-      keydown("Escape");
-      if (!$("center").hidden) keydown("Escape");
-      check($("center").hidden && !document.body.classList.contains("onCenter"), "Escape leaves the center");
+      check(!$("centerOpen") && !$("center"), "ISP play has no management panel");
 
       // 61: one direction of one line.
       c = country(12);
@@ -1205,16 +1220,24 @@ async function exercise(width, height, mode) {
 
       // 62: a flood at four times the speed.
       c = country(3);
-      Object.assign(s, { risk: 0, nextRisk: s.time + 14.4 });
+      Object.assign(s, { risk: 0, nextRisk: s.time + 1 });
       changeSpeed(4);
       speed = 0;
-      pass(0.6);
+      pass(0.9);
       speed = 4;
       hud();
-      check(game.alarm()?.phase === "coming" && Alarm.rate() === 0.25 && $("pace").textContent.includes("0.25"), "a warning slows the clock down " + $("pace").textContent);
-      check(inView("#alert") && text("#alert").includes("予告中") && text("#alert").includes("対象") && +find("#alert .left b").textContent > 40, "the alert has phase, target and time " + place("#alert") + text("#alert"));
+      check(!game.alarm() && $("alert").hidden && Alarm.rate() === 4 && !document.querySelector("#night .foe"), "no advance warning, indicator or slowdown");
+      const reputation = s.rep;
+      speed = 0;
+      pass(0.1);
+      speed = 4;
+      hud();
+      const secondsLeft = () => +find("#alert .left b").textContent;
+      check(game.alarm()?.phase === "now" && Alarm.rate() === 0.25 && $("pace").textContent.includes("0.25"), "impact slows the clock " + $("pace").textContent);
+      check(s.rep === reputation - 2 && text("#alert").includes("評判 −2"), "the initial hit is visible immediately");
+      check(inView("#alert") && text("#alert").includes("攻撃中") && secondsLeft() === Network.FLOOD_TIME, "alert shows simulation seconds " + place("#alert"));
       check([...counters, "#security"].every((q) => inView(q) && reachable(q) && clearOf(q, "#night") && clearOf(q, "#alert")),
-        "the restored security indicator is reachable during a warning " + [place("#balance"), place("#night"), place("#alert")]);
+        "the restored security indicator is reachable during an attack " + [place("#balance"), place("#night"), place("#alert")]);
       check(["fix", "place", "log"].every((what) => pressable('#alert [data-alarm="' + what + '"]')) && reachable("#pace"), "alarm actions and the single global speed control can be pressed");
       // The loop deliberately caps a stalled frame at 250 ms. Sample the
       // same frames even when several viewport tests share one renderer.
@@ -1227,7 +1250,11 @@ async function exercise(width, height, mode) {
       }
       const pace = (s.time - t0) / elapsed;
       check(Math.abs(s.time - t0 - elapsed * 0.25) <= Network.DT + 1e-6, "the clock advances at a quarter of normal speed: " + pace.toFixed(2));
+      hud();
+      check(secondsLeft() === Network.FLOOD_TIME, "one wall second does not deduct a whole game second");
       changeSpeed(0);
+      pass(1);
+      check(secondsLeft() === Network.FLOOD_TIME - 1, "one simulation second updates the countdown by one");
       check(Alarm.rate() === 0, "a pause stays a pause");
       changeSpeed(4);
       check(Alarm.rate() === 0.25, "and going on is slow again");
@@ -1237,20 +1264,24 @@ async function exercise(width, height, mode) {
       loadGame(Network.restore(JSON.parse(JSON.stringify(s))), 4, 4);
       check(Alarm.rate() === 0.25, "neither does a reload");
       click("#pace");
-      check(Alarm.rate() === 1, "one press is the normal speed");
+      check(Alarm.rate() === 1 && secondsLeft() === Network.FLOOD_TIME - 1, "a speed change cannot rescale the countdown");
       click("#pace");
       click("#pace");
       check(Alarm.rate() === 4, "and four times as fast is possible");
-      // What would hold it back in time ends the warning at once, and says so.
+      // Containment ends the loss and the slowdown, but keeps the receipt.
       const reserve = JSON.stringify(s);
       s.discovered.firewall = true;
       hud();
       find('#alert [data-alarm="fix"]').click();
-      check(!game.alarm() && Alarm.rate() === 4 && text("#alert").includes("守れます") && inView("#alert"), "one press is enough and the old speed is back: " + text("#alert"));
+      check(game.alarm()?.held && Alarm.rate() === 4 && text("#alert").includes("防御中") && inView("#alert"), "one press contains the incident: " + text("#alert"));
+      speed = 0;
+      pass(4);
+      check(s.rep === reputation - 2, "no continuing loss with the firewall in place");
       loadGame(Network.restore(JSON.parse(reserve)), 4, 4);
       s.brisk = 0;
       speed = 0;
-      pass(14, () => game.alarm()?.phase === "now");
+      pass(2);
+      check(s.rep === reputation - 3 && text("#alert").includes("評判 −3"), "further loss only after three game seconds");
       speed = 4;
       hud();
       check(game.alarm().phase === "now" && Alarm.rate() === 0.25 && text("#alert").includes("攻撃中"), "the flood itself is slow too");
@@ -1265,7 +1296,7 @@ async function exercise(width, height, mode) {
       const pin = rect("#node" + c.far.id + " .body"), strip = rect("#inspectNote").top || rect("#panel").top;
       const alertBox = rect("#alert"), alertBottom = Math.max(alertBox.bottom, $("alert").offsetTop + $("alert").offsetHeight);
       check(pin.height > 0 && pin.top >= alertBottom && pin.bottom <= strip,
-        "the selected PoP and its AS label fit between the warning and the bottom strip " + JSON.stringify({ pin, strip, alertBottom }));
+        "the selected PoP and its AS label fit between the alert and the bottom strip " + JSON.stringify({ pin, strip, alertBottom }));
       setTool("select");
       speed = 0;
       pass(60, () => !game.alarm());

@@ -79,7 +79,7 @@
 .rush #night .busy {
   box-shadow: 0 0 0 2px #ef8a5588;
 }
-#night :is(.present, .foe) {
+#night .present {
   top: 50%;
   display: grid;
   place-items: center;
@@ -97,15 +97,6 @@
 }
 #night .present.taken {
   opacity: 0.45;
-}
-#night .foe {
-  box-shadow: 0 0 0 1.5px #8a3fae;
-  transition: left 0.4s;
-}
-#night .foe .icon {
-  width: 15px;
-  height: 15px;
-  color: #8a3fae;
 }
 #clock {
   top: 13px;
@@ -286,36 +277,7 @@
 #partInfo p b {
   margin-bottom: 1px;
 }
-/* Research by holding a node. The ring is its own progress. */
-.medal .charge {
-  position: absolute;
-  inset: -17%;
-  width: 134%;
-  height: 134%;
-  transform: none;
-  fill: none;
-  opacity: 0;
-  pointer-events: none;
-}
-.medal .charge circle {
-  stroke: #ffb52e;
-  stroke-width: 7;
-  stroke-dasharray: var(--charge, 0) 1;
-}
-.techNode {
-  touch-action: manipulation;
-  -webkit-touch-callout: none;
-}
-.techNode.charging .charge {
-  opacity: 1;
-}
-.holdHint {
-  display: block;
-  margin-top: 8px;
-  font-size: 11.5px;
-  color: var(--muted);
-  font-weight: 600;
-}
+.techNode { touch-action: manipulation; }
 /* Three equally weighted upgrades stay over the live network. */
 dialog[data-view="gift"] {
   background:none; color:#fff; border:0; box-shadow:none; text-align:center;
@@ -907,7 +869,7 @@ body:has(#giftWaiting:not([hidden])) #debug {
   #fleet p { max-height: 3em; line-height: 1.4; }
   #fleet [data-act=auto] i, #fleet button .icon:not([data-fleet=clear] .icon) { display: none; }
 }
-.onAtlas :is(#dock, #growth, #trafficLog, #coach, #hint, .help, .zoom, #alert, #giftWaiting, #townOffer, #orbit) {
+.onAtlas :is(#dock, #growth, #trafficLog, #coach, #hint, .help, .zoom, #giftWaiting, #townOffer, #orbit) {
   visibility: hidden !important;
   pointer-events: none;
 }

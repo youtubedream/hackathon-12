@@ -19,7 +19,7 @@ dialog:is([data-view="over"], [data-view="security"], [data-view="confirm"])::ba
   backdrop-filter: none;
 }
 .finished main > :not(#map),
-.finished :is(#guide, #preview, #fx) {
+.finished :is(#guide, #preview, #devicePreview, #fx) {
   visibility: hidden;
 }
 .finished .pulse,
@@ -483,14 +483,14 @@ dialog[data-view="security"][open] {
 #techInfo p { margin:0 0 1em; font-weight:540; color:#354f5d; line-height:1.76; }
 #techInfo .demand { display:flex; align-items:start; font-weight:720; gap:10px; line-height:1.5; padding:1em 0; margin-bottom:auto; width:100%; border-top:1px solid #c6d5d7; }
 #techInfo .demand .icon { margin-top:.12em; color:#09816b; }
-#techInfo :is(.invest,.prerequisite,.researched) { display:flex; align-items:center; gap:8px; font-size:.98em; width:100%; line-height:1.35; min-height:46px; font-weight:720; padding:9px 12px; border-radius:5px; }
+#techInfo :is(.invest,.researched) { display:flex; align-items:center; gap:8px; font-size:.98em; width:100%; line-height:1.35; min-height:46px; font-weight:720; padding:9px 12px; border-radius:5px; }
+#techInfo .also { font-size:.88em; line-height:1.4; margin:0 0 .65em; }
+#techInfo .invest:disabled .toll { color:inherit; }
 #techInfo .invest { background:#097a62; color:#fff; }
 #techInfo .invest:hover:enabled { background:#09664e; }
 #techInfo .invest .toll { color:#ffe699; margin-left:auto; }
-#techInfo .prerequisite, #techInfo .invest:disabled { background:#dce7e8; color:#334f5c; opacity:1; }
-#techInfo .prerequisite:hover { background:#c9dadc; }
+#techInfo .invest:disabled { background:#dce7e8; color:#334f5c; opacity:1; }
 #techInfo .researched { margin-top:auto; padding-left:0; color:#15745c; }
-#techInfo .holdHint { font-size:12px; line-height:1.5; }
 @media(max-width:1050px) {
   dialog[data-view="security"] { --column:30vw; }
   #techGrid { padding-inline:16px; }
@@ -514,7 +514,7 @@ dialog[data-view="security"][open] {
   #techInfo { font-size:13px; padding:13px; }
   #techInfo h3 { font-size:20px; }
   #techInfo .lesson { padding-block:14px; margin-bottom:14px; }
-  #techInfo :is(.invest,.researched,.prerequisite) { min-height:39px; padding:7px; }
+  #techInfo :is(.invest,.researched) { min-height:39px; padding:7px; }
 }
 @media(max-height:580px) and (orientation:landscape) {
   dialog[data-view=security] { --column:34vw; }
@@ -522,7 +522,6 @@ dialog[data-view="security"][open] {
   #techInfo h3 { font-size:18px; margin:3px 0 6px; }
   #techInfo p { font-size:12px; line-height:1.5; margin-bottom:6px; }
   #techInfo .demand { padding:6px 0; font-size:12px; }
-  #techInfo .holdHint { display:none; }
   #techInfo button { position:sticky; bottom:0; box-shadow:0 8px 0 5px var(--paper); }
 }
 @media(max-width:670px) and (min-height:481px), (max-width:540px) {
@@ -542,7 +541,6 @@ dialog[data-view="security"][open] {
   #techInfo h3 { margin:3px 0 9px; font-size:19px; }
   #techInfo p { margin-bottom:6px; line-height:1.55; }
   #techInfo .demand { padding:5px 0 9px; font-size:12px; }
-  #techInfo .holdHint { display:none; }
   #techInfo button { position:sticky; bottom:0; box-shadow:0 10px 0 6px var(--paper); }
 }
 

@@ -181,11 +181,8 @@ const setText = (id, text) => {
   if ($(id).textContent !== String(text)) $(id).textContent = text;
 };
 
-const riskNow = () =>
-  s.attack && s.attack.status !== "blocked" && s.attack.until > s.time && (s.attack.sources || s.attack.risk === 3)
-    ? s.attack
-    : null;
-const atRisk = () => (s.announced && game.defense(s.risk, s.warningHome).status !== "blocked") || !!riskNow();
+const riskNow = () => (s.attack && s.attack.status !== "blocked" && s.attack.until > s.time ? s.attack : null);
+const atRisk = () => !!riskNow();
 const specialist = () => game.unlocked("specialization");
 const available = () => game.buildOptions().filter((k) => Object.hasOwn(devices, k));
 // The one part that is shown before it can be used, with what it needs.
@@ -620,7 +617,6 @@ function hud() {
   setText("hint", s.guide && !src ? "" : instruction);
   Alarm.hud();
   TrafficLog.renderOps();
-  Center.refresh();
   Jams.refresh();
   Atlas.badge();
   Villages.update();
@@ -648,7 +644,6 @@ function resetSelection() {
 function setTool(v) {
   shelf = false;
   hardwareOpen = false;
-  if (v !== "select") Center.close();
   if (Dismantle.holding) stopGesture();
   resetSelection();
   tool = v;
@@ -710,8 +705,7 @@ function handleEvents() {
     } else if (e.type === "loss" || e.type === "late") {
       board.float(e.id, e.type === "late" ? "遅延" : "ロス", true);
       if (e.type === "late") playSound("warn");
-    } else if (e.type === "warning") {
-      board.float(e.id, "悪い子", true);
+    } else if (e.type === "attack") {
       playSound("warn");
     } else if (e.type === "protected") {
       board.float(e.id || s.attack?.home, "防御");
@@ -734,9 +728,7 @@ function handleEvents() {
     } else if (e.type === "calm") {
       Alarm.over(e);
     } else if (e.type === "incident") {
-      // The card at the top already speaks of a flood.
-      if (e.risk !== 0 && e.risk !== 4) notice(e.text, true);
-      playSound("warn");
+      if (e.amount) board.float(e.id, "評判 −" + e.amount, true);
     }
   }
   s.events.length = 0;
@@ -792,15 +784,24 @@ function run() {
     if (!document.hidden && !modal && gesture?.moved && gesture.start) scrollWire(now, elapsed);
     const moving = board.animate(now);
     if (!wasHolding && !modal && !s.ended && !s.opening && speed && !document.hidden) {
-      const rate = Alarm.rate();
-      Realm.advance(elapsed * rate);
+      let rate = Alarm.rate(), advance = elapsed * rate;
       // Nobody moves in while the player is away looking at the globe.
       game.away = Globe.open;
-      debt += elapsed * rate;
-      while (debt >= DT) {
+      debt += advance;
+      while (debt >= DT && !s.ended) {
         game.tick();
         debt -= DT;
+        // The first tick of an attack can land halfway through a fast
+        // frame. Only the unused fraction should run at the new speed.
+        const next = Alarm.rate();
+        if (rate !== next) {
+          const remaining = debt * next / rate;
+          advance += remaining - debt;
+          debt = remaining;
+          rate = next;
+        }
       }
+      Realm.advance(advance);
       if (s.events.length || s.ended) handleEvents();
       board.draw(debt);
     } else if (moving) board.draw(debt);
@@ -1048,7 +1049,6 @@ function loadGame(next, pace, preferred, world = null) {
   goalKey = "";
   toolKey = "";
   deviceKey = "";
-  Center.close();
   game.observer = Care.watch;
   Coach.reset();
   Night.reset();
@@ -1162,9 +1162,6 @@ function action(act) {
     case "land":
       Globe.land();
       break;
-    case "center":
-      Center.toggle();
-      break;
     case "buy":
       Research.buy();
       break;
@@ -1226,12 +1223,11 @@ document.addEventListener("click", (e) => {
   } else if (d.act) action(d.act);
   else if (d.offer) Remedy.press(d.offer);
   else if (d.alarm) Alarm.press(d.alarm);
-  else if (d.center) Center.command(d.center);
   else if (d.log) { Inspection.dismiss(false); TrafficLog.open("ops", +d.log); }
   else if (d.autoIp) Remedy.automatic(+d.autoIp);
   else if (d.about) Inspection.explainKind(d.about, b);
   else if (d.gift) Night.take(d.gift);
-  else if (d.tech) Research.choose(d.tech);
+  else if (d.tech) Research.buy(d.tech);
   else if (d.research) {
     show("security");
     Research.choose(d.research, true);
@@ -1320,15 +1316,13 @@ function jump(id) {
   menuChild = false;
   closeModal();
   TrafficLog.shut();
-  if (!Center.open) {
-    Atlas.close(true);
-    setTool("select");
-    board.focusHome(mapAnchor(n));
-  }
+  Atlas.close(true);
+  setTool("select");
+  board.focusHome(mapAnchor(n));
   Inspection.open(n);
 }
 function chooseSource(n) {
-  if (n.kind !== "home" && game.neighbors(n).length >= portLimit(n)) {
+  if (n.kind !== "home" && game.usedPorts(n) >= portLimit(n)) {
     notice(hw.device(n) ? devices[n.kind].label + "に空いている接続口がありません" : "このサンタはすでに接続されています", true);
     return;
   }
@@ -1417,7 +1411,7 @@ function showPlacement(p, kind = tool, job = chosen) {
       ? "自動で " + auto.peers.map(partName).join("・") + " へつなぎます　" + (s.sandbox ? "" : Units.yen(auto.price, "+"))
       : "近くに接続先がないため、未接続で置きます"
     : "";
-  board.tip(p, error || [board.survey, swap, line].filter(Boolean).join("<br>") || (edge ? "この線の途中に入れます" : ""), !!error);
+  board.tip(p, error || [board.survey, swap, line].filter(Boolean).join("<br>") || (edge ? "この線の途中に入れます" : ""), !!error, $("devicePreview").firstElementChild);
 }
 const partName = (n) => (n.kind === "home" ? "家" : n.kind === "santa" ? jobName(n.job) + "サンタ" : devices[n.kind].label);
 function build(kind, p, multiple = false) {
@@ -1869,7 +1863,6 @@ document.addEventListener("keydown", (e) => {
     e.preventDefault();
     if (!e.repeat) changeSpeed(!speed ? prior : 0);
   } else if (e.key === "Escape" || e.key === "q") {
-    if (Center.open) return pick ? setTool("select") : Center.close();
     if (Atlas.open) return Atlas.unselect() || Atlas.close();
     if (Globe.open) return Realm.keys(e);
     if (Coach.dismiss()) return;
@@ -1880,7 +1873,6 @@ document.addEventListener("keydown", (e) => {
   } else if (e.key === "?" || e.key === "h") show("help");
   else if (e.key === "p") show("stats");
   else if (e.key === "m") Atlas.toggle();
-  else if (e.key === "c") Center.toggle();
   else if (e.key === "0") Globe.open ? Globe.whole() : board.fit();
   else if (e.key === "+" || e.key === "=") board.step(1.3);
   else if (e.key === "-") board.step(1 / 1.3);

@@ -79,7 +79,7 @@ const Diagnostics = (() => {
       const openIX = (list) =>
         list
           .flatMap((n) => g.neighbors(n).map((e) => g.nodes.get(net.other(e, n.id))))
-          .find((n) => n.kind === "ix" && g.neighbors(n).length === 1);
+          .find((n) => n.kind === "ix" && !Object.values(g.s.market.peers).includes(n.id) && g.neighbors(n).length === 1);
       const ix = openIX(sender) || openIX(dest);
       if (ix) {
         const missing = accessible.includes(ix) ? provider : sender[0];
@@ -95,7 +95,7 @@ const Diagnostics = (() => {
         id(sender[0]) + " と " + id(provider) + " がつながっていません",
         sender[0].asIndex === provider.asIndex
           ? "同じ会社の PoP どうしを線でつなごう。"
-          : "PoP どうしを線でつなぐか、両方を同じ IX につなごう。",
+          : "PoP どうしを線でつなごう。地域の ISP と相互接続するには、地図でその会社の町を選ぼう。",
         sender[0],
       );
     }
@@ -107,7 +107,7 @@ const Diagnostics = (() => {
         label(edge) + " " + edge.id + " から同じ町の PoP へ線を引こう。",
         edge,
       );
-    const ix = accessible.find((n) => n.kind === "ix" && g.neighbors(n).length === 1);
+    const ix = accessible.find((n) => n.kind === "ix" && !Object.values(g.s.market.peers).includes(n.id) && g.neighbors(n).length === 1);
     if (ix)
       return issue(
         "ix",

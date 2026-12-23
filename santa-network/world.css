@@ -274,7 +274,7 @@
 }
 
 /* What of the town stays on the screen above the planet. */
-.onGlobe :is(#dock, #growth, #trafficLog, #hint, .help, #alert, #giftWaiting, #townOffer, #night, #areaMap, #reputation, #security, #panel, #commands) {
+.onGlobe :is(#dock, #growth, #trafficLog, #hint, .help, #giftWaiting, #townOffer, #night, #areaMap, #reputation, #security, #panel, #commands) {
   visibility: hidden !important;
   pointer-events: none;
 }

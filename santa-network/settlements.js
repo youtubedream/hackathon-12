@@ -62,6 +62,23 @@ const Settlements = (() => {
       family: 2.15 + roll() * 0.8, demand: 0.07 + roll() * 0.13 };
   }
 
+  // Allocate each household once, including when there is less domestic
+  // capacity left than the combined customer bases. Quotes use this exact
+  // order as well, so they show the net change in both reach and revenue.
+  function settlement(firms, direct, remaining, join = null) {
+    let via = 0, credit = 0;
+    for (const f of firms) {
+      const visitors = f.live || f.id === join ? Math.min(remaining, f.customers) : 0;
+      const share = Math.min(1, direct / Math.max(1, f.customers));
+      const fee = visitors ? Math.floor(6 * share) + 1 : 0;
+      if (!join) Object.assign(f, { visitors, credit: fee, seller: direct >= f.customers });
+      remaining -= visitors;
+      via += visitors;
+      credit += fee;
+    }
+    return { via, credit };
+  }
+
   class Market {
     constructor(game, N) {
       this.g = game;
@@ -106,16 +123,22 @@ const Settlements = (() => {
     // Only a PoP on the working side of a server router is a regional uplink.
     // Do not traverse a disconnected backup or rely on the drawn proximity.
     online() {
-      if (this.lastRevision === this.g.revision) return this.onlineNodes;
+      const revision = this.g.revision + "/" + this.s.routing;
+      if (this.lastRevision === revision) return this.onlineNodes;
       const g = this.g, lit = new Set(), seen = new Set();
       // In reverse, we must encounter the server router *before* entering
       // an AS. A switch on its own cannot provide a route to another LAN.
-      const queue = this.s.nodes.filter((n) => n.kind === "santa" && !n.nextJob).map((n) => [n, false]);
-      for (const [n, routed] of queue) {
+      const paths = new Map();
+      const queue = this.s.nodes.filter((n) => n.kind === "santa" && !n.nextJob).map((n) => [n, false, null]);
+      for (const [n, routed, parent] of queue) {
         const key = n.id * 2 + Number(routed);
         if (seen.has(key)) continue;
         seen.add(key);
-        if (routed) lit.add(n.id);
+        const hop = { id: n.id, parent };
+        if (routed) {
+          lit.add(n.id);
+          if (n.kind === "isp") paths.set(n.id, hop);
+        }
         // A local exchange is an endpoint, not a free transit route.
         if (this.N.hw.exchange(n)) continue;
         for (const e of g.neighbors(n)) {
@@ -123,25 +146,70 @@ const Settlements = (() => {
           if (e.standby || !this.N.hw.device(v) || v.kind === "dns") continue;
           if (v.kind === "isp" && !routed) continue;
           if (this.N.hw.exchange(v) && !this.s.sandbox && this.s.routing < 2) continue;
-          queue.push([v, routed || v.kind === "router" || v.kind === "border"]);
+          queue.push([v, routed || v.kind === "router" || v.kind === "border", hop]);
         }
       }
-      this.lastRevision = g.revision;
+      this.paths = paths;
+      this.lastRevision = revision;
       return (this.onlineNodes = lit);
     }
     sites() {
       const online = this.online();
       return this.s.nodes.filter((n) => n.kind === "isp" && n.asIndex === this.N.OWN_AS && online.has(n.id));
     }
-    // An exchange needs a working local attachment on the boundary. An IX
-    // whose uplink was taken down cannot keep a downstream contract online.
-    exchange(company) {
-      const g = this.g, live = this.online();
-      const fits = (n) => n?.kind === "ix" && live.has(n.id) &&
-        company.tiles.some((id) => id === this.s.plots[n.region] || this.N.adjacent(id).includes(this.s.plots[n.region])) &&
-        g.neighbors(n).some((e) => !e.standby && g.nodes.get(this.N.other(e, n.id)).asIndex === this.N.OWN_AS);
-      const earlier = g.nodes.get(this.data.peers[company.id]);
-      return fits(earlier) ? earlier : this.s.nodes.find(fits);
+    border(company, tile) {
+      return company.tiles.includes(tile) || this.N.adjacent(tile).some((t) => company.tiles.includes(t));
+    }
+    // The physical exchange is shared. Membership of the exchange never
+    // grants routes to an ISP for which a bilateral agreement is missing.
+    attachment(ix) {
+      if (ix?.kind !== "ix") return null;
+      const live = this.online();
+      for (const line of this.g.neighbors(ix)) {
+        const pop = this.g.nodes.get(this.N.other(line, ix.id));
+        if (!line.standby && pop.asIndex === this.N.OWN_AS && live.has(pop.id)) return { pop, line };
+      }
+      return null;
+    }
+    // Other operators own the far end. They use their existing surveyed
+    // offices rather than adding player-owned nodes in unowned territory.
+    nearest(company, from) {
+      let best = null;
+      for (const tile of company.tiles) {
+        const office = this.survey(tile).office, distance = this.N.dist(from, office);
+        if (!best || distance < best.distance) best = { tile, office, distance };
+      }
+      return best;
+    }
+    circuit(company) {
+      const ix = this.g.nodes.get(this.data.peers[company.id]);
+      if (company.acquired || ix?.kind !== "ix") return null;
+      const far = this.nearest(company, ix);
+      const port = this.attachment(ix);
+      const online = port && (this.s.routing >= 2 || this.s.sandbox);
+      // Exactly the same cable and exchange must work in both directions.
+      const request = [];
+      if (online) {
+        request.push(company.id, ix.id);
+        for (let hop = this.paths.get(port.pop.id); hop; hop = hop.parent) request.push(hop.id);
+      }
+      return { ...far, ix, ...port, request, reply: request.slice().reverse() };
+    }
+    // Choose the nearest legal pad on the PoP's side of the boundary.
+    // Use normal placement clearances without unlocking manual IX builds.
+    pad(pop, office) {
+      const g = this.g;
+      const direction = Math.atan2(office.y - pop.y, office.x - pop.x);
+      for (let r = 144; r <= 1200; r += 60) {
+        const steps = Math.ceil(r / 10);
+        for (let i = 0; i < steps; i++) {
+          const angle = direction + Math.PI * 2 * Math.ceil(i / 2) * (i % 2 ? 1 : -1) / steps;
+          const x = Math.round(pop.x + r * Math.cos(angle)), y = Math.round(pop.y + r * Math.sin(angle));
+          const spot = { id: this.s.nextId, kind: "ix", x, y, region: pop.region, level: 0 };
+          if (!g.placeError("ix", x, y, spot)) return spot;
+        }
+      }
+      return null;
     }
     // A real house represents its growing neighbourhood only when its
     // working access path is fibre or radio. A cut immediately removes it.
@@ -158,17 +226,17 @@ const Settlements = (() => {
     }
     census() {
       const g = this.g, s = this.s, m = this.data;
-      const key = [g.revision, this.phase, s.security, s.business].join("/");
+      const key = [g.revision, this.phase, s.security, s.business, s.routing].join("/");
       if (this.countKey === key) return this.counted;
       const towns = new Map(), groups = s.plots.map(() => []);
       for (const h of g.homes()) groups[h.region].push(h);
       const firms = this.companies().map((company) => {
-        const ix = this.exchange(company);
-        const live = !company.acquired && !!ix && ix.id === m.peers[company.id];
-        return { ...company, ix, live, customers: 0, visitors: 0 };
+        const circuit = this.circuit(company);
+        const live = !!circuit?.reply.length;
+        return { ...company, ix: circuit?.ix, circuit, live, customers: 0 };
       });
       const all = new Set([...s.plots, ...firms.flatMap((v) => v.tiles)]);
-      let direct = 0, via = 0, personal = 0, footprint = 0;
+      let direct = 0, personal = 0, footprint = 0;
       const sites = this.sites();
       for (const tile of all) {
         const firm = firms.find((v) => v.tiles.includes(tile));
@@ -180,12 +248,8 @@ const Settlements = (() => {
         // Migrating customers keep a single identity. Selling, peering and
         // taking a competing route can never count the same household twice.
         const other = Math.max(0, outside - local);
-        if (firm) {
-          firm.customers += other;
-          if (firm.live) firm.visitors += other;
-        }
+        if (firm) firm.customers += other;
         direct += local;
-        via += firm?.live ? other : 0;
         personal += access.connected;
         if (sites.some((v) => v.region === i) && local > 0) footprint++;
         towns.set(tile, { ...access, tile, index: i, homes: groups[i] || [], tier, local, other, firm });
@@ -195,24 +259,16 @@ const Settlements = (() => {
       // The remainder are built into the world simulation, never added again.
       const limit = Math.max(0, 4096 - missing);
       direct = Math.min(limit, direct);
-      via = Math.min(limit - direct, via);
-      let remaining = via;
-      for (const firm of firms) {
-        firm.visitors = Math.min(remaining, firm.visitors);
-        remaining -= firm.visitors;
-        firm.price = 1400 + 120 * firm.tiles.length + 5 * firm.customers;
-        const share = Math.min(1, direct / Math.max(1, firm.customers));
-        firm.credit = firm.live && firm.visitors ? Math.floor(6 * share) + 1 : 0;
-        firm.seller = direct >= firm.customers;
-      }
+      const { via, credit } = settlement(firms, direct, limit - direct);
+      for (const firm of firms) firm.price = 1400 + 120 * firm.tiles.length + 5 * firm.customers;
       this.countKey = key;
-      return (this.counted = { towns, firms, direct, via, total: direct + via, missing, personal, footprint, sites });
+      return (this.counted = { towns, firms, direct, via, credit, total: direct + via, missing, personal, footprint, sites });
     }
     // A copy by value goes into the world, never a reference to a house or
     // the local graph. Local deliveries are already counted by neighbours().
     report() {
-      const { direct, via, personal, firms } = this.census();
-      return { direct, via, personal, credit: firms.reduce((sum, f) => sum + f.credit, 0) };
+      const { direct, via, personal, credit } = this.census();
+      return { direct, via, personal, credit };
     }
     view(tile) {
       const terrain = this.survey(tile);
@@ -278,12 +334,88 @@ const Settlements = (() => {
       this.g.revision++;
       return true;
     }
-    partner(id) {
-      const f = this.census().firms.find((v) => v.id === id);
-      if (!f || f.acquired || this.s.ended || f.live) return false;
-      if (!this.s.business || !f.ix || (!this.s.sandbox && this.s.routing < 2)) return false;
-      this.data.peers[id] = f.ix.id;
-      this.g.revision++;
+    peering(id) {
+      const g = this.g, s = this.s, c = this.census(), reasons = [];
+      const f = c.firms.find((v) => v.id === id);
+      if (!f || f.acquired || s.ended || s.opening || s.guide || g.teachingISP())
+        return this.cost(0, ["今はこの会社と相互接続できません"]);
+      if (f.live) return this.cost(0, ["接続済みです"]);
+      if (!s.business) reasons.push("「ISPになる」を研究");
+      if (!s.sandbox && s.routing < 2) reasons.push("「BGP-4」を研究");
+
+      const existing = Object.values(this.data.peers);
+      // Reuse a member's working exchange and cable first, then look for
+      // an exchange from a pre-contract save on the operator's boundary.
+      const near = (n) => this.border(f, s.plots[n.region]);
+      const hubs = s.nodes.filter((n) => n.kind === "ix" && (existing.includes(n.id) || near(n)));
+      const ix = f.ix || hubs.find((n) => existing.includes(n.id) && this.attachment(n)) ||
+        hubs.find((n) => this.attachment(n)) || hubs[0];
+      const port = this.attachment(ix);
+      // Losing the route upstream of a PoP doesn't remove the paid cable
+      // between that PoP and the exchange or consume a second IX socket.
+      const offline = ix && !port && g.neighbors(ix).map((e) => g.nodes.get(this.N.other(e, ix.id)))
+        .find((n) => n.asIndex === this.N.OWN_AS);
+      if (ix && !f.ix && g.usedPorts(ix) + (port || offline ? 1 : 2) > this.N.portLimit(ix))
+        reasons.push("IX " + ix.id + " を強化して接続口を増やす");
+      let pop = port?.pop, spot;
+      const sites = c.sites.filter(near);
+      if (!port) {
+        if (offline) {
+          pop = offline;
+          reasons.push("PoP " + pop.id + " から IX " + ix.id + " とサンタへの回線を復旧");
+        } else if (!sites.length) {
+          pop = s.nodes.find((v) => v.asIndex === this.N.OWN_AS && near(v));
+          reasons.push(pop ? "PoP " + pop.id + " をサンタの網につなぐ" :
+            f.name + " の営業地域に接する町で自社の PoP をサンタの網につなぐ");
+        } else {
+          const candidates = sites.map((site) => ({ site, ...this.nearest(f, site) })).sort((a, b) => a.distance - b.distance);
+          for (const { site, office } of candidates) {
+            if (g.portError(site, ix || { kind: "ix", region: site.region })) continue;
+            pop = site;
+            if (ix || (spot = this.pad(site, office))) break;
+          }
+          if (!pop) {
+            pop = candidates[0].site;
+            reasons.push("PoP " + pop.id + " を強化するか接続口を1つ空ける");
+          } else if (!ix && !spot) reasons.push("PoP " + pop.id + " と同じ町に IX の設置場所を空ける");
+          else if (ix && g.connectError(pop, ix, true)) reasons.push(g.connectError(pop, ix, true));
+        }
+      }
+      const start = !s.sandbox && !ix ? this.N.COST.ix : 0;
+      const line = !s.sandbox && !port && !offline ? g.linkPrice(pop || { kind: "isp" }, ix || { kind: "ix" }) : 0;
+      const after = settlement(c.firms, c.direct, 4096 - c.missing - c.direct, id);
+      const added = after.via - c.via, credit = after.credit - c.credit;
+      const key = [id, f.tier, pop?.id, ix?.id, port?.line.id, spot?.x, spot?.y, added, credit, start, line].join("/");
+      return { ...this.cost(start + line, reasons), f, pop, ix, spot, shared: !!port, offline: !!offline, repair: this.data.peers[id] !== undefined,
+        added, credit, start, line, key };
+    }
+    partner(id, expected) {
+      const q = this.peering(id);
+      if (!q.ok || (expected !== undefined && q.key !== expected)) return false;
+      const g = this.g;
+      const ix = q.ix || g.insertNode("ix", q.spot.x, q.spot.y, null, 0);
+      if (!q.shared) {
+        // All failing checks precede the payment. Initial links bypass
+        // AUTO wiring and retain exactly the quoted value for refunds.
+        const wire = g.connect(q.pop, ix, undefined, true);
+        if (!wire) {
+          if (!q.ix) {
+            this.s.nodes.pop();
+            this.s.nextId--;
+            g.reindex();
+          }
+          return false;
+        }
+        if (!q.ix) ix.spent = q.start;
+        wire.spent = q.line;
+      }
+      g.pay(q.price);
+      if (q.repair) {
+        const old = this.data.peers[id];
+        for (const name of Object.keys(this.data.peers)) if (this.data.peers[name] === old) this.data.peers[name] = ix.id;
+      }
+      this.data.peers[id] = ix.id;
+      g.revision++;
       return true;
     }
     takeover(id) {
@@ -369,10 +501,10 @@ const Settlements = (() => {
     reward(id) {
       const g = this.g, m = this.data;
       if (this.s.cleared || !this.s.business || !(Object.keys(m.peers).length || Object.keys(m.tiers).length)) return 0;
-      const { towns, firms } = this.census();
+      const { towns, credit } = this.census();
       const area = towns.get(this.s.plots[g.nodes.get(id).region]);
       const extra = area.access?.id === id && area.local > area.connected ? area.tier * 3 : 0;
-      const transit = this.s.delivered % 5 ? 0 : firms.reduce((sum, v) => sum + v.credit, 0);
+      const transit = this.s.delivered % 5 ? 0 : credit;
       m.returns += transit;
       m.earned += extra + transit;
       return extra + transit;

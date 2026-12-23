@@ -26,7 +26,7 @@ test("the district palette obeys the single town gates including both Santa jobs
   }
   assert.equal(g.bulkPlan("router", [1, 2], 0, 0).ready.length, 2);
   const kinds = district().buildOptions();
-  assert.deepEqual(kinds.slice().sort(), ["router", "switch", "radio", "firewall", "dns", "isp", "olt", "splitter", "ix", "transit", "santa:toy", "santa:game"].sort());
+  assert.deepEqual(kinds.slice().sort(), ["router", "switch", "radio", "firewall", "dns", "isp", "olt", "splitter", "transit", "santa:toy", "santa:game"].sort());
   for (const key of kinds) {
     const [kind, job] = key.split(":");
     const g = district();
@@ -72,7 +72,7 @@ test("AUTO preview can be cancelled, revised or committed without changing exist
   }
 });
 
-test("two exchanges cannot sell the same last port in a batch", () => {
+test("two transit providers cannot sell the same last port in a batch", () => {
   const g = district();
   const a = g.areas()[1];
   const pop = g.add("isp", a.x - 330, a.y, null, true);
@@ -80,7 +80,7 @@ test("two exchanges cannot sell the same last port in a batch", () => {
     const home = g.add("home", pop.x + 100, pop.y - 300 + 75 * i, "toy", true);
     assert.ok(g.connect(home, pop, undefined, true));
   }
-  const p = g.bulkPlan("ix", [1, 2], 250, 0);
+  const p = g.bulkPlan("transit", [1, 2], 250, 0);
   assert.deepEqual(p.sites.map((v) => v.peers.length), [1, 0]);
   g.s.points = p.price - 1;
   assert.deepEqual(g.buildBulk(p), []);

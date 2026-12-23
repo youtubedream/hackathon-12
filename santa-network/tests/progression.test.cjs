@@ -84,8 +84,13 @@ test("a paid campaign grows from a single router to fibre, a transit provider, a
   const active = g.pending(home);
   assert.ok(active.route.length);
   const before = active.route.slice();
-  const ix = build("ix", 2, isp);
-  connect(isp, ix, peer);
+  const proposal = g.market.peering("tt");
+  assert.ok(g.market.partner("tt", proposal.key), proposal.reasons.join());
+  const ix = g.nodes.get(g.s.market.peers.tt);
+  assert.ok(ix && !hw.allowed(g.s, "ix"));
+  bought.add("ix");
+  if (proposal.pop !== isp) connect(isp, ix);
+  connect(ix, peer);
   assert.deepEqual(active.route, before);
   assert.deepEqual(inspect(g, home).areas, [isp.asIndex, peer.asIndex]);
   // The base station waits for the sixth house and stands on its own line.

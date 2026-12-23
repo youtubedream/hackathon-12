@@ -36,7 +36,7 @@ function four(seed = 12) {
   g.s.points = 1e6;
   g.s.routing = 2;
   g.s.sandbox = false;
-  g.s.business = 2;
+  g.s.business = 1;
   g.s.security = 3;
   for (const k of ["build","specialization","olt","ix","isp","radio"]) g.s.discovered[k] = true;
   g.insertNode("santa", 330, 460, "game", 0);
@@ -107,7 +107,7 @@ test("#66 any adjacent plot can be opened beyond four without filling older town
 test("#68 real IX, transfer of ownership, inherited assets and a return to independent construction", () => {
   const {g,root}=nine();
   const ix = g.insertNode("ix",720,695,null,0);
-  assert.ok(!g.market.partner("tt"));
+  assert.equal(g.market.peering("tt").ix, ix, "the old exchange can be wired automatically");
   const cable = g.connect(root,ix,undefined,true);
   assert.ok(cable);
   const before=g.market.census(), n=g.s.nodes.length;
@@ -239,4 +239,181 @@ test("#66 #68 all 262,144 households are reachable via construction or after a t
     assert.deepEqual(W.restore(JSON.stringify(net.s)).coverage(), net.coverage());
     assert.equal("tt" in restored.s.market.bought, take);
   }
+});
+
+test("#69 IX is not a build tool, even in sandbox or with AUTO and all research", () => {
+  for (const g of [four().g, fresh(true)]) {
+    g.s.works = 2;
+    g.s.discovered.ix = true;
+    assert.equal(N.hw.allowed(g.s, "ix"), false);
+    assert.ok(!g.buildOptions().includes("ix"));
+    assert.equal(g.add("ix", 790, 680), null);
+    const before = structuredClone(g.s);
+    const plan = g.bulkPlan("ix", [0, 1], 240, 0);
+    assert.equal(plan.ready.length, 0);
+    assert.deepEqual(g.buildBulk(plan), []);
+    assert.deepEqual(g.s, before);
+  }
+});
+
+test("#69 quotes are side effect free, actionable and atomic if too poor or stale", () => {
+  const { g, root } = four();
+  const m = g.market, s = g.s;
+  s.routing = 0;
+  s.business = 0;
+  const needs = m.peering("tt");
+  assert.match(needs.reasons.join(), /BGP-4/);
+  assert.match(needs.reasons.join(), /ISPになる/);
+  assert.ok(!m.partner("tt"));
+  s.routing = 2;
+  s.business = 1;
+  assert.match(m.peering("sk").reasons.join(), /Snowlink.*PoP/);
+  assert.ok(!m.partner("sk"), "the first local connection must border the firm");
+  const before = structuredClone(s);
+  const quote = m.peering("tt");
+  assert.deepEqual(s, before, "closing the quote needs no transaction or refund");
+  assert.ok(quote.ok && quote.pop === root && quote.spot && !quote.ix);
+  assert.deepEqual([quote.start, quote.line, quote.price], [160, 10, 170]);
+  s.points = quote.price - 1;
+  const poor = structuredClone(s);
+  assert.equal(m.peering("tt").short, 1);
+  assert.equal(m.partner("tt", quote.key), false);
+  assert.deepEqual(s, poor);
+  s.points = quote.price;
+  const line = g.neighbors(root)[0];
+  g.remove(line);
+  assert.ok(!m.peering("tt").ok);
+  assert.equal(m.peering("tt").pop, root, "the quote identifies the disconnected PoP");
+  assert.ok(g.connect(root, s.nodes[1], undefined, true));
+  g.insertNode("router", quote.spot.x, quote.spot.y, null, 0);
+  const changed = structuredClone(s);
+  assert.ok(!m.partner("tt", quote.key), "a changed construction site needs a fresh quote");
+  assert.deepEqual(s, changed);
+  const updated = m.peering("tt");
+  assert.ok(updated.ok && updated.key !== quote.key);
+  assert.ok(m.partner("tt", updated.key));
+  assert.equal(s.points, 0);
+});
+
+test("#69 a full PoP must make room before a contract can be signed", () => {
+  const { g, root } = four();
+  const spare = N.portLimit(root) - g.usedPorts(root);
+  const plugs = Array.from({ length: spare }, (_, i) => {
+    const device = g.insertNode("switch", 200 + i * 110, 665, null, 0);
+    return g.connect(root, device, undefined, true);
+  });
+  assert.ok(spare > 0 && plugs.every(Boolean));
+  const before = structuredClone(g.s);
+  const blocked = g.market.peering("tt");
+  assert.ok(!blocked.ok && blocked.pop === root);
+  assert.match(blocked.reasons.join(), /接続口/);
+  assert.ok(!g.market.partner("tt"));
+  assert.deepEqual(g.s, before);
+  assert.ok(g.remove(plugs[0]));
+  assert.ok(g.market.partner("tt"));
+  assert.equal(g.usedPorts(root), N.portLimit(root));
+});
+
+test("#69 the first signature builds once, the second gets its own round trip over the same IX", () => {
+  const { g, root } = four();
+  const s = g.s, m = g.market;
+  const own = g.neighbors(root)[0];
+  const { total, direct } = m.census();
+  const first = m.peering("tt");
+  const [points, nodes, lines] = [s.points, s.nodes.length, s.links.length];
+  assert.ok(m.partner("tt", first.key));
+  const ix = g.nodes.get(s.market.peers.tt), c = m.census();
+  assert.equal(ix.kind, "ix");
+  assert.equal(g.usedPorts(ix), 2);
+  assert.equal(s.nodes.length, nodes + 1);
+  assert.equal(s.links.length, lines + 1);
+  assert.equal(points - s.points, first.price);
+  assert.equal(ix.spent + g.neighbors(ix)[0].spent, first.price);
+  assert.equal(c.direct, direct);
+  assert.equal(c.via, first.added);
+  assert.equal(c.credit, first.credit);
+  assert.equal(c.total, total + first.added);
+  const [tt, sk] = c.firms;
+  assert.ok(tt.live && !tt.acquired && tt.visitors > 0);
+  assert.deepEqual(tt.circuit.request.slice(0, 3), ["tt", ix.id, root.id]);
+  assert.equal(g.nodes.get(tt.circuit.request.at(-1)).kind, "santa");
+  assert.deepEqual(tt.circuit.reply, tt.circuit.request.slice().reverse());
+  assert.ok(sk.customers > 0 && !sk.live && !sk.circuit && !sk.visitors);
+  assert.ok(!m.partner("tt"));
+  const second = m.peering("sk");
+  assert.ok(second.ok && second.shared && second.ix === ix && second.pop === root);
+  assert.equal(second.price, 0);
+  assert.ok(m.partner("sk", second.key));
+  const both = m.census();
+  assert.equal(both.total, c.total + second.added);
+  assert.equal(both.credit, c.credit + second.credit);
+  assert.deepEqual([s.nodes.length, s.links.length, s.points], [nodes + 1, lines + 1, points - first.price]);
+  assert.ok(both.firms.every((f) => f.live && !f.acquired && f.circuit.line === tt.circuit.line));
+  assert.deepEqual(s.market.peers, { tt: ix.id, sk: ix.id });
+  assert.equal(g.usedPorts(ix), 3);
+  const loaded = reload(g);
+  assert.ok(loaded);
+  assert.deepEqual(loaded.market.report(), m.report());
+  assert.equal(loaded.s.points, s.points);
+  assert.deepEqual(loaded.s.market, s.market);
+  assert.ok(g.remove(own));
+  assert.equal(m.census().total, direct, "local homes remain connected");
+  assert.equal(m.census().credit, 0);
+  assert.ok(m.census().firms.every((f) => !f.live && !f.circuit.reply.length));
+  const repair = m.peering("tt");
+  assert.ok(repair.offline && !repair.ok && repair.repair && repair.pop === root);
+  assert.equal(repair.price, 0, "a cable still attached to the IX is not quoted a second time");
+  assert.ok(!m.partner("tt"), "a physical fault does not sell another membership");
+  const offline = reload(g);
+  assert.equal(offline.market.census().via, 0);
+  assert.ok(offline.connect(offline.nodes.get(root.id), offline.s.nodes[1], undefined, true));
+  assert.deepEqual(offline.market.report(), loaded.market.report());
+  assert.deepEqual(offline.s.market.peers, loaded.s.market.peers);
+  assert.equal(offline.s.points, loaded.s.points);
+});
+
+test("#69 legacy contracts, manual IX and independent paths survive a reload", () => {
+  const { g, root } = four();
+  const east = g.insertNode("isp", 1480, 465, null, 0);
+  const eastWire = g.connect(root, east, undefined, true);
+  const westIX = g.insertNode("ix", 750, 690, null, 160);
+  const eastIX = g.insertNode("ix", 1530, 690, null, 160);
+  const westLine = g.connect(root, westIX);
+  assert.ok(eastWire && westLine && g.connect(east, eastIX));
+  g.s.market.peers = { tt: westIX.id, sk: eastIX.id };
+  g.s.business = 2;
+  const before = g.market.census();
+  const copy = reload(g);
+  assert.equal(copy.s.points, g.s.points);
+  assert.equal(copy.s.nodes.length, g.s.nodes.length);
+  assert.equal(copy.s.links.length, g.s.links.length);
+  assert.deepEqual(copy.s.market.peers, g.s.market.peers);
+  assert.deepEqual(copy.market.report(), g.market.report());
+  assert.equal(copy.market.census().via, before.firms[0].visitors + before.firms[1].visitors);
+  assert.ok(copy.remove(copy.links.get(westLine.id)));
+  assert.equal(copy.market.census().via, before.firms[1].visitors);
+  assert.equal(copy.market.census().firms[0].live, false);
+  assert.equal(copy.market.census().firms[1].live, true);
+  assert.ok(copy.connect(copy.nodes.get(root.id), copy.nodes.get(westIX.id)));
+  assert.equal(copy.market.census().total, before.total);
+  assert.equal(copy.s.points, g.s.points);
+});
+
+test("#69 a single existing IX and cable never need a second payment, including reload", () => {
+  const { g, root } = four();
+  const ix = g.insertNode("ix", 750, 690, null, 160);
+  const wire = g.connect(root, ix);
+  const old = reload(g);
+  const before = structuredClone(old.s);
+  const q = old.market.peering("tt");
+  assert.ok(q.ok && q.shared && q.price === 0 && q.ix.id === ix.id);
+  assert.ok(old.market.partner("tt", q.key));
+  assert.deepEqual(old.s.nodes, before.nodes);
+  assert.deepEqual(old.s.links, before.links);
+  assert.equal(old.s.points, before.points);
+  assert.equal(old.market.census().firms[0].circuit.line.id, wire.id);
+  const next = reload(old);
+  assert.deepEqual(next.market.report(), old.market.report());
+  assert.ok(!next.market.partner("tt"));
+  assert.equal(next.s.points, before.points);
 });

@@ -4,7 +4,7 @@
 const Villages = (() => {
   const W = Network.AREA_W, H = Network.AREA_H;
   const panel = $("settlement"), layer = $("villages");
-  let selected = null, session = null, confirm = null, stamp = "", report = "";
+  let selected = null, session = null, confirm = null, quoting = false, stamp = "", report = "";
   const pointOf = (a) => a.x.toFixed(1) + " " + a.y.toFixed(1);
   const grid = (a) => [(a.x - 600) / W, (a.y - 400) / H];
   const footprint = (g) => {
@@ -56,7 +56,7 @@ const Villages = (() => {
   }
   function draw(b) {
     const g = b.g, market = g.market;
-    const show = b.zoom < 0.74 || g.s.regions > 1 || (b.manual && b.scale < 0.68);
+    const show = Object.keys(market.data.peers).length > 0 || b.zoom < 0.74 || g.s.regions > 1 || (b.manual && b.scale < 0.68);
     layer.style.display = show ? "" : "none";
     b.svg.classList.toggle("villageNames", show && b.scale <= 0.50);
     if (!show) return;
@@ -70,7 +70,7 @@ const Villages = (() => {
     session = g;
     stamp = key;
     const all = footprint(g);
-    let relief = "", terrain = "", wires = "", blocks = "", signs = "";
+    let relief = "", terrain = "", wires = "", offices = "", blocks = "", signs = "";
     for (const a of all) {
       const v = market.view(a.tile), p = at(a), center = at(v.first);
       const color = a.owned ? "#087264" : v.firm?.color || "#507683";
@@ -87,8 +87,8 @@ const Villages = (() => {
         const trunk = Network.adjacent(a.tile).filter((tile) => tile < a.tile && v.firm.tiles.includes(tile))
           .map((tile) => line(market.survey(tile).office)).join("");
         wires += `<path d="${trunk}" stroke="#fff" stroke-width="11"/><path d="${trunk}" stroke="${color}" stroke-width="6"/>
-          <path d="${line(v.terminal)}L${pointOf(center)}" stroke="${color}" stroke-width="4" stroke-dasharray="11 6"/>
-          <rect x="${office.x-13}" y="${office.y-13}" width="26" height="26" rx="6" fill="${color}" stroke="white" stroke-width="4"/>`;
+          <path d="${line(v.terminal)}L${pointOf(center)}" stroke="${color}" stroke-width="4" stroke-dasharray="11 6"/>`;
+        offices += `<rect x="${office.x-13}" y="${office.y-13}" width="26" height="26" rx="6" fill="${color}" stroke="white" stroke-width="4"/>`;
       }
       // Active nodes remain the input targets. The small name flag sits just
       // inside the upper boundary and never intercepts a wire drag.
@@ -103,11 +103,24 @@ const Villages = (() => {
         <text y="-22" text-anchor="middle" font-size="12" font-weight="750" fill="currentColor">${a.owned ? v.index + 1 : v.firm?.name || "+" + v.households}</text></g>
         </g></g>`;
     }
-    layer.innerHTML = terrain + relief + '<g fill="none" stroke-linejoin="round" opacity=".78">' + wires + '</g>' + blocks + signs;
+    // These circuits terminate at a rival's office. They belong to the
+    // rival and cannot be moved or sold by editing a player-owned wire.
+    for (const f of market.census().firms) {
+      if (!f.circuit) continue;
+      const { ix, office, tile } = f.circuit;
+      const path = "M" + pointOf(at(ix)) + "L" + pointOf(at(office));
+      wires += `<g class="interconnect" data-peer="${f.id}" data-village="${tile}">
+        <title>${f.name} ↔ IX ${ix.id}　${f.live ? amount(f.visitors) + " 世帯" : "回線停止中"}</title>
+        <path d="${path}" stroke="white" stroke-width="5" vector-effect="non-scaling-stroke"/>
+        <path d="${path}" stroke="${f.live ? f.color : "#787f82"}" vector-effect="non-scaling-stroke" stroke-width="3" ${f.live ? "" : 'stroke-dasharray="13 10"'}/>
+        <path d="${path}" stroke="transparent" vector-effect="non-scaling-stroke" stroke-width="11"/></g>`;
+    }
+    layer.innerHTML = terrain + relief + '<g fill="none" stroke-linejoin="round" opacity=".78">' + wires + '</g>' + blocks + offices + signs;
   }
   function close() {
     if (selected === null) return false;
     selected = confirm = null;
+    quoting = false;
     panel.hidden = true;
     panel.replaceChildren();
     report = "";
@@ -117,11 +130,11 @@ const Villages = (() => {
   function select(tile) {
     if (!Number.isSafeInteger(tile) || !footprint(game).some((a) => a.tile === tile)) return;
     setTool("select");
-    if (Center.open) Center.close();
     selected = tile;
     document.body.classList.add("viewVillage");
     panel.hidden = false;
     confirm = null;
+    quoting = false;
     paint();
   }
   const amount = (n) => Number(n).toLocaleString("ja-JP");
@@ -133,6 +146,41 @@ const Villages = (() => {
     return `<div class="localBid">
       <button data-local="${name}" ${q.ok ? "" : "disabled"}><span>${label}</span><b>${charge(q)}</b></button>
       ${reasons.length ? `<p>${reasons.join(" ・ ")}</p>` : ""}</div>`;
+  }
+  function quotation(f, c) {
+    const q = game.market.peering(f.id);
+    const { pop, ix, shared, repair, added = 0, credit = 0 } = q;
+    const origin = pop ? "PoP " + pop.id : "自社 PoP";
+    const border = s.plots.find((tile) => game.market.border(f, tile));
+    const local = pop ? townName(pop.region) : border !== undefined ? plotName(border) + " など" : "隣の町に進出";
+    const end = game.market.nearest(f, ix || q.spot || pop || Network.region(selected));
+    const route = (glyph, title, where) =>
+      `<span>${icon(glyph)}<b>${title}</b><small>${where}</small></span>`;
+    const needs = !s.business ? "business-0" : !s.sandbox && s.routing < 2 ? "routing-1" : "";
+    const fee = (n) => n ? Units.yen(n) : "無料";
+    const detail = q.offline ? "IX と自社回線は設置済み" : shared ? "IX と自社回線を共用" :
+      (ix ? "既存の IX を使用" : "IX 参加 " + fee(q.start)) + " ＋ 回線 " + fee(q.line);
+    const balance = (n) => (n >= 0 ? "＋" : "−") + Math.abs(n) + " yen";
+    const issues = q.reasons.concat(q.short ? ["あと " + Units.yen(q.short) + " 必要です"] : []);
+    return `<div class="villageTitle"><h2>${f.name} ${repair ? "との回線復旧" : "と相互接続"}</h2>
+        <span>AS${f.as}</span><button data-local="close" aria-label="相互接続の詳細を閉じる">${icon("x")}</button></div>
+      <div class="districtSheet contract" style="--firm:${f.color}">
+        <div class="peerPath">${route("route", origin, local)}<i></i>
+          ${route("cable", ix ? "IX " + ix.id : "地域 IX", shared ? "共用" : ix ? "設置済み" : "自動開通")}<i></i>
+          ${route("network", f.name, plotName(end.tile))}</div>
+        <dl>${fact("営業地域", f.tiles.length + " 町・" + amount(f.customers) + " 世帯")}
+          ${fact("新たに配送", "＋" + amount(added) + " 世帯")}
+          ${fact("国内の配送先", amount(c.total) + " → " + amount(c.total + added) + " 世帯")}
+          ${fact("5件ごとの収支変化", balance(credit))}</dl>
+        <div class="terms"><span>${detail}</span>
+          <p>${issues.length ? issues.join("。") : "相手の設備と顧客は " + f.name + " が管理します。"}</p>
+        </div>
+        <div class="sign">
+          <button class="refuse" data-local="cancel">やめる</button>
+          ${needs && q.f ? `<button data-research="${needs}">${icon("flask-conical")}研究を開く</button>` :
+            `<button data-local="connect" data-quote="${q.key || ""}" ${q.ok ? "" : "disabled"}>${repair ? "回線を復旧" : "契約する"}<b>${fee(q.price)}</b></button>`}
+        </div>
+      </div>`;
   }
   function paint() {
     if (selected === null) return;
@@ -150,17 +198,18 @@ const Villages = (() => {
       if (q.next) actions += order("commission", "一括開通　＋" + amount(q.added) + " 世帯", q);
     }
     let trade = "";
-    if (f && !f.acquired) {
+    if (f && !f.acquired && f.live) quoting = false;
+    if (f && !f.acquired && !quoting) {
       const terms = m.takeover(f.id);
-      const linked = f.live ? `<p class="settled">IX ${f.ix.id} 経由　${amount(f.visitors)} 世帯　${f.seller ? "接続料収入" : "利用料差引後"} +${f.credit} yen / 5件</p>` :
-        f.ix && s.business && (s.sandbox || s.routing >= 2)
-          ? `<button data-local="peer">IX ${f.ix.id} で相互接続　＋${amount(Math.min(f.customers, 4096 - c.total - c.missing))} 世帯</button>`
-          : "<p>相互接続にはBGP-4を研究し、境界の町で自社のPoPとIXをつなぎます。</p>";
+      const signed = m.data.peers[f.id] !== undefined;
+      const linked = f.live
+        ? `<p class="settled">PoP ${f.circuit.pop.id} ↔ IX ${f.ix.id} ↔ ${f.name}　${amount(f.visitors)} 世帯　＋${f.credit} yen / 5件</p>`
+        : `<button data-local="peer">${signed ? "接続停止中　復旧方法を確認" : "相互接続"}</button>`;
       trade = `<div class="firm" style="--firm:${f.color}"><div class="firmTitle"><b>${f.name}</b>　AS${f.as}　${f.tiles.length} マス ・ ${amount(f.customers)} 世帯</div>
         ${linked}${order("take", confirm ? "設備・幹線・顧客を引き継ぐ" : f.name + " を買収", terms)}
         ${confirm ? '<button data-local="cancel" class="refuse">やめる</button>' : ""}</div>`;
     }
-    const html = `<div class="villageTitle"><h2>${plotName(tile)}</h2><span>${v.sizeName}　${carrier}</span><button data-local="close" aria-label="地域の詳細を閉じる">${icon("x")}</button></div>
+    const html = quoting && f && !f.acquired ? quotation(f, c) : `<div class="villageTitle"><h2>${plotName(tile)}</h2><span>${v.sizeName}　${carrier}</span><button data-local="close" aria-label="地域の詳細を閉じる">${icon("x")}</button></div>
       <div class="districtSheet"><dl>
         ${fact("人口",amount(v.population) + " 人")}${fact("未接続",amount(v.unserved) + " / " + amount(v.households) + " 世帯")}
         ${fact("通信需要",v.demand + " Mbps")}${fact("自社で接続",amount(v.local) + " 世帯")}
@@ -186,7 +235,25 @@ const Villages = (() => {
     const name = plotName(tile);
     if (action === "close") return close();
     if (action === "visit") return visit(v.index);
-    if (action === "cancel") { confirm = null; report = ""; paint(); return; }
+    if (action === "cancel" || action === "peer") {
+      quoting = action === "peer";
+      confirm = null;
+      paint();
+      panel.querySelector(".districtSheet").scrollTop = 0;
+      return;
+    }
+    if (action === "connect" && quoting) {
+      const key = e.target.closest("button").dataset.quote;
+      const restore = m.data.peers[v.firm.id] !== undefined;
+      if (!m.partner(v.firm.id, key)) {
+        notice("接続条件が変わりました。見積もりを確認してください", true);
+        return paint();
+      }
+      const f = m.view(tile).firm;
+      close();
+      finish(f.name + (restore ? " との回線が復旧" : " と相互接続") + "　" + amount(f.visitors) + " 世帯に配送", f.ix.id, true, "cable");
+      return;
+    }
     if (action === "take") {
       const bid = m.takeover(v.firm.id);
       if (!bid.ok) return;
@@ -206,8 +273,6 @@ const Villages = (() => {
       finish(name + " に進出しました。PoPと幹線をつなぎましょう",0,false,"home");
     } else if (action === "commission" && m.commission(tile)) {
       finish(name + "　" + m.view(tile).local + " 世帯が開通",0,true);
-    } else if (action === "peer" && m.partner(v.firm.id)) {
-      finish(v.firm.name + " と相互接続しました",0,true,"cable");
     }
     confirm = null;
     report = "";

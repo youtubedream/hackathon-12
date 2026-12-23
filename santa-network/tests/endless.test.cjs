@@ -119,7 +119,7 @@ test("nobody moves in while the player looks after the world", () => {
 });
 test("a new family far from any line costs no reputation while it waits", () => {
   const g = night(play(3, 330));
-  Object.assign(g.s, { cleared: null, attack: null, announced: false, nextAttack: Infinity });
+  Object.assign(g.s, { cleared: null, attack: null, nextAttack: Infinity });
   while (g.homes().every((h) => g.parent(h))) assert.ok(g.spawn());
   const lonely = g.homes().find((h) => !g.parent(h));
   g.s.nextHome = Infinity;

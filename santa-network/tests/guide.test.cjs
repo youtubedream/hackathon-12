@@ -139,7 +139,7 @@ test("the firewall is always pointed at a line with room for it, however close S
     assert.ok(g.wire(home, router));
     assert.ok(g.move(santa, router.x + dx, router.y + dy), "Santa may stand there " + [dx, dy]);
     g.discover("firewall");
-    g.s.warningHome = home.id;
+    g.badKid(0, home.id);
     const advice = Guide.topic(g, "firewall");
     assert.ok(advice.spot, "a place is shown for " + [dx, dy]);
     assert.equal(advice.say.includes("サンタの手前"), dy === 210, advice.say);
@@ -180,7 +180,7 @@ test("the base station is suggested where houses are coming, and first gets its 
   // An attack from a house on the air is met at the line of the station.
   const caller = g.homes().find((h) => g.parent(h) === site);
   g.discover("firewall");
-  g.s.warningHome = caller.id;
+  g.badKid(0, caller.id);
   const guard = Guide.topic(g, "firewall");
   if (g.route(caller)) {
     assert.ok(follow(g, guard));

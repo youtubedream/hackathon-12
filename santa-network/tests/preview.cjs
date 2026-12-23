@@ -21,17 +21,20 @@ function checkpoints() {
     assert.ok(restore(JSON.parse(JSON.stringify(save))), "Preview needs a restorable campaign");
     return save;
   };
-  for (let second = 0; second < 600 && !state.network; second++) {
+  for (let second = 0; second < 600 && !state.ddos; second++) {
     if (g.homes().some((n) => n.job === "game") && !state.santa) state.santa = snapshot();
     if (g.homes().length >= 8 && !state.inspect) state.inspect = snapshot();
     if (!state.research && g.unlocked("research") && g.canPay(ROUTING[0][2])) state.research = snapshot();
     if (g.s.outside?.phase === "offer" && !state.isp) state.isp = snapshot();
     if (g.homes().length >= 12 && !state.network) state.network = snapshot();
+    if (!state.ix && g.s.business && g.s.routing >= 2 && g.s.points >= 300 && g.market.peering("tt").ok)
+      state.ix = snapshot();
+    if (g.s.attack?.risk === 4 && g.alarm()?.loss && !g.alarm().held) state.ddos = snapshot();
     if (second % 3 === 0) expand(g);
     for (let i = 0; i < 1 / DT && !g.s.ended; i++) g.tick();
     g.s.events.length = 0;
   }
-  assert.ok(state.santa && state.inspect && state.research && state.isp && state.network);
+  assert.ok(state.santa && state.inspect && state.research && state.isp && state.network && state.ix && state.ddos);
   // The night ends early when nobody connects the new houses.
   g = night(fresh());
   g.connect(g.homes()[0], g.s.nodes.find((n) => n.kind === "router"));
@@ -58,7 +61,16 @@ function enterScene(scene) {
   }
   if (scene === "research") {
     show("security");
-    Research.choose("routing-0", true);
+    Research.choose("security-1", true);
+  }
+  if (scene === "ddos") {
+    board.focusHome(game.nodes.get(game.alarm().home));
+    hud();
+  }
+  if (scene === "ix") {
+    board.magnify(board.minZoom);
+    Villages.select(Network.tileAt(-1, 0));
+    document.querySelector('#settlement [data-local="peer"]').click();
   }
 }
 
@@ -73,6 +85,7 @@ function renderPlayer(gameSource, states) {
       else el.removeAttribute("aria-current");
     }
     const selected = document.querySelector("[aria-current]");
+    selected.scrollIntoView({ block: "nearest", inline: "nearest" });
     frame.title = selected.textContent + "の試遊画面";
     frame.srcdoc = gameSource
       .replace("/*checkpoint*/", () => JSON.stringify(state))
@@ -100,12 +113,12 @@ function preview() {
   return `<!doctype html>
 <html lang="ja"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Stanter net｜7場面の試遊</title>
+<title>Stanter net｜9場面の試遊</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;overflow:hidden;background:#203440;color:white;font:600 14px system-ui,sans-serif;
 display:grid;grid-template-rows:auto minmax(0,1fr);height:100vh;height:100dvh;padding-top:env(safe-area-inset-top)}
-nav{overflow-x:auto;display:flex;align-items:stretch;justify-content:center;padding:0 max(5px,env(safe-area-inset-left));white-space:nowrap}
+nav{overflow-x:auto;display:flex;align-items:stretch;justify-content:safe center;padding:0 max(5px,env(safe-area-inset-left));white-space:nowrap}
 span,a,button{display:flex;align-items:center;justify-content:center;color:inherit;font:inherit;min-height:41px;
 padding:0 clamp(12px,2vw,24px);background:none;border:none;cursor:pointer;text-decoration:none}
 span{color:#cbd9dd;font-size:12px;cursor:default;margin-right:auto}
@@ -128,6 +141,8 @@ button,a{padding:0 8px;font-size:12px;min-height:38px}}
 <a href="#inspect" data-scene="inspect">PoP</a>
 <a href="#remove" data-scene="remove">撤去</a>
 <a href="#research" data-scene="research">研究</a>
+<a href="#ddos" data-scene="ddos">DDoS</a>
+<a href="#ix" data-scene="ix">相互接続</a>
 <a href="#end" data-scene="end">配送終了</a>
 <button id="reset" aria-label="この場面を最初に戻す" title="この場面を最初に戻す">
 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 10a8.5 8.5 0 1 1 1.4 7M4 4v6h6"/></svg><b>場面を戻す</b></button>

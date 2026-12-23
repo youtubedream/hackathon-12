@@ -109,7 +109,7 @@ const Equipment = (() => {
       6,
       3,
       0.06,
-      "違う通信会社の PoP どうしが直接つながる場所です。BGP-4 が必要です。",
+      "通信会社どうしが経路を交換する場所です。BGP-4 を研究し、他社と初めて相互接続すると開通します。",
     ),
     transit: node(
       "トランジット",
@@ -170,7 +170,7 @@ const Equipment = (() => {
   // Equipment follows the problems encountered. A contract lends two sites of
   // another company. Sites of one's own need the research "become an ISP".
   const allowed = (s, kind) =>
-    Object.hasOwn(devices, kind) && !devices[kind].retired &&
+    kind !== "ix" && Object.hasOwn(devices, kind) && !devices[kind].retired &&
     (s.sandbox ||
       (kind === "isp" ? s.business > 0 : !!s.discovered[kind]) ||
       (kind === "router" && (!!s.discovered.build || s.spares?.router > 0)));

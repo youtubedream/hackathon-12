@@ -15,7 +15,6 @@ const {
   restore,
   HOME_GAP,
   COST,
-  WARNING,
   REWARD,
   FIRST_HOMES,
   ALLOWANCE,
@@ -386,7 +385,7 @@ test("research shortens the pause between letters and a deployed firewall comple
   assert.equal(g.s.incidents, 0);
   assert.equal(g.s.rep, 100);
 });
-test("unprotected incident warning, damage, delayed request, timeout and terminal state", () => {
+test("no forecast or flood damage for an unreachable home; timeouts can still end the game", () => {
   const g = new Game(empty());
   g.s.nextHome = 1e6;
   g.start();
@@ -394,10 +393,11 @@ test("unprotected incident warning, damage, delayed request, timeout and termina
   pass(g, 36);
   assert.equal(g.s.late, 1);
   assert.equal(g.s.rep, 96);
-  pass(g, g.s.nextRisk - WARNING - g.s.time + 0.1);
-  assert.equal(g.s.announced, true, "a warning comes before the first attack");
+  pass(g, g.s.nextRisk - g.s.time - 1);
+  assert.equal(g.alarm(), null);
+  assert.ok(!g.s.events.some((e) => e.type === "warning"));
   assert.equal(g.s.raids, 0);
-  pass(g, 14);
+  pass(g, 1.1);
   assert.equal(g.s.raids, 1);
   assert.equal(g.s.incidents, 0, "an attack that reaches nobody is no accident");
   assert.ok(g.s.lost >= 1);

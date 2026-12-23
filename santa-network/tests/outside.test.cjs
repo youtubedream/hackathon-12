@@ -41,7 +41,7 @@ test("a low balance can recover without adding homes, lateness or attacks", () =
   const incidents = s.incidents;
   until(g, () => s.time >= end);
   assert.equal(s.incidents, incidents);
-  assert.ok(!s.announced && !s.events.some((e) => e.type === "warning"));
+  assert.ok(!s.attack && !s.events.some((e) => e.type === "attack"));
   assert.equal(g.homes().length, 5);
   assert.equal(g.pending(g.nodes.get(t.home)).age, 0);
   assert.ok(s.points >= ISP_FEE + 2 * COST.link && !s.ended);
@@ -87,7 +87,7 @@ for (const reverse of [false, true]) {
       until(g, () => t.phase === "done");
       ctx.diagnostic("initial delivery after " + t.delivered.toFixed(1) + " seconds");
       assert.equal(g.homes().length, 5);
-      assert.ok(!g.s.announced && g.s.nextRisk >= g.s.time + 20);
+      assert.ok(!g.alarm() && g.s.nextRisk >= g.s.time + 20);
       assert.ok(!g.s.events.some((e) => e.type === "late" && e.id === h.id));
       const end = g.s.time + 3.8;
       until(g, () => g.s.time >= end);
@@ -140,7 +140,7 @@ test("sandbox maps never start the guided contract or hold growth", () => {
   while (g.homes().length < 12) assert.ok(g.spawn());
   assert.equal(g.homes().length, 12);
   assert.equal(g.s.outside, null);
-  for (const [kind, spec] of Object.entries(hw.devices)) assert.equal(hw.allowed(g.s, kind), !spec.retired, kind);
+  for (const [kind, spec] of Object.entries(hw.devices)) assert.equal(hw.allowed(g.s, kind), !spec.retired && kind !== "ix", kind);
 });
 
 // Issue 59: a router and the right Santa beside the first house abroad.

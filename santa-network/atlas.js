@@ -223,10 +223,9 @@ const Atlas = (() => {
     ctx.stroke();
     ctx.restore();
   }
-  function forecast(k) {
-    const bulk = forecastPlan();
-    if (!bulk) return;
-    for (const site of bulk.sites) {
+  // Draw every proposed link first, even when several towns are selected.
+  function previewWires(sites, k) {
+    for (const site of sites) {
       const shape = { level: 0, ...site };
       if (!site.error && site.kind === "radio") cell(shape, true);
       const p = see(site);
@@ -264,7 +263,12 @@ const Atlas = (() => {
           ctx.stroke();
           ctx.setLineDash([]);
         }
-      ctx.globalAlpha = site.error ? 0.55 : 0.94;
+    }
+  }
+  function previewDevices(sites, k) {
+    for (const site of sites) {
+      const p = see(site);
+      ctx.globalAlpha = site.error ? 0.55 : 1;
       const spec = site.kind === "santa" ? { color: COLORS[site.job], icon: "santa" } : devices[site.kind];
       machine(p, site.error ? { ...spec, color: "#8b979d" } : spec, k * 1.12);
       ctx.globalAlpha = 1;
@@ -451,7 +455,7 @@ const Atlas = (() => {
       ctx.setLineDash([4, 3]);
       road([p, see(v.terminal), see(v.first)], Math.max(1.5, 4 * k), f.color);
       ctx.setLineDash([]);
-      disc(p, Math.max(3, 11 * k), f.color, "#fff", 1.3);
+      land.offices.push({ p, radius: Math.max(3, 11 * k), color: f.color });
     }
     const roofs = v.roofs.slice(0, v.households < 64 ? 12 : v.households < 256 ? 28 : 54);
     for (const roof of roofs) {
@@ -509,6 +513,7 @@ const Atlas = (() => {
     for (const a of owned) relief(a);
     for (const t of trees) if (t.ours) tree(t);
     ctx.restore();
+    land.offices = [];
     for (const a of others) village(a, a.tile);
     for (const a of owned) village(a, s.plots[a.index]);
   }
@@ -559,9 +564,21 @@ const Atlas = (() => {
       road(game.path(e).map(see), 3.4 * k, "#2778b5");
       ctx.setLineDash([]);
     }
+    for (const f of game.market.census().firms) {
+      if (!f.circuit) continue;
+      const points = [see(f.ix), see(f.circuit.office)];
+      road(points, 11 * k, "#fff");
+      if (!f.live) ctx.setLineDash([10 * k, 7 * k]);
+      road(points, 7 * k, f.live ? f.color : "#787f82");
+      ctx.setLineDash([]);
+      road(points, 1.7 * k, "#fff");
+    }
     const lines = s.links.filter((e) => e.medium !== "radio").map((e) => ({ e, points: game.path(e).map(see), width: (5.5 + e.level * 1.5) * k }));
     for (const { points, width } of lines) road(points, width + 4.5 * k, "#fff");
     for (const { e, points, width } of lines) road(points, width, board.appearance(e));
+    const sites = forecastPlan()?.sites || [];
+    previewWires(sites, k);
+    for (const { p, radius, color } of land.offices) disc(p, radius, color, "#fff", 1.3);
     for (const o of game.everything()) {
       const e = o.phase === "travel" && game.links.get(o.edge);
       if (!e) continue;
@@ -581,7 +598,7 @@ const Atlas = (() => {
         if (img) ctx.drawImage(img, p.x - 12 * k, p.y - 12.5 * k, 24 * k, 24 * k);
       } else machine(p, devices[n.kind], k);
     }
-    forecast(k);
+    previewDevices(sites, k);
     if (drag?.kind === "box") {
       const { a, b } = drag;
       ctx.fillStyle = "#2778b526";

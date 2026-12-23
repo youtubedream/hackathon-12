@@ -1,5 +1,5 @@
 "use strict";
-// Compact operational feedback for the bottom toolbar and management center.
+// Compact operational feedback for the bottom toolbar.
 // A list that is written anew under a finger would swallow the click.
 const Hand = (() => {
   let at = null;
@@ -10,10 +10,6 @@ const Hand = (() => {
 
 const Remedy = (() => {
   const keyOf = (o) => [o.id, o.part, o.key || ""].join(":");
-  const costOf = (o) => (o.id === "research" ? Units.yen(o.cost) : o.cost ? Units.yen(o.cost) : "無料");
-  const offerButton = (o, main) =>
-    `<button class="offer ${main ? "main" : ""}" data-offer="${keyOf(o)}" ${o.can ? "" : "disabled"}>
-      <span><b>${o.label}</b><small>${o.effect}</small></span><em>${costOf(o)}</em></button>`;
   const fact = (label, value, more = "") => `<div class="fact ${more}"><span>${label}</span><b>${value}</b></div>`;
   function states(n, o) {
     if (!game.parent(n)) return "未接続";
@@ -84,13 +80,11 @@ const Remedy = (() => {
     if (typeof o === "string") o = find(o);
     if (!o) return;
     if (o.id === "research") {
-      Center.close();
       show("security");
       return Research.choose(o.key, true);
     }
     if (o.id === "santa") {
       chosen = game.nodes.get(o.part)?.job || chosen;
-      Center.close();
       return setTool("santa");
     }
     const n = Care.partOf(game, o.part),
@@ -101,19 +95,10 @@ const Remedy = (() => {
     if (spot) board.floatAt(spot, o.label);
     refresh();
   }
-  function all() {
-    const { list } = Care.plan(game);
-    let done = 0;
-    for (const o of list) if (Care.perform(game, o)) done++;
-    if (!done) return notice("お金が足りません", true);
-    finish(done + " か所を直しました", 0, true, "improve");
-    refresh();
-  }
   // Whatever was changed may have replaced the part that is on show.
   function refresh() {
     if (pick && !obj()) setTool("select");
     else if (pick) Inspection.renew();
-    Center.refresh();
   }
   document.addEventListener("input", (e) => {
     const form = e.target.closest("form.ip");
@@ -142,9 +127,7 @@ const Remedy = (() => {
     strip,
     details: more,
     press,
-    all,
     refresh,
-    offerButton,
     states,
     automatic(id) {
       if (!game.autoAddress(game.nodes.get(id))) return;

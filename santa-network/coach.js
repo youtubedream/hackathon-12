@@ -221,11 +221,10 @@ const Night = (() => {
     </svg><b id="clock"></b><span class="track"><i class="gone"></i>
     ${RUSH.map(([a, b]) => `<i class="busy" style="left:${at(a)};width:${at(b - a)}" title="手紙が増える時間"></i>`).join("")}
     ${GIFT_TIMES.map((t) => `<i class="present" style="left:${at(t)}" title="贈り物を選べる時間">${icon("giftfull")}</i>`).join("")}
-    <i class="foe" title="悪い子が来る時刻">${icon("shield-alert")}</i></span>${icon("sun")}`;
+</span>${icon("sun")}`;
   const hand = bar.querySelector(".hand"), minute = bar.querySelector(".minute");
   let readout = "";
   const gone = bar.querySelector(".gone"),
-    foe = bar.querySelector(".foe"),
     presents = [...bar.querySelectorAll(".present")];
   const state = {
     offer: false,
@@ -246,9 +245,6 @@ const Night = (() => {
         minute.setAttribute("transform", `rotate(${m * 6} 20 20)`);
       }
       presents.forEach((el, i) => el.classList.toggle("taken", i < s.gifts));
-      const warning = game.clock + (s.nextRisk - s.time);
-      foe.hidden = warning >= NIGHT || game.teachingISP();
-      foe.style.left = at(warning);
       const label = `${game.hour()}　朝6:00までに届けよう`;
       if (bar.title !== label) bar.title = label;
     },

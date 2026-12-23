@@ -14,6 +14,7 @@ const Results = (() => {
     if (!penalty) return "評判が 0 になりました";
     if (!home)
       return penalty.cause === "不正アクセス" || TECH.some((t) => penalty.cause === t[3]) ? "配送網全体" : "";
+    if (penalty.reason === "attack") return "家 " + home.id + " の通信が攻撃を受けました";
     if (penalty.reason === "removed") return "配達中の回線を撤去";
     if (penalty.reason === "full") return "順番待ちの列が満杯";
     if (!game.parent(home)) return "家が未接続";
@@ -304,20 +305,6 @@ function demonstrate(topic) {
       box(28, 37, "route", green, false, 35) + box(302, 37, "route", green, false, 35) +
       sign(85, 37, "tower", green, 26) + sign(245, 37, "tower", green, 26) +
       `<text x="165" y="34" text-anchor="middle" fill="${INK}" font-size="13" font-weight="700">海底ケーブル</text>`;
-  } else if (topic === "business-1") {
-    // Every town on one board, and the red line in it is put right.
-    const tint = Network.devices.isp.color;
-    const row = (y, state) =>
-      use("route", 88, y, 20, tint, 2.4) +
-      `<rect x="106" y="${y - 4}" width="96" height="8" rx="4" fill="#d6e2e6"/><rect x="106" y="${y - 4}" width="${state}" height="8" rx="4" fill="${tint}"/>`;
-    scene =
-      `<rect x="66" y="4" width="198" height="104" rx="10" fill="#fff" stroke="${tint}" stroke-width="3"/>` +
-      row(26, 62) +
-      row(56, 96) +
-      row(86, 40) +
-      sign(230, 26, "check", green, 20) +
-      `<g class="demoLeaves">${sign(230, 56, "circle-alert", red, 22)}</g><g class="demoArrives">${sign(230, 56, "check", green, 20)}</g>` +
-      sign(230, 86, "check", green, 20);
   } else if (topic === "works-0") {
     const wires = ["M165 56 H60", "M165 56 H214 L238 32 H292", "M165 56 H214 L238 80 H292"];
     scene =
@@ -386,12 +373,12 @@ const Research = (() => {
     ],
     routing: [
       "混雑時に別の経路を使えます",
-      "IX とトランジットを使えます",
+      "他社と相互接続でき、トランジットも使えます",
       "遅れそうな手紙を優先します",
       "回線を外しても別の経路があれば迂回できます",
     ],
     works: ["置くだけでつながるようになります", "家の上にも設備を建てられます"],
-    business: ["設備の一覧に「PoP」が増えます", "右下の「管理」から全地域の障害に対応できます"],
+    business: ["設備の一覧に「PoP」が増えます"],
   };
   let topic = "ip";
   function next() {
@@ -403,15 +390,16 @@ const Research = (() => {
   }
   function node(k, i) {
     const config = paths[k], id = k + "-" + i;
-    const [name, year, cost, , glyph] = config.steps[i];
-    const done = i < s[k], live = i === s[k];
-    const status = done ? "導入済み" : live ? (game.canPay(cost) ? "導入可能" : "残高不足") : "未解放";
-    const stamp = done ? "check" : live ? null : "lock";
-    const charge = live ? '<svg class="charge" viewBox="-50 -50 100 100" aria-hidden="true"><circle r="46" pathLength="1" transform="rotate(-90)"/></svg>' : "";
-    const price = done ? "導入済み" : s.sandbox ? "無料" : Units.yen(cost);
-    return `<button class="techNode ${done ? "known" : live ? "ready" : "future"}" data-tech="${id}" aria-pressed="${topic === id}"
-      aria-label="${name}　${year ? year + "年　" : ""}${status}　${s.sandbox ? "無料" : Units.words(cost)}">
-      <span class="medal">${charge}${icon(glyph)}${stamp ? `<span class="seal">${icon(stamp)}</span>` : ""}</span>
+    const [name, year, , , glyph] = config.steps[i];
+    const { missing, price: total, short } = game.researchPlan(k, i);
+    const done = !missing.length, chain = missing.length > 1;
+    const status = done ? "導入済み" : short ? "残高不足" : "クリックで導入";
+    const price = done ? "導入済み" : s.sandbox ? "無料" : (chain ? "計 " : "") + Units.yen(total);
+    const spokenPrice = s.sandbox ? "無料" : (chain ? "計 " : "") + Units.words(total);
+    const bundle = chain ? "　" + missing.slice(0, -1).map(([title]) => title).join("・") + " を含む" : "";
+    return `<button class="techNode ${done ? "known" : short ? "future" : "ready"}" data-tech="${id}" aria-pressed="${topic === id}"
+      aria-label="${name}　${year ? year + "年　" : ""}${status}${done ? "" : "　" + spokenPrice + bundle}">
+      <span class="medal">${icon(glyph)}${done ? `<span class="seal">${icon("check")}</span>` : ""}</span>
       <b>${name}</b><small>${price}</small>
     </button>`;
   }
@@ -423,9 +411,8 @@ const Research = (() => {
       i = +num;
     const meta = paths[k],
       [name, year, cost, desc] = meta.steps[i];
-    const known = s[k] > i,
-      locked = s[k] < i,
-      afford = game.canPay(cost);
+    const { missing, price, short } = game.researchPlan(k, i);
+    const known = !missing.length, chain = missing.length > 1;
     const change = known ? "" : '<span class="demand">' + icon({ security: "shield-check", routing: "route", works: "hammer", business: "route" }[k]) + gains[k][i] + "</span>";
     const detail =
       k === "security"
@@ -439,16 +426,14 @@ const Research = (() => {
         : k === "works" && i
           ? desc + "引っ越し代は1軒 " + Units.yen(Network.MOVING_FEE) + " です。"
           : desc;
-    const toll = s.sandbox ? "" : `<span class="toll">${Units.yen(cost)}</span>`;
+    const charge = s.sandbox ? "無料" : Units.yen(price);
+    const prerequisites = chain ? `<p class="also">一緒に導入　${missing.slice(0, -1).map(([title]) => title).join("、")}</p>` : "";
     const buy = known
       ? `<span class="researched">${icon("check")}導入済み</span>`
-      : locked
-        ? `<button class="prerequisite" data-parent="${k}-${i - 1}">${icon("lock")}${meta.steps[i - 1][0]} が必要 ${icon("chevron-right")}</button>`
-        : `<button data-act="buy" class="invest" ${afford ? "" : "disabled"}>${afford ? icon("circle-plus") + "導入する" + toll : "あと " + Units.yen(cost - game.spendable())}</button>`;
+      : `<button data-act="buy" class="invest" ${short ? "disabled" : ""}>${short ? "あと " + Units.yen(short) : icon("circle-plus") + (chain ? "まとめて導入" : "導入する")}<span class="toll">${charge}</span></button>`;
     return `${demonstrate(topic)}
-      <div class="vintage">${year ? year + " 年" : meta.name}${!s.sandbox && (known || locked || !afford) ? toll : ""}</div>
-      <h3>${name}</h3><p>${detail}</p>${change}${buy}
-      ${!known && !locked && afford ? '<small class="holdHint">技術のアイコンを長押ししても導入できます</small>' : ""}`;
+      <div class="vintage">${year ? year + " 年" : meta.name}${!s.sandbox && (known || chain) ? "<span>" + Units.yen(cost) + "</span>" : ""}</div>
+      <h3>${name}</h3><p>${detail}</p>${change}${prerequisites}${buy}`;
   }
   function render(reset = true) {
     if (reset) topic = next();
@@ -463,7 +448,7 @@ const Research = (() => {
       <div id="techGrid">
         <div class="techKey">
           <button class="techNode known origin" data-tech="ip" aria-label="IP 通信　導入済み" aria-pressed="${topic === "ip"}">${icon("globe")} IP 通信</button>
-          <span>${icon("check")}導入済み</span><span>${icon("lock")}未解放</span>
+          <span>${icon("check")}導入済み</span><span>クリックで導入（前提込み）</span>
         </div>
         ${Object.entries(paths).map(branch).join("")}
       </div>
@@ -482,14 +467,14 @@ const Research = (() => {
       $("techInfo").innerHTML = description();
       $("techInfo").scrollTop = 0;
     }
-    if (focus || document.activeElement?.dataset.tech) selected.focus({ preventScroll: true });
+    if (focus) selected.focus({ preventScroll: true });
     if (focus) selected.scrollIntoView({ block: "nearest", inline: "nearest" });
   }
-  function buy() {
-    if (modal !== "security") return;
-    const [k, i] = topic.split("-");
-    if (!paths[k] || +i !== s[k]) return;
-    if ({ routing: () => game.buyRouting(), security: () => game.buyTech(), works: () => game.buyWorks(), business: () => game.buyBusiness() }[k]()) {
+  function buy(id = topic) {
+    if (modal !== "security" || !$("techGrid").querySelector('[data-tech="' + id + '"]')) return;
+    choose(id);
+    const [k, i] = id.split("-");
+    if (game.research(k, +i)) {
       finish("", 0, false);
       show("security");
       $("techGrid")
@@ -502,9 +487,9 @@ const Research = (() => {
       closeModal();
       return;
     }
-    if (e.key === "Enter" && e.target.dataset.tech && e.target.dataset.tech === topic) {
+    if (e.key === "Enter" && e.target.dataset.tech) {
       e.preventDefault();
-      if (!e.repeat) $("techInfo").querySelector("button")?.click();
+      if (!e.repeat) buy(e.target.dataset.tech);
       return;
     }
     if (e.key === "Home") { e.preventDefault(); return choose("ip", true); }
@@ -526,76 +511,16 @@ const Research = (() => {
     const dest = index < 0 ? "ip" : branch + "-" + Math.min(paths[branch].steps.length - 1, index);
     choose(dest, true);
   }
-  $("modal").addEventListener("click", (e) => {
-    const el = e.target.closest("[data-parent]");
-    if (el) choose(el.dataset.parent, true);
-  });
-  // Hold a technology to introduce it on the spot. One press buys at most
-  // one thing: the node is redrawn, and the pointer has to come up first.
-  const HOLD = 620;
-  let press = null,
-    spent = false;
-  const purchasable = (id) => {
-    const [k, i] = id.split("-");
-    return !!paths[k] && +i === s[k] && game.canPay(paths[k].steps[i][2]);
-  };
-  function stop() {
-    if (!press) return;
-    cancelAnimationFrame(press.frame);
-    press.el.classList.remove("charging");
-    press.el.style.removeProperty("--charge");
-    press = null;
+  // Preview without spending. Purchase only on a normal click or keyboard
+  // activation, never on pointerdown or a touch scroll through the tree.
+  function preview(e) {
+    const el = e.target.closest("#techGrid [data-tech]");
+    if (el) choose(el.dataset.tech);
   }
-  function charge(now) {
-    if (!press) return;
-    if (modal !== "security" || !press.el.isConnected) return stop();
-    // Count what the player could see. A frozen moment must not finish the ring.
-    press.held += clamp(now - press.last, 0, 60);
-    press.last = now;
-    const k = clamp(press.held / HOLD, 0, 1);
-    press.el.style.setProperty("--charge", k);
-    if (k < 1) {
-      press.frame = requestAnimationFrame(charge);
-      return;
-    }
-    const { id } = press;
-    stop();
-    spent = true;
-    if (!purchasable(id)) return;
-    choose(id);
-    buy();
-  }
-  $("modal").addEventListener("pointerdown", (e) => {
-    stop();
-    spent = false;
-    const el = e.target.closest("#techGrid .techNode[data-tech]");
-    if (!el || modal !== "security" || e.button !== 0 || !e.isPrimary || !purchasable(el.dataset.tech)) return;
-    press = { el, id: el.dataset.tech, pointer: e.pointerId, held: 0, last: performance.now() };
-    el.classList.add("charging");
-    press.frame = requestAnimationFrame(charge);
+  $("modal").addEventListener("focusin", preview);
+  $("modal").addEventListener("pointerover", (e) => {
+    if (e.pointerType === "mouse" && !e.buttons) preview(e);
   });
-  $("modal").addEventListener("pointermove", (e) => {
-    if (!press || e.pointerId !== press.pointer) return;
-    const r = press.el.getBoundingClientRect();
-    if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) stop();
-  });
-  for (const event of ["pointerup", "pointercancel", "blur"]) window.addEventListener(event, stop);
-  // This event arrives late. By then another dialog may already be open.
-  $("modal").addEventListener("close", () => $("modal").open || stop());
-  $("modal").addEventListener("contextmenu", (e) => {
-    if (e.target.closest(".techNode")) e.preventDefault();
-  });
-  // The click that follows a completed hold must not select or buy again.
-  $("modal").addEventListener(
-    "click",
-    (e) => {
-      if (!spent || !e.detail) return;
-      spent = false;
-      e.preventDefault();
-      e.stopPropagation();
-    },
-    true,
-  );
   return { render, choose, buy, keys };
 })();
 
@@ -671,7 +596,7 @@ const Handbook = (() => {
       "他社とIX",
       "相手の網にも届ける",
       "exchange",
-      "BGP-4 を研究し、他社の営業地域に接する町で、自社の PoP と IX をつなぎます。相手の村を選んで相互接続すると、他社の設備を借りて配達できます。自社と IX の世帯は別々に数えます。",
+      "BGP-4 を研究し、他社の営業地域に接する町で、自社の PoP をサンタの網につなぎます。相手の町を選び「相互接続」で契約すると、IX と回線が自動で開通します。別の会社とは同じ IX で個別に契約できます。",
       "9町に進出し、自社の PoP で5町を開通させ、直接64世帯に届けると、買収も選べます。自社で少しずつ隣へ広げても、最後まで遊べます。",
     ],
     [
@@ -685,10 +610,10 @@ const Handbook = (() => {
     [
       "shield-alert",
       "攻撃と対策",
-      "予告が出たら、狙われた場所を確認",
+      "攻撃の通知から発生場所を確認",
       "security-0",
       "紫の手紙は、サンタを困らせるにせの手紙です。通り道に FW を置くと遮断できます。間に合わないときは、送り元の家の線を外しましょう。",
-      "予告中は時間がゆっくり進みます。攻撃が来る前に通信ログで通り道を確認しましょう。盗み見には TLS、偽の宛先情報には DNSSEC が役立ちます。",
+      "攻撃中は自動で0.25倍速になります。DoS・DDoSが通ると評判が2下がり、遮断するまでゲーム内で3秒ごとに1ずつ下がります。盗み見は TLS、偽の宛先情報は DNSSEC で防げます。",
     ],
     [
       "eraser",
@@ -704,7 +629,7 @@ const Handbook = (() => {
       "0 になると配送終了",
       "reputation",
       "配達に35秒かかると評判が4下がります。荷物が途中で失われたり、攻撃で被害が出たりしても評判は下がります。",
-      "配送状況を開くと、どの家が配達を待っているか分かります。「管理センター」を研究すると、別の町の警告や設備の空きポートもまとめて確認できます。",
+      "配送状況を開くと、配達を待っている家が分かります。通信ログの「運用」で記録を選ぶと、その場所を地図で確認できます。",
     ],
     ["mouse-pointer-2", "操作キー", "キーボードとマウス"],
   ];
@@ -721,7 +646,7 @@ const Handbook = (() => {
       ["タッチ操作", "余白をドラッグして移動"],
       ["ホイール / ピンチ", "町から地球まで拡大・縮小"],
       ["0 / M / P", "全体表示・地域マップ・配送状況"],
-      ["C / H", "管理センター・遊び方"],
+      ["H", "遊び方"],
       ["← → / ↑ ↓", "研究の技術・系統を移動"],
       ["Enter", "導入・長押しで撤去"],
     ]

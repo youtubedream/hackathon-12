@@ -1,28 +1,3 @@
-#center .close {
-  flex: none;
-  width: 42px;
-  height: 42px;
-}
-#center .close .icon {
-  width: 21px;
-  height: 21px;
-}
-#center .go > i {
-  flex: none;
-  width: 11px;
-  height: 11px;
-  border-radius: 50%;
-  background: currentColor;
-}
-/* The shape says the same as the colour. */
-#center .bad .go > i {
-  clip-path: polygon(50% 0, 100% 100%, 0 100%);
-  border-radius: 0;
-}
-#center .warn .go > i {
-  clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
-  border-radius: 0;
-}
 .offer {
   display: flex;
   align-items: center;
@@ -136,18 +111,6 @@ form.ip button:enabled:not([type]) {
   background: #0b7f6d;
   color: #fff;
 }
-#center select {
-  flex: 1;
-  min-width: 0;
-  height: 40px;
-  padding: 0 9px;
-  border: 1.5px solid #a9bcc3;
-  border-radius: 9px;
-  background: #fff;
-  color: var(--ink);
-  font: inherit;
-  font-size: 14px;
-}
 /* A raid: what, where, how long, and what helps. */
 #alert {
   position: absolute;
@@ -189,6 +152,11 @@ form.ip button:enabled:not([type]) {
   color: #fff;
   font-size: 12px;
   font-style: normal;
+}
+#alert .impact {
+  display: block;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
 }
 #alert .left {
   white-space: nowrap;
@@ -248,12 +216,12 @@ form.ip button:enabled:not([type]) {
 #alert[data-phase="now"] u {
   background: #c22e23;
 }
-#alert:is([data-phase="held"], [data-phase="calm"], [data-phase="ready"]) {
+#alert:is([data-phase="held"], [data-phase="calm"]) {
   background: #e3f4ee;
   color: #07503f;
   box-shadow: 0 4px 18px #1f303a3d, inset 0 0 0 2px #1a9679;
 }
-#alert:is([data-phase="held"], [data-phase="calm"], [data-phase="ready"]) :is(p i, u) {
+#alert:is([data-phase="held"], [data-phase="calm"]) :is(p i, u) {
   background: #0b7f6d;
 }
 #alert.brief nav {
@@ -269,227 +237,6 @@ form.ip button:enabled:not([type]) {
 #alert:not([hidden]) ~ #coach,
 #night:not([hidden]) ~ #alert:not([hidden]) ~ #coach {
   top: calc(var(--top) + 156px);
-}
-
-/* The whole country on one screen. The panel stays where it is. */
-#center {
-  position: absolute;
-  z-index: 3;
-  left: var(--pad);
-  top: calc(var(--top) + 66px);
-  right: var(--pad);
-  bottom: 16px;
-  display: flex;
-  flex-direction: column;
-  padding: 0 16px;
-  border-radius: 14px;
-  background: var(--paper);
-  box-shadow: 0 5px 24px #1f303a3d, 0 0 0 1px #1f303a14;
-  font-size: 13px;
-}
-#center[hidden] {
-  display: none;
-}
-.onCenter :is(#dock, #growth, .zoom, .help, #trafficLog:not(.expanded), #coach, #hint, #giftWaiting, #townOffer) {
-  visibility: hidden;
-}
-.onCenter #balance .wallet {
-  display: none;
-}
-#center .centerHead {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  padding: 8px 0 2px;
-}
-#center h2 {
-  flex: 1;
-  margin: 0;
-  gap: 9px;
-  font-size: 19px;
-  white-space: nowrap;
-}
-#center .centerHead label {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  white-space: nowrap;
-}
-#center .centerHead label span {
-  color: var(--muted);
-  font-size: 12px;
-}
-#center input[type="checkbox"] {
-  width: 19px;
-  height: 19px;
-  accent-color: #0b7f6d;
-}
-#center .centerHead .close {
-  margin-right: -10px;
-}
-#center .sum {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 3px 22px;
-  margin: 0 0 8px;
-  color: var(--muted);
-}
-#center .sum b {
-  margin: 0 1px 0 4px;
-  color: var(--ink);
-  font-size: 18px;
-}
-#center .sum b.off {
-  color: #b3261e;
-}
-#center .tools {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 7px;
-  padding-bottom: 9px;
-  border-bottom: 1.5px solid #d3dfe2;
-}
-#center .tabs {
-  display: flex;
-  gap: 4px;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-#center .tabs button {
-  flex: none;
-  min-height: 38px;
-  padding: 0 13px;
-  border-radius: 9px;
-  background: #e4ecee;
-  font-size: 13px;
-}
-#center .tabs [aria-selected="true"] {
-  background: var(--deep);
-  color: #fff;
-}
-#center .all button {
-  min-height: 40px;
-  padding: 0 14px;
-  gap: 6px;
-  border-radius: 9px;
-  background: #0b7f6d;
-  color: #fff;
-}
-#center .all .icon {
-  width: 18px;
-  height: 18px;
-}
-#center .all em {
-  color: #ffe6a6;
-  font-style: normal;
-}
-#center ul {
-  flex: 1;
-  margin: 0 -8px;
-  padding: 5px 8px 12px;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  list-style: none;
-}
-#center li {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  border-bottom: 1px solid #dfe8ea;
-}
-#center li.on {
-  background: #dcebf3;
-}
-#center .go {
-  flex: 1;
-  justify-content: flex-start;
-  gap: 11px;
-  min-width: 0;
-  min-height: 50px;
-  padding: 5px 8px;
-  text-align: left;
-  line-height: 1.4;
-}
-#center .go > span:first-of-type {
-  flex: 1;
-  min-width: 0;
-}
-#center .go :is(b, small) {
-  overflow-wrap: anywhere;
-}
-#center .go > span > b {
-  font-size: 14px;
-}
-#center .go small {
-  display: block;
-  color: var(--muted);
-  font-size: 12px;
-}
-#center .go small em {
-  font-style: normal;
-}
-#center .go > i {
-  color: #158a77;
-}
-#center .bad .go > i {
-  color: #c4281c;
-}
-#center .warn .go > i {
-  color: #d08400;
-}
-#center .todo .go > i {
-  border: 2.5px solid #5d747f;
-  background: none;
-}
-#center .figure {
-  flex: none;
-  width: 9.6em;
-  color: var(--muted);
-  font-size: 12.5px;
-}
-#center .figure b {
-  color: var(--ink);
-}
-#center .offer {
-  flex: 0 1 310px;
-  margin: 5px 6px 5px 0;
-}
-#center .rest {
-  padding: 16px 8px;
-  color: var(--muted);
-}
-#centerOpen {
-  position: relative;
-  flex-direction: column;
-  gap: 0;
-  width: 54px;
-  height: 54px;
-  margin-right: 5px;
-  border-radius: 11px;
-  background: #fff;
-  box-shadow: 0 2px 7px #1f303a30;
-  font-size: 11px;
-}
-#centerOpen .icon {
-  width: 25px;
-  height: 25px;
-}
-#centerBadge {
-  position: absolute;
-  top: -8px;
-  right: -8px;
-  min-width: 22px;
-  height: 20px;
-  border-radius: 10px;
-  background: #d23a30;
-  color: #fff;
-  font-size: 12px;
-  line-height: 20px;
-}
-#centerBadge:empty {
-  display: none;
 }
 
 /* What happened to the network itself. */
@@ -639,50 +386,6 @@ form.ip button:enabled:not([type]) {
   }
 }
 @media (max-width: 760px) {
-  #center,
-  .onCenter.inspecting #center {
-    left: 6px;
-    right: 6px;
-    top: calc(var(--top) + 98px);
-    bottom: 6px;
-    padding: 0 12px;
-  }
-  #center .centerHead {
-    flex-wrap: wrap;
-    gap: 2px 14px;
-  }
-  #center .centerHead .close {
-    order: 1;
-  }
-  #center .centerHead label {
-    order: 2;
-  }
-  #center h2 {
-    flex-basis: 70%;
-    font-size: 17px;
-  }
-  #center li:has(.offer) {
-    flex-wrap: wrap;
-    gap: 0;
-    padding-bottom: 6px;
-  }
-  #center li:has(.offer) .go {
-    flex-basis: 100%;
-  }
-  #center .offer {
-    flex: 1;
-    margin: 0 4px 3px;
-  }
-  #center .go.part {
-    flex-wrap: wrap;
-    gap: 0 11px;
-  }
-  #center .go.part > span:first-of-type {
-    flex-basis: 70%;
-  }
-  #center .go.part .figure:first-of-type {
-    margin-left: 22px;
-  }
   #alert {
     padding: 7px 11px 10px;
     gap: 2px 8px;
@@ -708,19 +411,6 @@ form.ip button:enabled:not([type]) {
   }
 }
 @media (max-height: 520px) and (min-width: 561px) {
-  #center,
-  .onCenter.inspecting #center {
-    left: 8px;
-    right: 8px;
-    top: calc(var(--top) + 38px);
-    bottom: 6px;
-  }
-  .onCenter #balance {
-    visibility: hidden;
-  }
-  #center h2 {
-    font-size: 15px;
-  }
   #alert,
   #night:not([hidden]) ~ #alert {
     top: calc(var(--top) + 34px);
@@ -749,7 +439,3 @@ form.ip button:enabled:not([type]) {
     font-size: 18px;
   }
 }
-
-.onCenter.inspecting #center { bottom: var(--selection-height, 152px); }
-.onCenter #panel { z-index: 4; }
-.onCenter.inspecting #alert { display: none; }

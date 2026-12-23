@@ -21,7 +21,8 @@ test("the portable HTML is self-contained, reproducible and has no visible title
     .filter((f) => f.endsWith(".txt"));
   assert.equal(page.match(/<details>/g).length, licenseFiles.length + 4);
   const scripts = [...page.matchAll(/<script>([\s\S]*?)<\/script>/g)];
-  assert.equal(scripts.length, 30);
+  assert.equal(scripts.length, 29);
+  assert.doesNotMatch(page, /id="center(Open)?"|data-center=|class="foe"/);
   for (const [, script] of scripts) assert.doesNotThrow(() => new Script(script));
 });
 
@@ -107,7 +108,7 @@ test("the offline source index contains a timestamped video, store screenshot or
     "見積もりと確定",
     "贈り物",
     "アドレス設定",
-    "管理センター",
+    "相互接続の見積もり",
     "運用ログ",
     "通過区間",
     "夜明け",
@@ -212,5 +213,13 @@ test("preview checkpoints use an isolated game, normal upgrades and an actual fi
   const page = preview();
   assert.match(page, /<iframe sandbox="allow-scripts [^"]+"/);
   assert.doesNotMatch(page, /allow-same-origin|santa-network\.v3/);
-  assert.equal(page.match(/<a href="#\w+" data-scene=/g).length, 7);
+  assert.equal(page.match(/<a href="#\w+" data-scene=/g).length, 9);
+  const active = restore(data.ddos), ready = restore(data.ix);
+  assert.equal(active.alarm().risk, 4);
+  assert.equal(active.alarm().loss, 2);
+  assert.equal(active.alarm().count, 3);
+  assert.ok(ready.market.peering("tt").ok && ready.market.partner("tt"));
+  assert.ok(ready.market.peering("sk").shared);
+  assert.equal(growth.s.security, 0);
+  assert.ok(growth.research("security", 1));
 });

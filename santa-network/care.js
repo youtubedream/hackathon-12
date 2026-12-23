@@ -1,6 +1,6 @@
 "use strict";
 // What is wrong, whom it affects and what one press can do about it. The
-// panel of a part, the management center, the map and the log all read this,
+// bottom bar, the map and the log all read this,
 // so that they always tell the same story at the same price.
 const Care = (() => {
   const node = typeof module !== "undefined";
@@ -48,7 +48,7 @@ const Care = (() => {
     return offer(g, "standby", e, "予備経路に切り替える", 0, g.usersOf(e).length + " 軒の通信を迂回させ、この回線を予備にします");
   }
   function hookOffer(g, h) {
-    if (g.s.business < 2) return null;
+    if (g.s.works < 1) return null;
     const plan = g.hookPlan(h);
     return plan && offer(g, "hook", h, label(plan.to) + " へつなぐ", plan.price, "一番近い設備へ線を引く");
   }
@@ -56,11 +56,11 @@ const Care = (() => {
   function research(g, key) {
     const [tree, i] = key.split("-"),
       list = { security: TECH, routing: ROUTING, business: BUSINESS }[tree];
-    return offer(g, "research", null, "研究「" + list[i][0] + "」へ", list[i][2], "研究画面を開く", { key, can: true });
+    return offer(g, "research", null, "研究「" + list[i][0] + "」へ", g.researchPlan(tree, +i).price, "研究画面を開く", { key, can: true });
   }
   // A filter works where it stands. Take the place the adviser would point at.
   function wallOffer(g) {
-    const a = g.s.attack || (g.s.announced && { home: g.s.warningHome });
+    const a = g.s.attack;
     const home = a && g.nodes.get(a.home),
       path = home && g.pathOf(home);
     if (!path) return null;
@@ -192,15 +192,15 @@ const Care = (() => {
         home = g.nodes.get(alarm.home),
         edge = g.links.get(alarm.edge);
       add(flood ? "flood" : "watch", flood ? home : edge || home, home ? [home] : [], {
-        tone: alarm.phase === "now" ? "bad" : "warn",
-        title: (alarm.phase === "now" ? "攻撃中　" : "予告　") + HAZARDS[alarm.risk],
+        tone: "bad",
+        title: "攻撃中　" + HAZARDS[alarm.risk],
         text: flood
-          ? label(home) + "から来ます。サンタに届く前に止めましょう"
+          ? label(home) + "からにせの手紙が届いています。途中で遮断しましょう"
           : "この区間に保護されていない手紙が流れると、被害が出ます",
         alarm,
         offers: [
           flood && wallOffer(g),
-          (alarm.risk === 4 ? s.security === 4 : alarm.risk > 0 && s.security <= alarm.risk) && research(g, "security-" + s.security),
+          alarm.risk > 0 && s.security <= alarm.risk && research(g, "security-" + alarm.risk),
         ],
       });
     }
@@ -249,23 +249,6 @@ const Care = (() => {
     }
     return false;
   }
-  // One press for the whole country: the first remedy of every trouble, the
-  // largest first, as long as there is money for it.
-  function plan(g) {
-    const list = [];
-    let cost = 0;
-    for (const f of faults(g)) {
-      if (f.tone === "warn") continue;
-      const o = f.offers.find((v) => ["upgrade", "hook", "wall", "block", "automatic"].includes(v.id));
-      if (!o || list.some((v) => v.id === o.id && v.part === o.part)) continue;
-      const price = o.cost;
-      if (!g.canPay(cost + price)) continue;
-      cost += price;
-      list.push(o);
-    }
-    return { list, cost };
-  }
-
   // ---- the record. Trouble that lasts is noted when it begins, and as mended
   // only once letters of the same houses get through again.
   function watch(g) {
@@ -324,7 +307,6 @@ const Care = (() => {
       act: () => ["操作　" + (acts[row.code]?.() || "変更") + (row.cost ? "　" + row.cost + " yen" : ""), "act"],
       jam: () => [(row.b ? "にせの手紙で混雑　" : "混雑　") + row.a + "件待ち", "bad"],
       clear: () => ["混雑が解消　最大 " + row.a + "件・" + row.b + "秒", "good"],
-      alert: () => ["予告　" + danger, "warn"],
       attack: () => ["攻撃　" + danger, "warn"],
       harm: () => ["被害　" + danger + (row.a ? "　評判 −" + row.a : ""), "bad"],
       held: () => ["防御成功　" + danger, "good"],
@@ -336,6 +318,6 @@ const Care = (() => {
     return { place, what, tone };
   }
   const history = (g, id) => g.s.ops.filter((o) => o.part === id || o.from === id || o.home === id);
-  return { faults, about, offers, perform, plan, watch, say, history, label, nameOf, ends, partOf, upgradeOffer };
+  return { faults, about, offers, perform, watch, say, history, label, nameOf, ends, partOf, upgradeOffer };
 })();
 if (typeof module !== "undefined") module.exports = Care;

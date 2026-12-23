@@ -196,10 +196,11 @@ const Guide = (() => {
       return g.s.security + g.s.routing ? null : { say: "「研究」が使えるようになった。", tool: '[data-tool="security"]' };
     },
     firewall(g) {
-      if (g.s.nodes.some((n) => n.kind === "firewall")) return null;
-      const place = gate(g, g.nodes.get(g.s.warningHome || g.s.attack?.home));
+      const raid = g.alarm();
+      if (!raid?.flood || raid.phase !== "now" || raid.held) return null;
+      const place = gate(g, g.nodes.get(raid.home));
       return {
-        say: "悪い子が来る！<br>" + (!place || place.last ? "サンタの手前の線に" : place.first ? "紫の家からの線に" : "サンタへの通り道に") + " FW を置こう。",
+        say: "にせの手紙が届いています。<br>" + (!place || place.last ? "サンタの手前の線に" : place.first ? "紫の家からの線に" : "サンタへの通り道に") + " FW を置こう。",
         ...device("firewall"),
         spot: place?.spot || null,
       };
@@ -208,17 +209,13 @@ const Guide = (() => {
     // there, and join it to the site next to Santa.
     pop: (g) => (g.areas()[2] ? annex(g, g.areas()[2]) : { wait: true }),
     ix(g) {
-      const hub = g.s.nodes.find((n) => n.kind === "ix"),
-        pops = g.s.nodes.filter((n) => n.kind === "isp"),
-        // One site of each company is enough at an exchange.
-        firms = pops.filter((n, i) => pops.findIndex((v) => v.asIndex === n.asIndex) === i);
-      if (firms.length < 2) return { wait: true };
-      if (hub) {
-        const met = new Set(g.neighbors(hub).map((e) => g.nodes.get(other(e, hub.id)).asIndex)),
-          next = firms.find((n) => !met.has(n.asIndex));
-        return next ? { say: "別の会社の PoP も IX につなごう。", wire: [next, hub] } : null;
-      }
-      return pops.length > 2 ? { say: "IX を使えば、会社どうしが1か所で直接つながります。", ...device("ix") } : { wait: true };
+      if (g.s.routing < 2) return { wait: true };
+      const c = g.market.census();
+      const f = c.firms.find((v) => !v.acquired && !v.live && c.sites.some((p) => g.market.border(v, g.s.plots[p.region])));
+      if (c.firms.some((v) => v.live)) return null;
+      if (!g.s.business) return { say: "「ISPになる」を研究すると、他社と相互接続できます。", tool: '[data-tool="security"]' };
+      if (!f) return { say: "他社の営業地域に接する町に自社の PoP を置き、サンタの網につなぎましょう。", ...device("isp") };
+      return { say: "地図を引いて " + f.name + " の町を選び、「相互接続」を開こう。契約すると IX と回線が開通します。", tool: "#areaMap" };
     },
     expansion(g) {
       if (g.s.regions < 4 || g.s.market?.built?.length) return null;

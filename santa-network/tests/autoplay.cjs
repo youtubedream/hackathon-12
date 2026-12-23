@@ -118,7 +118,7 @@ function connectOne(g, h) {
 }
 function improveOne(g) {
   const s = g.s;
-  if (s.attack || s.announced) {
+  if (s.attack) {
     if (s.points >= TECH[s.security]?.[2] && g.unlocked("research")) return g.buyTech();
   }
   const worst = [...s.links, ...s.nodes.filter((n) => n.kind !== "home")]

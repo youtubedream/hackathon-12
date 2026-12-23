@@ -41,6 +41,7 @@ function debugMode() {
     const rows = s.nodes
       .map((n) => {
         const peers = game.neighbors(n).map((e) => short(game.nodes.get(Network.other(e, n.id))));
+        if (n.kind === "ix") for (const f of game.market.census().firms) if (f.ix === n) peers.push(f.name);
         return `<tr data-focus-node="${n.id}"><td>${short(n)}</td><td>${peers.join("、") || "未接続"}</td><td>${peers.length}/${portLimit(n)}</td></tr>`;
       })
       .join("");

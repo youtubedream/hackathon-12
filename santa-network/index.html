@@ -32,13 +32,15 @@
         <g id="cells" aria-hidden="true"></g>
         <g id="tracks"></g>
         <g id="guide" aria-hidden="true"></g>
+        <!-- SVG paints in source order. Keep live and tentative wires behind the icons. -->
+        <g id="preview" aria-hidden="true"></g>
         <g id="traffic"></g>
         <g id="townGuide" pointer-events="none" aria-hidden="true"></g>
         <g id="jams" pointer-events="none" aria-hidden="true"></g>
         <g id="survey" pointer-events="none" aria-hidden="true"></g>
         <g id="stations"></g>
         <g id="queues"></g>
-        <g id="preview"></g>
+        <g id="devicePreview" aria-hidden="true"></g>
         <g id="fx"></g>
       </svg>
       <div id="sky" aria-hidden="true"></div>
@@ -112,7 +114,7 @@
       </nav>
       <div id="night" hidden></div>
       <div id="modeTag"></div>
-      <section hidden id="alert" role="status" aria-label="悪い子の知らせ"></section>
+      <section hidden id="alert" role="status" aria-label="攻撃と復旧のお知らせ"></section>
       <section id="coach" aria-live="polite" aria-label="サンタのアドバイス" hidden></section>
       <button id="giftWaiting" data-act="gift" hidden><span data-icon="giftfull"></span>贈り物を選ぶ</button>
       <div id="notice" role="status"></div>
@@ -143,9 +145,6 @@
       </div>
       <div class="zoom">
         <span id="scale"></span>
-        <button id="centerOpen" data-act="center" title="管理センター（C）" hidden>
-          <span data-icon="chart-no-axes-column"></span>管理<b id="centerBadge"></b>
-        </button>
         <button id="areaMap" data-act="areas" aria-label="地域マップ" title="地域マップ（M）" hidden>
           <svg viewBox="0 0 48 48" aria-hidden="true"></svg>
         </button>
@@ -241,7 +240,6 @@
           <span class="trafficKeys">↑ ↓ で移動　 Esc で戻る</span>
         </div>
       </aside>
-      <section hidden id="center" aria-label="管理センター"></section>
       <nav hidden id="commands" aria-label="この設備の操作"></nav>
       <aside hidden id="panel" aria-label="選択した設備"></aside>
       <aside id="partInfo" hidden role="dialog" aria-labelledby="infoTitle"></aside>
@@ -268,7 +266,6 @@
     <script src="map.js"></script>
     <script src="jams.js"></script>
     <script src="remedy.js"></script>
-    <script src="center.js"></script>
     <script src="reports.js"></script>
     <script src="traffic.js"></script>
     <script src="selection.js"></script>

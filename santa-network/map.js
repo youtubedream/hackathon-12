@@ -1065,6 +1065,7 @@ class Board {
       this.replacing = null;
     }
     $("preview").replaceChildren();
+    $("devicePreview").replaceChildren();
     for (const el of this.svg.querySelectorAll(".candidate,.bad")) el.classList.remove("bad", "candidate");
   }
   // A line that will connect is solid and ends on the station. Anything else
@@ -1089,24 +1090,34 @@ class Board {
     const end = this.local(b || this.world(p));
     $("preview").innerHTML =
       `<path d="${d}" stroke="${loose && !invalid ? "#7d929c" : color}" stroke-width="${(loose ? 4.5 : 8) * u}" fill="none" ${loose ? `stroke-dasharray="${9 * u} ${9 * u}"` : ""} stroke-linecap="round"/>` +
-      (b
-        ? `<circle cx="${end.x}" cy="${end.y}" r="${(b.kind === "santa" ? 62 : 52) * u}" fill="none" stroke="${color}" stroke-width="${5 * u}"/>`
-        : `<circle cx="${end.x}" cy="${end.y}" r="${7 * u}" fill="white" stroke="#7d929c" stroke-width="${3 * u}"/>`);
+      (b ? "" : `<circle cx="${end.x}" cy="${end.y}" r="${7 * u}" fill="white" stroke="#7d929c" stroke-width="${3 * u}"/>`);
     if (b && !invalid && path && Network.hw.medium(a, b) !== "radio")
       $("preview").insertAdjacentHTML("beforeend", this.terrainMarks(path));
     this.svg.dataset.snapped = b ? (invalid ? "bad" : "yes") : "no";
-    this.tip(p, b ? error || "離すとつながります" + (note ? "　" + note : "") : "", invalid);
+    this.tip(p, b ? error || "離すとつながります" + (note ? "　" + note : "") : "", invalid, b && $("node" + b.id));
   }
-  tip(p, text, bad = false) {
+  tip(p, text, bad = false, target = null) {
     const tip = $("wireTip");
     tip.hidden = !text;
     if (!text) return;
     tip.innerHTML = text;
     tip.className = bad ? "bad" : "";
     const half = tip.offsetWidth / 2 + 8;
-    tip.style.left = clamp(p.x, half, Math.max(half, this.w - half)) + "px";
+    const x = clamp(p.x, half, Math.max(half, this.w - half));
+    tip.style.left = x + "px";
     const h = tip.offsetHeight;
-    tip.style.top = clamp(p.y > h + 94 ? p.y - h - 33 : p.y + 37, 8, Math.max(8, this.h - h - 8)) + "px";
+    let y = p.y > h + 94 ? p.y - h - 33 : p.y + 37;
+    if (target) {
+      // Measure the rendered station, including its name and wish, so a
+      // snapped cable stays legible at any zoom and on portrait maps.
+      const box = target.getBoundingClientRect();
+      const above = Math.min(p.y - 24, box.top - 10) - h;
+      const below = Math.max(p.y + 24, box.bottom + 10);
+      const coach = $("coach").getBoundingClientRect();
+      const busy = above < 8 || (above < coach.bottom && above + h > coach.top && x - half < coach.right && x + half > coach.left);
+      y = busy && (below + h <= this.h - 8 || box.top < this.h - box.bottom) ? below : above;
+    }
+    tip.style.top = clamp(y, 8, Math.max(8, this.h - h - 8)) + "px";
   }
   // The part underneath fades, and so do the cables the new one cannot take.
   replacingPart(n, plan) {
@@ -1131,7 +1142,6 @@ class Board {
       })
       .join("");
     $("preview").insertAdjacentHTML("afterbegin", cables);
-    this.tip(this.screen(p), error, true);
   }
   // Mark the actual sample blocking the line of sight. Only the part of
   // the ray beyond the ridge is dashed. Text remains in screen coordinates.
@@ -1184,9 +1194,11 @@ class Board {
     if (edge && !bad) $("line" + edge.id)?.classList.add("splicing");
     const sample = { ...p, id: 0, kind, job: kind === "santa" ? job : null, level: 0 };
     const html = this.station(sample);
-    const preview = $("preview");
-    preview.innerHTML = html;
-    const body = preview.firstElementChild;
+    // The carried device stays above the one it could replace, but none
+    // of its new cables should cover either endpoint or a passing station.
+    const placement = $("devicePreview");
+    placement.innerHTML = html;
+    const body = placement.firstElementChild;
     body.removeAttribute("id");
     body.removeAttribute("data-id");
     body.removeAttribute("role");
@@ -1195,7 +1207,7 @@ class Board {
     body.classList.add("ghost");
     body.classList.toggle("invalid", bad);
     this.survey = "";
-    if (!bad) preview.insertAdjacentHTML("afterbegin", this.brings({ ...sample, region: this.g.regionAt(p)?.index ?? 0, ...shape }, peers));
+    $("preview").innerHTML = bad ? "" : this.brings({ ...sample, region: this.g.regionAt(p)?.index ?? 0, ...shape }, peers);
     if (bad)
       body.insertAdjacentHTML(
         "beforeend",
@@ -1278,12 +1290,9 @@ class Board {
       }
     }
     const state = this.g.s;
-    const suspect = state.announced
-      ? state.warningHome
-      : state.attack?.until > state.time && (state.attack.sources || state.attack.status !== "blocked")
-        ? state.attack.home
-        : 0;
-    const flooders = (!state.announced && state.attack?.until > state.time && state.attack.sources) || [];
+    const raid = state.attack?.until > state.time ? state.attack : null;
+    const suspect = raid && raid.status !== "blocked" ? raid.home : 0;
+    const flooders = raid?.sources || [];
     for (const data of this.dials) {
       const { n, meter, queue } = data,
         home = n.kind === "home";

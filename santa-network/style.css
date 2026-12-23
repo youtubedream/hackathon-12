@@ -152,7 +152,9 @@ main {
 #preview,
 #fx,
 #frost,
-#preview * {
+#preview *,
+#devicePreview,
+#devicePreview * {
   pointer-events: none;
 }
 #frost {
@@ -172,8 +174,10 @@ main {
   letter-spacing: 1.2px;
   font-weight: 670;
 }
-.ghost {
-  opacity: 0.68;
+/* Keep the device face opaque even while a cable follows it. */
+#devicePreview .ghost:not(.invalid) .halo {
+  opacity: 1;
+  fill: #9de4c2;
 }
 .ghost.invalid {
   opacity: 0.53;
@@ -198,7 +202,7 @@ main {
   opacity: 0;
   transition: opacity 0.16s;
 }
-.station:is(:focus-visible, .selected, .candidate) .halo,
+.station:is(:focus-visible, .selected, .candidate, .bad) .halo,
 .track:is(:focus-visible, .selected) .halo {
   opacity: 1;
 }

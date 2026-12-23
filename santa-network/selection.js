@@ -93,7 +93,7 @@ const Inspection = (() => {
       const spec = hw.device(parent) && devices[parent.kind];
       add("ingress", spec?.icon || "santa", spec?.label || "サンタ");
     }
-    if (!isLink && (home || (n.kind === "radio" ? !game.uplink(n) : game.neighbors(n).length < portLimit(n))))
+    if (!isLink && (home || (n.kind === "radio" ? !game.uplink(n) : game.usedPorts(n) < portLimit(n))))
       add("from", "wire", home && game.parent(n) ? "つなぎ替え" : "接続");
     if ((home || n.kind === "santa") && game.parent(n)) add("access", "ethernet-port", "回線");
     if (!isLink && game.canMove(n)) add("move", "move", "移動", "移動");
@@ -196,7 +196,6 @@ const Inspection = (() => {
     const edge = Math.max(23, markSize(n) + 10);
     const toolbar = $("inspectNote").getBoundingClientRect().top || panel.getBoundingClientRect().top;
     $("salvage").style.setProperty("--panel-inset", h - toolbar + 5 + "px");
-    $("center").style.setProperty("--selection-height", h - toolbar + 8 + "px");
     const log = $("trafficLog");
     log.style.setProperty("--inspection-inset", h - toolbar + 8 + "px");
     let p = board.screen(anchor);
@@ -344,7 +343,7 @@ const Inspection = (() => {
         <span>${n.kind === "link" ? "通行中" : "処理・待機"} <b id="busy"></b></span>
         <div class="sockets" aria-hidden="true">${"<i></i>".repeat(max)}</div>
       </div>
-      ${n.kind === "radio" ? `<div class="ports"><span>接続中の家</span><b id="radioLoad"></b></div>` : isRouter ? `<div class="ports"><span>差しこみ口</span><b>${game.neighbors(n).length} / ${portLimit(n)}</b></div>` : ""}
+      ${n.kind === "radio" ? `<div class="ports"><span>接続中の家</span><b id="radioLoad"></b></div>` : isRouter ? `<div class="ports"><span>差しこみ口</span><b>${game.usedPorts(n)} / ${portLimit(n)}</b></div>` : ""}
       <div class="interval"><span>${a.time}</span><b id="duration"><strong id="effectiveTime">${a.duration}</strong><small> 秒</small></b></div>
     </div>`;
   }
@@ -451,10 +450,14 @@ const Inspection = (() => {
     } else if (n.kind === "ix") {
       const peers = game.neighbors(n).map((e) => game.nodes.get(Network.other(e, n.id)));
       const networks = new Set(peers.map((v) => v.asIndex));
-      if (peers.length) {
+      const companies = game.market.census().firms.filter((f) => f.ix === n);
+      if (companies.length) {
+        content = '<span class="deviceRole">' +
+          companies.map((f) => f.name + (f.live ? "　" + f.visitors + " 世帯" : "　回線停止中")).join(" ／ ") + "</span>";
+      } else if (peers.length) {
         const status =
           peers.length === 1
-            ? "PoP " + peers[0].id + " が接続中。別の事業者のPoPをつなげます"
+            ? "PoP " + peers[0].id + " が接続中。地図で他社の町を選び「相互接続」を開きます"
             : networks.size === 1
               ? "どちらも " + asName(peers[0].asIndex) + " です。IX は別の会社どうしの場所です"
               : networks.size + " 社の ISP が集まっています";
@@ -563,7 +566,6 @@ const Inspection = (() => {
   }
   function locate() {
     if (!anchor) return;
-    if (Center.open) Center.close();
     board.focusHome(anchor);
     position(true);
   }
