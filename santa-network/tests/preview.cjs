@@ -29,9 +29,17 @@ function checkpoints() {
     if (g.homes().length >= 12 && !state.network) state.network = snapshot();
     if (!state.ix && g.s.business && g.s.routing >= 2 && g.s.points >= 300 && g.market.peering("tt").ok)
       state.ix = snapshot();
-    if (g.s.attack?.risk === 4 && g.alarm()?.loss && !g.alarm().held) state.ddos = snapshot();
     if (second % 3 === 0) expand(g);
-    for (let i = 0; i < 1 / DT && !g.s.ended; i++) g.tick();
+    for (let i = 0; i < 1 / DT && !g.s.ended; i++) {
+      g.tick();
+      // Waiting for the next whole second would skip most of the first
+      // countdown interval. Capture the exact tick that took reputation.
+      if (g.s.attack?.risk === 4 && g.alarm()?.loss && !g.alarm().held) {
+        g.s.events.length = 0;
+        state.ddos = snapshot();
+        break;
+      }
+    }
     g.s.events.length = 0;
   }
   assert.ok(state.santa && state.inspect && state.research && state.isp && state.network && state.ix && state.ddos);

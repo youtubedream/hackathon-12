@@ -192,7 +192,7 @@ test("the unbundled game and offline edition share the indexed GUI sources", () 
 
 test("preview checkpoints use an isolated game, normal upgrades and an actual final order", () => {
   const { checkpoints, preview } = require("./preview.cjs");
-  const { restore } = require("../engine.js");
+  const { restore, FLOOD_TIME, LOSS_INTERVAL } = require("../engine.js");
   const data = checkpoints();
   const guide = restore(data.santa),
     early = restore(data.inspect),
@@ -218,6 +218,9 @@ test("preview checkpoints use an isolated game, normal upgrades and an actual fi
   assert.equal(active.alarm().risk, 4);
   assert.equal(active.alarm().loss, 2);
   assert.equal(active.alarm().count, 3);
+  assert.equal(active.alarm().until - active.s.time, FLOOD_TIME);
+  assert.equal(active.s.attack.nextPenalty - active.s.time, LOSS_INTERVAL);
+  assert.deepEqual(active.s.events, []);
   assert.ok(ready.market.peering("tt").ok && ready.market.partner("tt"));
   assert.ok(ready.market.peering("sk").shared);
   assert.equal(growth.s.security, 0);
