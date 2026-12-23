@@ -2061,7 +2061,8 @@ dialog[data-view="stats"] .close {
   display: grid;
   place-items: center;
   text-align: center;
-  white-space: normal;
+  white-space: pre-line;
+  text-wrap: balance;
   color: #c5d9e2;
 }
 #dock.lifting #hardware {

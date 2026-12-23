@@ -401,6 +401,34 @@ async function exercise(width, height, mode) {
       check(!!g.placeError("santa", other.x + 109, other.y) && Network.dist({ x: 410, y: 160 }, { x: 490, y: 240 }) > 110, "Santa and a router keep 110 apart");
     }
 
+    // The early two-button shelf used to squeeze its hint to two letters
+    // per line next to the locked AUTO switch, even on a wide screen.
+    {
+      const early = Network.fresh();
+      early.connect(early.homes()[0], early.s.nodes[1]);
+      early.nightfall();
+      early.s.points = 510;
+      Object.assign(early.s.discovered, { build: true, switch: true });
+      loadGame(early, 0, 1);
+      click("[data-tool=router]");
+      check($("deviceList").children.length === 2 && $("autoWire").disabled, "only the router and switch are available");
+      const readable = () => {
+        const css = getComputedStyle($("deviceHint"));
+        const twoLines = 2 * parseFloat(css.lineHeight) + parseFloat(css.paddingBlockStart) + parseFloat(css.paddingBlockEnd);
+        return $("deviceHint").scrollHeight <= twoLines + 1 && $("deviceHint").scrollWidth <= $("deviceHint").clientWidth + 1 &&
+          clearOf("#deviceHint", "#autoWire") && inView("#hardware") && inView("#autoWire");
+      };
+      check(readable(), "the initial hint has room for two lines " + place("#deviceHint"));
+      for (const device of ["router", "switch"]) {
+        const selector = '[data-device="' + device + '"]';
+        find(selector).dispatchEvent(new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse" }));
+        check($("deviceHint").textContent === devices[device].hint, "hover shows the " + device + " description");
+        check(readable(), "the " + device + " hint fits beside AUTO " + place("#deviceHint"));
+        check(reachable(selector) && reachable('[data-about="' + device + '"]'), "both " + device + " buttons are usable");
+      }
+      setTool("select");
+    }
+
     // Issue 26: the "i" explains without starting to build.
     rich();
     click("[data-tool=router]");
@@ -892,7 +920,28 @@ async function exercise(width, height, mode) {
       const plan = game.bulkPlan("radio", [0, 1, 2], ...(() => { const q = Atlas.world(p); return [q.x - base.x, q.y - base.y]; })());
       const toggle = find('#fleet [data-act="auto"]');
       const money = s.points;
+      // The SVG is invisible under the pixel renderer. Compare the centers
+      // of the existing endpoints at the same animation time with AUTO on
+      // and off: a preview painted over them changes those pixels.
+      const checkPixels = width === 1470 && height === 824;
+      const still = performance.now() / 1000;
+      const endpointPixels = async () => {
+        await new Promise(requestAnimationFrame); // let the atlas publish its updated plan
+        Dots.render(still, true);
+        const sheet = $("pixels"), bounds = rect("#pixels"), ctx = sheet.getContext("2d");
+        return plan.ready.flatMap((site) => site.peers).map((n) => {
+          const q = Atlas.screen(n);
+          const x = Math.floor((q.x - bounds.left) * sheet.width / bounds.width);
+          const y = Math.floor((q.y - bounds.top) * sheet.height / bounds.height);
+          return ctx.getImageData(x - 1, y - 1, 3, 3).data.join();
+        });
+      };
+      const wired = checkPixels ? await endpointPixels() : null;
       toggle.click();
+      if (checkPixels) {
+        const manual = await endpointPixels();
+        check(wired.length && wired.every((pixels, i) => pixels === manual[i]), "bulk preview cables stay behind existing equipment");
+      }
       check(!s.autoWire && $("autoWire").getAttribute("aria-checked") === "false" && s.points === money, "AUTO OFF is shared and does not commit a preview");
       const noAuto = game.bulkPlan("radio", [0, 1, 2], spot.dx, spot.dy);
       const manualQuote = find("#fleet p").textContent;
@@ -1561,11 +1610,13 @@ function suite(source) {
     [360, 640],
     [390, 844],
     [568, 320],
+    [581, 320],
     [709, 761],
     [844, 390],
     [1024, 768],
     [1440, 810],
     [1470, 761],
+    [1470, 824],
     [1280, 901],
     [1280, 800, "debug"],
   ];

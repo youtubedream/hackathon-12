@@ -242,7 +242,7 @@ let hardwareOpen = false,
   deviceKey = "";
 function deviceHint(kind) {
   const spec = devices[kind];
-  setText("deviceHint", spec ? spec.hint : "選んでから地図を押してください。ドラッグして置くこともできます。");
+  setText("deviceHint", spec ? spec.hint : "設備を選んで地図を押してください。\nドラッグでも置けます。");
 }
 function updateHardware() {
   $("hardware").hidden = !hardwareOpen;

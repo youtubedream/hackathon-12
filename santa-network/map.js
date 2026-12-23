@@ -1111,8 +1111,10 @@ class Board {
       // Measure the rendered station, including its name and wish, so a
       // snapped cable stays legible at any zoom and on portrait maps.
       const box = target.getBoundingClientRect();
-      const above = Math.min(p.y - 24, box.top - 10) - h;
-      const below = Math.max(p.y + 24, box.bottom + 10);
+      // The pixel art can extend past the SVG hit area (e.g. antennas).
+      const gap = 20;
+      const above = Math.min(p.y - 24, box.top - gap) - h;
+      const below = Math.max(p.y + 24, box.bottom + gap);
       const coach = $("coach").getBoundingClientRect();
       const busy = above < 8 || (above < coach.bottom && above + h > coach.top && x - half < coach.right && x + half > coach.left);
       y = busy && (below + h <= this.h - 8 || box.top < this.h - box.bottom) ? below : above;

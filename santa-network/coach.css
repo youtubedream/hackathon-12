@@ -735,7 +735,9 @@ body:has(#giftWaiting:not([hidden])) #debug {
 @media (min-width: 581px) {
   #hardware:has(#autoWire:not([hidden])) {
     display: grid;
-    grid-template-columns: 1fr auto;
+    /* Two early devices are narrower than the instructions and AUTO together.
+       Reserve two lines of Japanese text even before more devices unlock. */
+    grid-template-columns: minmax(248px, 1fr) auto;
     align-items: stretch;
   }
   #hardware #deviceList {

@@ -1161,7 +1161,8 @@ const Dots = (() => {
   // What another company has laid to our exchange. It is theirs, so it lies
   // under everything of ours, and lights run along it while it works.
   function circuits(t) {
-    if (!villagesShown()) return;
+    const offices = [];
+    if (!villagesShown()) return offices;
     for (const f of game.market.census().firms) {
       if (!f.circuit) continue;
       const line = [f.circuit.ix, f.circuit.office].map((p) => board.local(p)),
@@ -1171,8 +1172,9 @@ const Dots = (() => {
       band(line, r + 2, C.ink);
       band(line, r + 1, C.white);
       band(line, r, f.live ? (k, ux, uy, s) => ((((s - run) % 16) + 16) % 16 < 2.5 ? C.gold4 : tone) : (k, ux, uy, s) => (s % 12 < 7 ? tone : C.white));
-      office(frame, f.circuit.office, tone);
+      offices.push({ location: f.circuit.office, tone });
     }
+    return offices;
   }
 
   // ---- one picture
@@ -1278,7 +1280,7 @@ const Dots = (() => {
       aurora(t, dark);
     }
     frame.lights = [];
-    circuits(t);
+    const offices = circuits(t);
     for (const el of $("cells").children) reach(el, t);
     for (const el of document.querySelectorAll("#preview > .cell, #devicePreview > .cell")) reach(el, t);
     // The chosen cable lies on top of the others.
@@ -1289,9 +1291,12 @@ const Dots = (() => {
     shapes($("townGuide"), t);
     shapes($("jams"), t, (el) => el.closest(".queueSign"));
     if (!board.svg.classList.contains("drawing") && !$("devicePreview").querySelector(".ghost")) shapes($("survey"), t);
-    if (!tiny()) for (const [id, el] of board.movers) mover(id, el, t);
-    // What is about to be laid runs behind the houses and machines too.
+    // Finish all cable layers before drawing either end, including lines
+    // previewed across several towns and circuits to a partner's office.
     if ($("preview").childElementCount) shapes($("preview"), t, (el) => el.closest(".station,.cell"));
+    if (chart) districtUnderlay(t);
+    if (!tiny()) for (const [id, el] of board.movers) mover(id, el, t);
+    for (const { location, tone } of offices) office(frame, location, tone);
     for (const d of [...board.dials].sort((a, b) => board.local(a.n).y - board.local(b.n).y)) station(d, t);
     for (const id of known.keys()) if (!board.g.nodes.has(id)) known.delete(id);
     if ($("devicePreview").childElementCount) {
@@ -1346,7 +1351,7 @@ const Dots = (() => {
       if (c) frame.box(x, y, wide, wide, c);
     }
   }
-  function marks(t) {
+  function districtUnderlay(t) {
     const { owned, caught, hover: near, armed, drag, bulk } = chart;
     for (const a of owned) {
       const [x1, y1, x2, y2] = plot(a),
@@ -1388,7 +1393,11 @@ const Dots = (() => {
           }
         }
       }
-      // Every link first, so that none lies across a device.
+    }
+  }
+  function marks(t) {
+    const { bulk, drag } = chart;
+    if (bulk) {
       for (const site of bulk.sites) {
         const p = at(site);
         const { cel, dx, dy, r } = portrait({ kind: site.kind, job: site.job || "toy", id: 0 }, Math.max(2, tier), t, true),
