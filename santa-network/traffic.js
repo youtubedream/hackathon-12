@@ -20,6 +20,14 @@ const TrafficLog = (() => {
     timeout: Network.TIMEOUT + "秒以内に配達できませんでした。",
   };
   function outcome(e) {
+    if (e.type === "packet") {
+      const where = e.packet.capture === "to-child" ? "家の側" : "サンタの側";
+      return [
+        "real",
+        RealLab.packetLabel(e.packet),
+        "実機の Linux で記録した、本物のパケットです（" + where + "で記録）。",
+      ];
+    }
     if (e.type === "rejected")
       return ["error", "400 Bad Request", "書式が正しくない手紙です。サンタは受け取りを断りましたが、確認に時間がかかりました。"];
     if (e.type === "filtered")
@@ -49,12 +57,20 @@ const TrafficLog = (() => {
     );
   }
   function endpoints(e) {
+    if (e.type === "packet") {
+      const p = e.packet;
+      return [p.src + ":" + p.sport, p.dst + ":" + p.dport];
+    }
     const home = "家 " + e.home;
     const santa = e.dst ? "サンタ " + e.dst : "未定";
     return e.gift ? [santa, home] : [home, santa];
   }
-  const kind = (e) => (junk(e) ? "にせの手紙" : e.gift ? "プレゼント" : "手紙");
-  const incident = (e) => e.type === "loss" || e.type === "late" || junk(e);
+  const kind = (e) =>
+    e.type === "packet"
+      ? "実機・" + (e.packet.capture === "to-child" ? "家側" : "サンタ側") + " TTL " + e.packet.ttl
+      : junk(e) ? "にせの手紙" : e.gift ? "プレゼント" : "手紙";
+  const incident = (e) =>
+    e.type === "loss" || e.type === "late" || junk(e) || (e.type === "packet" && !e.packet.checksumOk);
   let expanded = false,
     filtered = false,
     query = "",
@@ -162,7 +178,7 @@ const TrafficLog = (() => {
     );
     button.setAttribute("aria-controls", "trafficDetail");
     row.insertCell().append(button);
-    for (const value of [timeLabel(e.time), "#" + e.requestId, ...route, kind(e), e.no])
+    for (const value of [timeLabel(e.time), "#" + e.requestId, ...route, kind(e), e.type === "packet" ? "実機" : e.no])
       row.insertCell().textContent = value;
     return row;
   }
@@ -221,7 +237,7 @@ const TrafficLog = (() => {
     const end = related.at(-1);
     const total = start && end.type === "delivered" && (!expired || start !== selected);
     setText("trafficDuration", total ? "往復 " + (end.time - start.time).toFixed(2) + " 秒" : "");
-    $("trafficExpired").hidden = !expired && (entries[0]?.no === 1 || !!start);
+    $("trafficExpired").hidden = selected.type === "packet" || (!expired && (entries[0]?.no === 1 || !!start));
     setText(
       "trafficExpired",
       expired ? "選択した行は直近500件の履歴から外れました。" : "保存された履歴のみ表示しています。",
@@ -253,7 +269,7 @@ const TrafficLog = (() => {
   }
   function showRoute(e) {
     const labels = endpoints(e);
-    const ids = e.gift ? [e.dst, e.home] : [e.home, e.dst];
+    const ids = e.type === "packet" ? [] : e.gift ? [e.dst, e.home] : [e.home, e.dst];
     for (const [i, button] of [$("trafficSource"), $("trafficTarget")].entries()) {
       button.firstElementChild.textContent = labels[i];
       button.disabled = !game.nodes.has(ids[i]);
@@ -274,7 +290,7 @@ const TrafficLog = (() => {
   function showHops(e) {
     const container = $("trafficHops");
     container.replaceChildren();
-    container.hidden = !e.hops?.length && !e.active && !e.frames;
+    container.hidden = e.type === "packet" || (!e.hops?.length && !e.active && !e.frames);
     if (container.hidden) return;
     function append(tag, value, parent = container) {
       const node = document.createElement(tag);
@@ -327,7 +343,18 @@ const TrafficLog = (() => {
   function showFields(e) {
     const fields = $("trafficFields");
     fields.replaceChildren();
-    for (const [label, value] of [
+    const p = e.packet;
+    for (const [label, value] of e.type === "packet" ? [
+      ["記録した場所", p.capture === "to-child" ? "家の側の回線" : "サンタの側の回線"],
+      ["送信元", p.src + ":" + p.sport],
+      ["宛先", p.dst + ":" + p.dport],
+      ["TTL", p.ttl],
+      ["TCP フラグ", p.flags],
+      ["長さ", p.length + " バイト"],
+      ["チェックサム", p.checksumOk ? "正しい" : "誤り"],
+      ["配送の開始から", p.t.toFixed(6) + " 秒"],
+      ["HTTP", p.http],
+    ] : [
       ["通信方式", e.secure === undefined ? null : e.secure ? "HTTPS（TLS）" : "HTTP"],
       ["家の IP", e.clientIP],
       ["サンタの IP", e.serverIP],
@@ -362,14 +389,17 @@ const TrafficLog = (() => {
     setText("trafficRequest", "依頼 #" + e.requestId);
     $("trafficSummary").className = tone;
     setText("trafficResult", result);
-    setText("trafficTime", timeLabel(e.time, true) + "  ·  No." + e.no);
+    setText(
+      "trafficTime",
+      e.type === "packet" ? timeLabel(e.time, true) + "  ·  実機 +" + e.packet.t.toFixed(6) + " 秒" : timeLabel(e.time, true) + "  ·  No." + e.no,
+    );
     showRoute(e);
     setText("trafficReason", reason);
     showFields(e);
     showHops(e);
     $("trafficContent").scrollTop = 0;
     trail.replaceChildren();
-    updateTrail(s.traffic);
+    updateTrail(RealLab.merge(s.traffic));
     const row = highlight();
     row?.scrollIntoView({ block: "nearest" });
     remember();
@@ -389,7 +419,9 @@ const TrafficLog = (() => {
     row?.scrollIntoView({ block: "nearest" });
     (row?.querySelector("button") || toggle).focus({ preventScroll: true });
   }
-  function sync(entries) {
+  function sync(own) {
+    // Rows of real packets sit among the game's own entries, ordered by number.
+    const entries = RealLab.merge(own);
     panel.classList.toggle("quiet", !entries.length && !s.ops?.length);
     const list = expanded ? entries.filter(matches) : entries.slice(-4);
     if (rows.firstChild) remember();
