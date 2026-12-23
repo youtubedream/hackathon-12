@@ -898,6 +898,7 @@ function settings() {
       <div class="pauseNav">
         ${button("close", "ゲームに戻る<kbd>Esc</kbd>", "continue")}
         ${button("stats", "配送状況<kbd>P</kbd>")}
+        ${document.body.hasAttribute("data-lab") && /^https?:$/.test(location.protocol) ? button("lab", "ネットワーク実習") : ""}
         ${button("help", "遊び方<kbd>H</kbd>")}
         ${button("switch", mode + (alt ? "に戻る" : ""))}
         ${read(".old" + bank(s.sandbox), null) ? button("swap-town", s.perTown === undefined ? "今の町に戻る" : "前の町をひらく") : ""}
@@ -921,10 +922,26 @@ function settings() {
     </div>`;
 }
 let menuChild = false;
+let leaveLab;
+async function openLab(panel) {
+  try {
+    const [{ mountLab }, { networkTopology }] = await Promise.all([
+      import("./lab.mjs"),
+      import("./lab-topology.mjs"),
+    ]);
+    if (panel.isConnected) leaveLab = mountLab(panel, () => networkTopology(game));
+  } catch {
+    panel.textContent = "実習画面を読み込めませんでした。接続を確認してください。";
+  }
+}
 function show(type) {
   stopGesture();
   const previous = modal;
-  menuChild = modal === "settings" && ["stats", "help", "credits", "confirm"].includes(type);
+  if (previous === "lab") {
+    leaveLab?.();
+    leaveLab = undefined;
+  }
+  menuChild = modal === "settings" && ["stats", "help", "credits", "confirm", "lab"].includes(type);
   modal = type;
 
   clearNotice();
@@ -968,6 +985,8 @@ function show(type) {
     );
   } else if (type === "settings") {
     html = settings();
+  } else if (type === "lab") {
+    html = title("network", "ネットワーク実習") + '<div class="lab-panel">読み込み中…</div>';
   } else if (type === "over") {
     setTool("select");
     html = Results.render();
@@ -976,6 +995,7 @@ function show(type) {
   }
   el.dataset.view = type;
   el.innerHTML = html;
+  if (type === "lab") openLab(el.querySelector(".lab-panel"));
   el.scrollTop = 0;
   if (!el.open) el.showModal();
   if (type === "over") Results.center();

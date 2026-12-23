@@ -6,9 +6,15 @@
 
 [最初の配線](docs/first-wire.jpg)　・　[設備メニュー](docs/equipment.jpg)　・　[隣町への契約](docs/isp-contract.jpg)　・　[PoPを選んだ画面](docs/inspect.jpg)　・　[開拓とIX](docs/district.jpg)　・　[研究](docs/research.jpg)　・　[朝の結果](docs/dawn.jpg)
 
+## バックエンドで配線を試す
+
+[接続設定](../README.md#接続設定) に従い、Web版の `/santa-network/` で **メニュー → ネットワーク実習** を選びます。町の設備・回線・家の希望と宛先を送信します。世界マップ、所持金、研究、強化、通信ログはゲーム内に残ります。単体HTMLでは実習メニューを表示しません。
+
+実習の上限は家を含めて64台、回線128本です。家とサンタは各1回線までです。[実習側の配線ルール](https://github.com/youtubedream/hackathon-12-backend/blob/main/controller/README.md#ゲームの設備と通信) も参照してください。
+
 ## 遊ぶ
 
-このディレクトリで次を実行し、[ゲームを開きます](http://127.0.0.1:8000/)。実行時のライブラリも、外部サービスへの接続もありません。`index.html` を直接開いても動きます。
+このディレクトリで次を実行し、[ゲームを開きます](http://127.0.0.1:8000/)。ゲームだけなら外部サービスへの接続は不要です。`index.html` を直接開いても動きます。
 
 ```sh
 python3 -m http.server 8000 --bind 127.0.0.1

@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @import "@xyflow/react/dist/style.css" layer(components);
+@import "../santa-network/lab.css";
 
 :root {
   --ink: #30212b;
@@ -53,6 +54,10 @@ header button:active, footer button:active { transform: translateY(2px); }
   background: transparent; color: var(--paper);
 }
 .game-menu .menu-close:is(:hover, :focus-visible) { color: #ffdb70; }
+.game-menu:has(.lab-panel) { width: min(400px, calc(100% - 24px)); }
+.game-menu:has(.lab-panel) h2 { margin-inline: 18px; font-size: 17px; }
+.game-menu .lab-panel { --lab-accent: #ffdb70; --lab-on-accent: var(--ink); }
+.game-menu .lab-panel a { clip-path: var(--corners); }
 .pause { width: 12px; height: 14px; border-inline: 4px solid; }
 .play { width: 12px; height: 14px; background: currentColor; clip-path: polygon(0 0,100% 50%,0 100%); }
 .map { position: absolute; inset: 0; isolation: isolate; }
