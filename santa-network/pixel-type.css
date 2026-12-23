@@ -1080,6 +1080,9 @@ body #wireTip.bad{background:#99491f}
 #settlement .sign b{color:#ffe57d}
 #settlement .sign button:disabled, #settlement .sign button:disabled b{background:#f3dfae;color:#5f4c6c}
 @media (max-width:740px){#settlement .sign{background:#fff8e4}}
+.lab-panel{font-size:12px;font-family:var(--Pixel12)}
+.lab-panel :is(button, a){font-size:12px;font-family:var(--Pixel12)}
+.lab-panel .lab-remove{font-size:12px;font-family:var(--Pixel12)}
 @media (min-resolution:1.9dppx){
 .reward{font-size:18px;font-family:var(--Pixel12)}
 .counts button{font-size:18px;font-family:var(--Pixel12)}
@@ -1254,4 +1257,6 @@ body #coach,#night:not([hidden]) ~ #coach,body.onGlobe #coach{font-size:15px;fon
 #settlement .firmTitle b{font-size:15px;font-family:var(--Pixel10)}
 #atlas .signs.compact .frontier b{font-size:15px;font-family:var(--Pixel10)}
 #settlement .peerPath .icon{width:30px;height:30px}
+.lab-panel{font-size:15px;font-family:var(--Pixel10)}
+.lab-panel :is(button, a){font-size:15px;font-family:var(--Pixel10)}
 }

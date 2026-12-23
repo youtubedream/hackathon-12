@@ -68,13 +68,14 @@ function licenses() {
     });
   return `<template id="bundledLicenses"><details><summary>素材とクレジット</summary><pre>${escapeHTML(read("CREDITS.md"))}</pre></details>${rows.join("\n")}</template>`;
 }
-function bundle() {
+function bundle(web = false) {
   const css = (filename) =>
     read(filename).replace(
       /assets\/[\w-]+\.woff2/g,
       (name) => "data:font/woff2;base64," + fs.readFileSync(file(name)).toString("base64"),
     );
   const html = read("index.html")
+    .replace(" data-lab", web ? " data-lab" : "")
     .replace(
       /<link rel="stylesheet" href="([\w-]+\.css)"\s*\/?>/g,
       (_, name) => `<style>${css(name)}</style>`,
@@ -88,6 +89,12 @@ function bundle() {
 }
 if (require.main === module && process.argv[2] === "--sync-references") {
   fs.writeFileSync(file("assets/references.js"), referenceAsset());
+} else if (require.main === module && process.argv[2] === "--web") {
+  const dir = path.resolve(process.argv[3]);
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, "index.html"), bundle(true));
+  for (const name of ["lab.mjs", "lab-topology.mjs"])
+    fs.copyFileSync(file(name), path.join(dir, name));
 } else if (require.main === module) {
   const out = path.resolve(process.argv[2] || "Santa-Network.html");
   if (out === file("index.html")) throw new Error("Choose an output file other than index.html");

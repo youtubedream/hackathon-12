@@ -5,7 +5,9 @@ import {
   type EdgeProps, type NodeProps,
 } from '@xyflow/react'
 import { Building, Gift, Sleigh, sleighWidth } from './Art'
-import { initial, legTicks, routes, tick } from './game'
+import { initial, legTicks, routes, tick, type Route } from './game'
+import { mountLab } from '../santa-network/lab.mjs'
+import { mapTopology } from '../santa-network/lab-topology.mjs'
 
 const GameContext = createContext(initial())
 const portrait = window.matchMedia('(max-aspect-ratio: 1/1)')
@@ -141,12 +143,20 @@ function FitOnResize() {
   return null
 }
 
-function GameMenu({ running, onToggle, onReset }: {
+function LabPanel({ routes }: { routes: Route[] }) {
+  const panel = useRef<HTMLDivElement>(null)
+  useEffect(() => mountLab(panel.current!, () => mapTopology(routes)), [routes])
+  return <div className="lab-panel" ref={panel} />
+}
+
+function GameMenu({ running, routes, onToggle, onReset }: {
   running: boolean
+  routes: Route[]
   onToggle: () => void
   onReset: () => void
 }) {
   const menu = useRef<HTMLDialogElement>(null)
+  const [lab, setLab] = useState(false)
   useEffect(() => {
     function handleEscape(event: KeyboardEvent) {
       if (event.key !== 'Escape' || event.isComposing || event.defaultPrevented) return
@@ -168,18 +178,24 @@ function GameMenu({ running, onToggle, onReset }: {
         </svg>
         <kbd>Esc</kbd>
       </button>
-      <dialog className="game-menu" ref={menu} aria-labelledby="menu-title">
+      <dialog className="game-menu" ref={menu} aria-labelledby="menu-title" onClose={() => setLab(false)}>
         <form method="dialog">
-          <h2 id="menu-title"><Gift />メニュー</h2>
-          <button className="menu-action" onClick={onToggle}>
-            <i className={running ? 'pause' : 'play'} />{running ? '停止' : '再開'}
-          </button>
-          <button className="menu-action" onClick={onReset}>
-            <svg width="20" height="20" viewBox="0 0 10 10" fill="currentColor" aria-hidden>
-              <path d="M0 0h1v2h1V1h1V0h5v1h1v1h1v6H9v1H8v1H2V9H1V8H0V6h2v1h1v1h4V7h1V3H7V2H4v1H3v1h2v1H0z" />
-            </svg>
-            やり直す
-          </button>
+          <h2 id="menu-title">{lab ? 'ネットワーク実習' : <><Gift />メニュー</>}</h2>
+          {lab ? <>
+            <LabPanel routes={routes} />
+            <button type="button" className="menu-action" onClick={() => setLab(false)}>戻る</button>
+          </> : <>
+            <button className="menu-action" onClick={onToggle}>
+              <i className={running ? 'pause' : 'play'} />{running ? '停止' : '再開'}
+            </button>
+            <button type="button" className="menu-action" onClick={() => setLab(true)}>ネットワーク実習</button>
+            <button className="menu-action" onClick={onReset}>
+              <svg width="20" height="20" viewBox="0 0 10 10" fill="currentColor" aria-hidden>
+                <path d="M0 0h1v2h1V1h1V0h5v1h1v1h1v6H9v1H8v1H2V9H1V8H0V6h2v1h1v1h4V7h1V3H7V2H4v1H3v1h2v1H0z" />
+              </svg>
+              やり直す
+            </button>
+          </>}
           <button className="menu-close" aria-label="閉じる">
             <svg width="16" height="16" viewBox="0 0 16 16" stroke="currentColor" strokeWidth="4" aria-hidden>
               <path d="M1 1l14 14M15 1L1 15" />
@@ -224,7 +240,7 @@ export default function App() {
         <header>
           <h1 className="sr-only">サンタの配送マップ</h1>
           <div className="score"><Gift />配達済み <b>{game.totals.red + game.totals.green} 個</b></div>
-          <GameMenu running={game.running} onToggle={() => setGame(g => ({ ...g, running: !g.running }))}
+          <GameMenu running={game.running} routes={game.routes} onToggle={() => setGame(g => ({ ...g, running: !g.running }))}
             onReset={reset} />
         </header>
         <section className="map">
