@@ -24,6 +24,7 @@
 #trafficLog .request { --tone: #8bcdff; }
 #trafficLog .retry { --tone: #c6acff; }
 #trafficLog .success { --tone: #6fe2aa; }
+#trafficLog .real { --tone: #ffd479; }
 #trafficLog .delay { --tone: #ffcb68; }
 #trafficLog .error { --tone: #ff9393; }
 #trafficLog .dropped { --tone: #d7a8f5; }
@@ -251,6 +252,7 @@
 #trafficLog:not(.expanded) .request { --tone: #0e568f; }
 #trafficLog:not(.expanded) .retry { --tone: #65429e; }
 #trafficLog:not(.expanded) .success { --tone: #00644f; }
+#trafficLog:not(.expanded) .real { --tone: #8a5a00; }
 #trafficLog:not(.expanded) .delay { --tone: #905000; }
 #trafficLog:not(.expanded) .error { --tone: #ae2532; }
 #trafficLog:not(.expanded) .dropped { --tone: #713f87; }

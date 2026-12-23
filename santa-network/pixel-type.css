@@ -411,6 +411,7 @@ dialog[data-view="probe"]::backdrop{background:#23284f38}
 #trafficLog .request{--tone:#74b6f6}
 #trafficLog .retry{--tone:#d08fee}
 #trafficLog .success{--tone:#9bf0b9}
+#trafficLog .real{--tone:#ffe57d}
 #trafficLog .delay{--tone:#f9bf3b}
 #trafficLog .error{--tone:#ffa07c}
 #trafficLog .dropped{--tone:#d08fee}
@@ -436,6 +437,7 @@ dialog[data-view="probe"]::backdrop{background:#23284f38}
 #trafficLog:not(.expanded) .request{--tone:#2a50aa}
 #trafficLog:not(.expanded) .retry{--tone:#64308c}
 #trafficLog:not(.expanded) .success{--tone:#22705a}
+#trafficLog:not(.expanded) .real{--tone:#99491f}
 #trafficLog:not(.expanded) .delay{--tone:#99491f}
 #trafficLog:not(.expanded) .error{--tone:#97213d}
 #trafficLog:not(.expanded) .dropped{--tone:#64308c}

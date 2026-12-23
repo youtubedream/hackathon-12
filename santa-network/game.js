@@ -749,6 +749,7 @@ function stopGesture() {
 }
 function run() {
   game.observer = Care.watch;
+  RealLab.clear();
   TrafficLog.reset();
   board.onTransform = () => {
     if (pick) Inspection.position();
@@ -898,6 +899,7 @@ function settings() {
       <div class="pauseNav">
         ${button("close", "ゲームに戻る<kbd>Esc</kbd>", "continue")}
         ${button("stats", "配送状況<kbd>P</kbd>")}
+        ${RealLab.available ? button("lab", "実機で確かめる") : ""}
         ${button("help", "遊び方<kbd>H</kbd>")}
         ${button("switch", mode + (alt ? "に戻る" : ""))}
         ${read(".old" + bank(s.sandbox), null) ? button("swap-town", s.perTown === undefined ? "今の町に戻る" : "前の町をひらく") : ""}
@@ -924,7 +926,7 @@ let menuChild = false;
 function show(type) {
   stopGesture();
   const previous = modal;
-  menuChild = modal === "settings" && ["stats", "help", "credits", "confirm"].includes(type);
+  menuChild = modal === "settings" && ["stats", "help", "credits", "confirm", "lab"].includes(type);
   modal = type;
 
   clearNotice();
@@ -966,6 +968,8 @@ function show(type) {
       title("chart-no-axes-column", s.ended ? "配送記録" : "配送状況", false),
       stats(s.ended),
     );
+  } else if (type === "lab") {
+    html = RealLab.render({ title, button }, { nodes: s.nodes, links: s.links, selected: labHome() });
   } else if (type === "settings") {
     html = settings();
   } else if (type === "over") {
@@ -1039,6 +1043,7 @@ function loadGame(next, pace, preferred, world = null) {
   menuChild = false;
   game = next;
   s = game.s;
+  RealLab.clear();
   TrafficLog.reset();
   board.g = game;
   board.sel = 0;
@@ -1070,6 +1075,11 @@ function changeSpecialty(n, job) {
   game.changeJob(n, job);
   finish(cancel ? "変更予約を取り消しました" : n.nextJob ? "専門変更を予約しました" : "専門を変更しました");
   Inspection.open(n);
+}
+// The home picked on the map, if one is. Real packets are sent from a single home.
+function labHome() {
+  const picked = obj();
+  return picked?.kind === "home" ? picked.id : undefined;
 }
 function action(act) {
   const n = obj();
@@ -1103,6 +1113,23 @@ function action(act) {
       break;
     case "swap-town":
       swapTown();
+      break;
+    case "lab":
+      show("lab");
+      break;
+    case "lab-run":
+      RealLab.run({
+        nodes: s.nodes,
+        links: s.links,
+        selected: labHome(),
+        time: () => s.time,
+        base: () => s.traffic.at(-1)?.no ?? 0,
+      });
+      break;
+    case "lab-log":
+      menuChild = false;
+      closeModal();
+      TrafficLog.open("mail");
       break;
     case "tip-close":
       Coach.next();
@@ -1894,6 +1921,13 @@ document.addEventListener("keydown", (e) => {
   }
 });
 Reports.bind($("modal"));
+RealLab.bind({
+  notice,
+  refresh: () => {
+    if (modal === "lab") show("lab");
+  },
+});
+RealLab.init();
 run();
 if (game.migratedLinks)
   notice("古い配線を " + game.migratedLinks + " 本外し、費用を返しました。接続先は配送テストで確認できます");

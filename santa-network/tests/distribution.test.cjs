@@ -12,8 +12,13 @@ test("the portable HTML is self-contained, reproducible and has no visible title
   assert.doesNotMatch(page, /<(?:header|h1)\b/i);
   assert.doesNotMatch(
     page,
-    /<script[^>]+src=|<link rel="stylesheet"|url\(['"]?(?:http|assets)|<iframe\b|\bfetch\s*\(/,
+    /<script[^>]+src=|<link rel="stylesheet"|url\(['"]?(?:http|assets)|<iframe\b/,
   );
+  // The game sends nothing of its own. The one exception is real-packet mode, which only
+  // talks to the same origin: the login check and the /api/lab routes (lab.js).
+  const requests = [...page.matchAll(/\bfetch\s*\(\s*([^,)]+)/g)].map((m) => m[1].trim());
+  assert.deepEqual(requests.sort(), ['"/api/auth/me"', "API + path"]);
+  assert.match(page, /const API = "\/api\/lab";/);
   assert.equal(page.match(/data:font\/woff2;base64,/g).length, 4);
   assert.match(page, /<template id="bundledLicenses">/);
   const licenseFiles = fs
@@ -21,7 +26,7 @@ test("the portable HTML is self-contained, reproducible and has no visible title
     .filter((f) => f.endsWith(".txt"));
   assert.equal(page.match(/<details>/g).length, licenseFiles.length + 4);
   const scripts = [...page.matchAll(/<script>([\s\S]*?)<\/script>/g)];
-  assert.equal(scripts.length, 35);
+  assert.equal(scripts.length, 36);
   assert.doesNotMatch(page, /id="center(Open)?"|data-center=|class="foe"/);
   for (const [, script] of scripts) assert.doesNotThrow(() => new Script(script));
 });
