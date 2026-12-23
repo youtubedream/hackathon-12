@@ -15,6 +15,7 @@ const licenseTitles = {
   outfit: "Outfit · SIL OFL 1.1",
   sfx: "Wyzowl SFX Kit · CC0 1.0",
   rounded: "M PLUS Rounded 1c · SIL OFL 1.1",
+  "fusion-pixel": "Fusion Pixel Font · SIL OFL 1.1",
 };
 // Keep the playable copy and the written reference index in sync. Only
 // explicit HTTPS links from a row are turned into anchors.

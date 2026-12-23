@@ -29,6 +29,9 @@ const Globe = (() => {
     return k * k * (3 - 2 * k);
   };
   const mix = (a, b, k) => a + (b - a) * k;
+  // pixel-globe.js gives this planet its dots: how large one is, the colours
+  // of the ground, and pictures for what stands on it.
+  let dots = null;
   const cam = { lon: HOME.lon, lat: HOME.lat, r: ARRIVE / RAD };
   let rise = 0, goal = null, idle = 0, heading = 0, last = 0, frame = 0, flight = null, spin = null, stale = true, clock = 0;
   let shift = { x: 0, y: 0 }, wanted = { x: 0, y: 0 };
@@ -140,7 +143,7 @@ color=vec4(mix(c,sky,clamp((d-1.)*r+.5,0.,1.)),1.);}`;
     if (g) {
       const program = g.createProgram();
       g.attachShader(program, make(g.VERTEX_SHADER, VERTEX));
-      g.attachShader(program, make(g.FRAGMENT_SHADER, FRAGMENT));
+      g.attachShader(program, make(g.FRAGMENT_SHADER, dots?.fragment || FRAGMENT));
       g.linkProgram(program);
       if (g.getProgramParameter(program, g.LINK_STATUS)) {
         gl = g;
@@ -180,9 +183,9 @@ color=vec4(mix(c,sky,clamp((d-1.)*r+.5,0.,1.)),1.);}`;
   const sun = () => Earth.vec(Earth.wrap((12 - Realm.hour()) * 15), -23.4);
   let risks = null;
   function paint(earth) {
-    const w = board.w, h = board.h, ratio = Math.min(2, devicePixelRatio || 1) * sharp, c = lens(), m = c.m, light = sun();
+    const w = board.w, h = board.h, ratio = dots?.fit(ground) || Math.min(2, devicePixelRatio || 1) * sharp, c = lens(), m = c.m, light = sun();
     if (!gl) return sketch(earth, c, light);
-    const W2 = Math.round(w * ratio), H2 = Math.round(h * ratio);
+    const W2 = Math.ceil(w * ratio), H2 = Math.ceil(h * ratio);
     if (ground.width !== W2 || ground.height !== H2) (ground.width = W2), (ground.height = H2);
     if (loaded !== earth) {
       loaded = earth;
@@ -197,7 +200,7 @@ color=vec4(mix(c,sky,clamp((d-1.)*r+.5,0.,1.)),1.);}`;
       texture(1, width, height, gl.RG8, gl.RG, gl.UNSIGNED_BYTE, Uint8Array.from({ length: width * height * 2 }, (_, i) => (data[i >> 1] & (i & 1 ? 2 : 1) ? 255 : 0)), gl.REPEAT);
     }
     gl.viewport(0, 0, W2, H2);
-    gl.uniform2f(uniform.size, w, h);
+    gl.uniform2f(uniform.size, W2 / ratio, H2 / ratio);
     gl.uniform2f(uniform.mid, m.x, m.y);
     gl.uniform1f(uniform.r, cam.r);
     gl.uniform1f(uniform.dpr, ratio);
@@ -314,6 +317,7 @@ color=vec4(mix(c,sky,clamp((d-1.)*r+.5,0.,1.)),1.);}`;
     ctx.globalAlpha = 1;
   }
   function tree(p, u) {
+    if (dots) return dots.tree(ctx, p, u);
     ctx.fillStyle = "#83b3a6";
     ctx.beginPath();
     ctx.moveTo(p.x, p.y - 8 * u);
@@ -374,6 +378,7 @@ color=vec4(mix(c,sky,clamp((d-1.)*r+.5,0.,1.)),1.);}`;
     return any;
   }
   const ink = (color, width, dash = []) => {
+    if (dots) [width, dash] = dots.pen(width, dash);
     ctx.strokeStyle = color;
     ctx.lineWidth = width;
     ctx.setLineDash(dash);
@@ -433,6 +438,10 @@ color=vec4(mix(c,sky,clamp((d-1.)*r+.5,0.,1.)),1.);}`;
         if (side === "-") k = 1 - k;
         const v = along(c, k), p = L.see(up ? v.map((q) => q * (1 + up * Math.sin(k * Math.PI))) : v);
         if (p.z < 0.02 || p.x < -9 || p.y < -9 || p.x > board.w + 9 || p.y > board.h + 9) continue;
+        if (dots) {
+          dots.packet(ctx, p, side === "+", i);
+          continue;
+        }
         ctx.fillStyle = "#fff";
         ctx.strokeStyle = side === "+" ? "#c9302c" : "#1f6fb5";
         ctx.lineWidth = 1.5;
@@ -445,6 +454,7 @@ color=vec4(mix(c,sky,clamp((d-1.)*r+.5,0.,1.)),1.);}`;
     }
   }
   function cross(p) {
+    if (dots) return dots.cross(ctx, p, clock);
     ctx.setLineDash([]);
     ctx.fillStyle = "#d8322c";
     ctx.beginPath();
@@ -456,6 +466,7 @@ color=vec4(mix(c,sky,clamp((d-1.)*r+.5,0.,1.)),1.);}`;
     ctx.stroke();
   }
   function satellite(p, l) {
+    if (dots) return dots.satellite(ctx, p, l, clock);
     ctx.save();
     ctx.translate(p.x, p.y);
     ctx.rotate(l.orbit === "leo" ? Math.sin(clock / 4 + l.id) * 0.3 : -0.4);
@@ -477,6 +488,10 @@ color=vec4(mix(c,sky,clamp((d-1.)*r+.5,0.,1.)),1.);}`;
       if (!ship.job) continue;
       const p = L.see(Earth.vec(ship.lon, ship.lat));
       if (p.z < 0.03) continue;
+      if (dots) {
+        dots.ship(ctx, p, ship, clock);
+        continue;
+      }
       const k = ppd > 20 ? 1.25 : 0.95;
       ctx.save();
       ctx.translate(p.x, p.y - 2 + (still.matches ? 0 : Math.sin(clock * 2.4) * 1.1));
@@ -516,6 +531,10 @@ color=vec4(mix(c,sky,clamp((d-1.)*r+.5,0.,1.)),1.);}`;
       if (p.z < 0.02) continue;
       const dark = 1 - smooth(-0.2, 0.1, v[0] * light[0] + v[1] * light[1] + v[2] * light[2]),
         on = net ? net.connected(t.id) / t.households : t.id ? 0 : 1;
+      if (dots) {
+        dots.town(ctx, p, { id: t.id, size: t.households, on, dark, ppd, clock });
+        continue;
+      }
       if (on > 0) {
         const size = (8 + Math.sqrt(t.households) * 0.16) * (0.55 + 0.45 * on) * clamp(ppd / 6, 1, 3.4);
         ctx.globalAlpha = 0.25 + 0.75 * dark;
@@ -558,6 +577,10 @@ color=vec4(mix(c,sky,clamp((d-1.)*r+.5,0.,1.)),1.);}`;
       for (const h of list) {
         const p = L.see(spot(h)), served = (h.i + 1) * list.each <= on, busy = h.i * list.each < act;
         const k = 0.68 + 0.32 * smooth(230, 305, ppd);
+        if (dots) {
+          dots.house(ctx, p, { i: h.i, served, busy, chosen: h.i === chosen, k });
+          continue;
+        }
         if (h.i === chosen) {
           ctx.fillStyle = "#ffca59";
           ctx.beginPath();
@@ -580,10 +603,11 @@ color=vec4(mix(c,sky,clamp((d-1.)*r+.5,0.,1.)),1.);}`;
     }
   }
   function overlay(net, earth) {
-    const ratio = Math.min(2, devicePixelRatio || 1), w = board.w, h = board.h, ppd = cam.r * RAD;
-    if (sheet.width !== Math.round(w * ratio) || sheet.height !== Math.round(h * ratio)) (sheet.width = Math.round(w * ratio)), (sheet.height = Math.round(h * ratio));
-    ctx.setTransform(sheet.width / w, 0, 0, sheet.height / h, 0, 0);
+    const ratio = dots?.fit(sheet) || Math.min(2, devicePixelRatio || 1), w = board.w, h = board.h, ppd = cam.r * RAD;
+    if (sheet.width !== Math.ceil(w * ratio) || sheet.height !== Math.ceil(h * ratio)) (sheet.width = Math.ceil(w * ratio)), (sheet.height = Math.ceil(h * ratio));
+    ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
     ctx.clearRect(0, 0, w, h);
+    dots?.sky(ctx, L, ppd, clock);
     const v = prepare(earth), inside = (p) => p.z > 0.02 && p.x > -20 && p.y > -20 && p.x < w + 20 && p.y < h + 20;
     ctx.globalAlpha = smooth(0.55, 0.9, rise);
     ctx.lineCap = ctx.lineJoin = "round";
@@ -628,6 +652,7 @@ color=vec4(mix(c,sky,clamp((d-1.)*r+.5,0.,1.)),1.);}`;
     trace();
     rings();
     ctx.globalAlpha = 1;
+    dots?.finish(ctx, L, ppd, clock);
   }
   // A line that is being drawn, with the points it can be bent at.
   function trace() {
@@ -1110,6 +1135,9 @@ color=vec4(mix(c,sky,clamp((d-1.)*r+.5,0.,1.)),1.);}`;
     get cam() { return { ...cam }; },
     get open() { return rise > 0; },
     get rise() { return rise; },
+    set dots(v) {
+      dots = v;
+    },
     get drawing() { return gl ? "webgl" : plain ? "canvas" : ""; },
   };
 })();

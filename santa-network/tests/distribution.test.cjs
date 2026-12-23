@@ -14,16 +14,22 @@ test("the portable HTML is self-contained, reproducible and has no visible title
     page,
     /<script[^>]+src=|<link rel="stylesheet"|url\(['"]?(?:http|assets)|<iframe\b|\bfetch\s*\(/,
   );
-  assert.equal(page.match(/data:font\/woff2;base64,/g).length, 2);
+  assert.equal(page.match(/data:font\/woff2;base64,/g).length, 4);
   assert.match(page, /<template id="bundledLicenses">/);
   const licenseFiles = fs
     .readdirSync(path.join(__dirname, "../assets/licenses"))
     .filter((f) => f.endsWith(".txt"));
   assert.equal(page.match(/<details>/g).length, licenseFiles.length + 4);
   const scripts = [...page.matchAll(/<script>([\s\S]*?)<\/script>/g)];
-  assert.equal(scripts.length, 29);
+  assert.equal(scripts.length, 35);
   assert.doesNotMatch(page, /id="center(Open)?"|data-center=|class="foe"/);
   for (const [, script] of scripts) assert.doesNotThrow(() => new Script(script));
+});
+
+test("the sizes and colours of the pixel skin follow the stylesheets they are made from", () => {
+  const { sheet } = require("../pixel-type.cjs");
+  const kept = fs.readFileSync(path.join(__dirname, "../pixel-type.css"), "utf8");
+  assert.equal(kept, sheet(), "run node pixel-type.cjs after a change of a stylesheet");
 });
 
 test("every directly referenced icon and security level has an inline SVG symbol", () => {
