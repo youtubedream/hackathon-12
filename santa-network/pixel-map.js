@@ -434,6 +434,22 @@ const Dots = (() => {
     if (n.kind === "santa") return { cel: Cast.pip(job, true), dx: -4, dy: -5, r: 6 };
     return { cel: Cast.chip(n.kind), dx: -6, dy: -6, r: 7 };
   }
+  // DOM hit areas follow the SVG. The visible sprite and the animated
+  // corners can reach farther, particularly when the dot size changes.
+  function stationBounds(n, highlighted = false) {
+    const level = tier < 2 && highlighted ? tier + 1 : tier;
+    const { cel, dx, dy, r } = portrait(n, level, 0, true);
+    const { x, y } = board.screen(n);
+    // The highlight sits two dots above center, extends six past the
+    // radius, pulses by two and has a one-dot outline.
+    const edge = highlighted ? r + 6 + 2 + 1 : 0;
+    return {
+      left: x + Math.min(dx, -edge) * P,
+      right: x + Math.max(dx + cel.w, edge + 1) * P,
+      top: y + Math.min(dy, -2 - edge) * P,
+      bottom: y + Math.max(dy + cel.h, edge - 1) * P,
+    };
+  }
   function bar(x, y, w, k, colour) {
     const c = tones(colour);
     frame.box(x - 1, y - 1, w + 2, 5, C.ink);
@@ -1531,5 +1547,5 @@ const Dots = (() => {
     draw();
   }
   requestAnimationFrame(beat);
-  return { burst, word, get cost() { return cost; }, get view() { return { P, D, S, tier }; }, render };
+  return { burst, word, stationBounds, get cost() { return cost; }, get view() { return { P, D, S, tier }; }, render };
 })();

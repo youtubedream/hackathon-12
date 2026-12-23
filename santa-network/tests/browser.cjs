@@ -55,8 +55,9 @@ async function exercise(width, height, mode) {
     if (checkPreview) {
       check(underStations(document.querySelector("#preview path")), "both ends of the drag are behind their icons");
       const tip = $("wireTip").getBoundingClientRect(), badge = $("node" + b.id).querySelector(".halo").getBoundingClientRect();
-      check(!$("wireTip").hidden && (tip.bottom <= badge.top || tip.top >= badge.bottom),
-        "the quote stays clear of the destination icon " + JSON.stringify([tip, badge]));
+      const art = Dots.stationBounds(b, true);
+      check(!$("wireTip").hidden && (tip.bottom <= Math.min(badge.top, art.top) || tip.top >= Math.max(badge.bottom, art.bottom)),
+        "the quote stays clear of the destination and highlight " + JSON.stringify([tip, badge, art]));
     }
     pointer("up", q);
     if (checkPreview) check(!$("preview").childElementCount, "dropping clears tentative wires");
@@ -281,6 +282,14 @@ async function exercise(width, height, mode) {
       const p = board.screen(n);
       return $("node" + n.id).contains(document.elementFromPoint(p.x, p.y));
     }), "nothing covers the first three stations");
+    // Santa's hat extends above the SVG button. The card must leave the
+    // whole sprite visible, including at the two landscape breakpoints.
+    await new Promise(requestAnimationFrame);
+    {
+      const card = rect("#coach"), sprite = Dots.stationBounds(santa);
+      check(card.bottom + 8 <= sprite.top || card.left >= sprite.right + 4 || card.right <= sprite.left - 4,
+        "the first card clears Santa's hat " + JSON.stringify({ card, sprite }));
+    }
     // Issue 29: the first letter goes through the router, never straight to Santa.
     check(["tracks", "guide", "traffic", "survey", "jams"].every((id) => behind($(id), $("stations"))),
       "normal wires, tutorial dashes, packets and overlays sit behind the icons");

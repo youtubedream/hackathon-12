@@ -140,9 +140,10 @@ class Board {
     const { w, h } = this,
       landscape = h <= 520 && w > h;
     const mapWidth = w;
-    const top = this.g.s.guide
-      ? landscape ? 78 : w <= 650 ? 135 : 153
-      : landscape ? 64 : w <= 650 ? 118 : 99;
+    // The opening card sits below the counters except on wide, short
+    // screens. Include the top of Santa's hat, not just the node center.
+    const guideTop = landscape ? (w <= 760 ? 110 : 78) : w <= 650 ? 170 : 232;
+    const top = this.g.s.guide ? guideTop : landscape ? 64 : w <= 650 ? 118 : 99;
     let bottom = count <= 3 ? 82 : 158;
     if (landscape) bottom = count <= 3 ? 42 : 80;
     else if (w <= 960) bottom = count <= 3 ? 87 : 196;
@@ -1108,13 +1109,13 @@ class Board {
     const h = tip.offsetHeight;
     let y = p.y > h + 94 ? p.y - h - 33 : p.y + 37;
     if (target) {
-      // Measure the rendered station, including its name and wish, so a
-      // snapped cable stays legible at any zoom and on portrait maps.
+      // Keep both the station's name/wish and the highlighted pixel art
+      // clear. A dragged construction ghost has no node ID yet.
       const box = target.getBoundingClientRect();
-      // The pixel art can extend past the SVG hit area (e.g. antennas).
-      const gap = 20;
-      const above = Math.min(p.y - 24, box.top - gap) - h;
-      const below = Math.max(p.y + 24, box.bottom + gap);
+      const node = this.g.nodes.get(Number(target.dataset.id));
+      const sprite = node ? Dots.stationBounds(node, true) : box;
+      const above = Math.min(p.y - 24, Math.min(box.top, sprite.top) - 12) - h;
+      const below = Math.max(p.y + 24, Math.max(box.bottom, sprite.bottom) + 12);
       const coach = $("coach").getBoundingClientRect();
       const busy = above < 8 || (above < coach.bottom && above + h > coach.top && x - half < coach.right && x + half > coach.left);
       y = busy && (below + h <= this.h - 8 || box.top < this.h - box.bottom) ? below : above;

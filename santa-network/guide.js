@@ -84,7 +84,7 @@ const Guide = (() => {
       core = router(g),
       homes = g.homes(),
       home = homes.find((h) => !g.parent(h));
-    if (homes.length === 1) return home && { key: "first", say: "子供の家からルーターまでドラッグして回線を引こう。", wire: [home, core] };
+    if (homes.length === 1) return home && { key: "first", say: "子供の家からルーターへドラッグ。", wire: [home, core] };
     if (homes.length === 2) return home && { key: "second", say: "もう1軒！　同じようにつなごう。", wire: [home, core] };
     const helper = s.nodes.find((n) => n.kind === "santa" && (n.nextJob || n.job) === "game");
     if (!helper)
