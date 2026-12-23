@@ -20,14 +20,44 @@ function markSize(n) {
 }
 const obj = () => game.nodes.get(pick) || game.links.get(pick);
 
+// One explanation shared by the construction palette and the inspector.
+const About = (() => {
+  const entries = {
+    router: ["ルーター", "手紙の宛先（IPアドレス）を見て、次に送る先を決めます。別のネットワークへ送るときは、ルーターを経由します。"],
+    home: ["家（クライアント）", "欲しいプレゼントを手紙でサンタに伝えます。家にはルーターと、光回線につなぐためのONUが備わっています。"],
+    santa: ["サンタ（サーバー）", "届いた手紙を順番に読み、プレゼントを作って返します。手紙がたまったら、同じ担当のサンタを増やして分担できます。"],
+    link: ["回線（ケーブル）", "手紙とプレゼントは同時に反対方向へ進めます。回線を強化すると、1秒間に送れるデータ量（bps）が増えます。"],
+    firewall: ["ファイアウォール（FW）", "ルールに沿って通信を選別します。にせの手紙が回線を埋めてしまう前に、送信元の近くで遮断しましょう。"],
+    dns: ["DNS", "toy.santa.test のような名前から、宛先のIPアドレスを調べます。調べた結果は30秒間使い回せるので、毎回問い合わせずに済みます。"],
+    switch: ["スイッチ", "同じネットワークの機器をつなぎます。ルーターの差し込み口が足りないとき、1つの口から複数の機器につなげます。"],
+    isp: ["PoP（接続拠点）", "通信会社（ISP）が各地に設ける接続拠点です。町内の通信を集め、ほかの町のPoPへ送ります。AS番号で運営会社を見分けられます。"],
+    olt: ["OLT（光回線の局側装置）", "各家庭のONUから届く光信号をまとめて、PoPへ送ります。スプリッタを挟むと1つの接続口を複数の家で使えます。"],
+    splitter: ["光スプリッタ", "電源を使わずに光を分ける部品です。OLTの1つの口から最大8軒につなげます。1本の回線の帯域を各家庭で分け合う仕組みをPONと呼びます。"],
+    ix: ["IX（インターネット交換点）", "複数の通信会社が集まり、直接通信を交換する場所です。各社と個別にケーブルを引かずに済み、どの相手へ流すかは各社が決めます。"],
+    transit: ["トランジット", "上流のISPに料金を払い、その先のネットワークへ中継してもらいます。直接つながっていない相手にも送れるようになります。"],
+    radio: ["無線基地局", "上流の回線をつなぐと、電波が届く家が自動で接続されます。山の向こうには電波が届かず、圏内の端では速度が半分になります。高台から見通せる場所を探しましょう。"],
+    relay: ["中継点", "家からの回線をまとめます。新しく設置する場合はスイッチを使います。"],
+    border: ["境界ルーター", "サンタの拠点と通信会社の境目で通信を受け渡します。新しく設置する場合はルーターを使います。"],
+    onu: ["ONU（光回線終端装置）", "光ファイバーの光信号と、家庭内で使う電気信号を相互に変換します。各家庭に設置済みです。"],
+  };
+  return (kind) => {
+    const [name, text] = entries[kind];
+    return { name, html: `<p>${text}</p>` };
+  };
+})();
+
 const Inspection = (() => {
   const panel = $("panel"),
-    commands = $("commands");
+    commands = $("commands"),
+    info = $("partInfo");
   let anchor,
     signal,
-    slots = [],
-    spin = 0;
+    pairOnTap = false,
+    slots = [];
   function close() {
+    dismiss(false);
+    pairOnTap = false;
+    if ($("inspectNote")) observer?.unobserve($("inspectNote"));
     anchor = null;
     changeTo = null;
     document.querySelector(".primarySelection")?.classList.remove("primarySelection");
@@ -48,13 +78,13 @@ const Inspection = (() => {
       actions.push(`<button data-act="${action}" aria-label="${label}" ${disabled ? "disabled" : ""}>
         ${icon(glyph)}<span>${caption || label}</span></button>`);
     };
-    if (!home && !s.opening && n.level < 3) {
+    if (!home && n.medium !== "radio" && !s.opening && n.level < 3) {
       const cost = upgradeCost(n);
       add(
         "upgrade",
         "chevrons-up",
         "強化　" + money(cost),
-        s.sandbox ? "強化" : icon("coin") + format(cost),
+        s.sandbox ? "強化" : Units.yen(cost),
         !game.canPay(cost),
       );
     }
@@ -63,74 +93,99 @@ const Inspection = (() => {
       const spec = hw.device(parent) && devices[parent.kind];
       add("ingress", spec?.icon || "santa", spec?.label || "サンタ");
     }
-    if (!isLink && (home || game.neighbors(n).length < portLimit(n)))
+    if (!isLink && (home || (n.kind === "radio" ? !game.uplink(n) : game.usedPorts(n) < portLimit(n))))
       add("from", "wire", home && game.parent(n) ? "つなぎ替え" : "接続");
     if ((home || n.kind === "santa") && game.parent(n)) add("access", "ethernet-port", "回線");
+    if (!isLink && game.canMove(n)) add("move", "move", "移動", "移動");
     if (game.canRemove(n)) add("remove", "eraser", "長押しで撤去", "撤去");
-    commands.innerHTML = actions.length ? `<i class="orbit" aria-hidden="true"></i>` + actions.join("") : "";
+    add("info", "info", "解説と設定", "解説");
+    commands.innerHTML = actions.join("");
     slots = [...commands.querySelectorAll("button")];
-    commands.hidden = !slots.length;
-  }
-  // Rotate the whole control group as one. Prefer the top slot for upgrades,
-  // but avoid covering another station, a request balloon or the selected home.
-  function turn(p, angles, radius, bottom) {
-    const blockers = [];
-    for (const node of s.nodes) {
-      const q = board.screen(node);
-      if (Network.dist(p, q) > radius + 180) continue;
-      if (node.id !== pick) blockers.push({ ...q, r: Math.max(8, markSize(node) * 0.82) });
-      const wish = board.wishes.get(node.id);
-      if (wish) {
-        const f = board.scale * board.unit;
-        blockers.push({ x: q.x + f * wish.x, y: q.y + f * wish.y, r: Math.max(8, 20 * f) });
-      }
-    }
-    let best = Infinity,
-      deg = 0;
-    for (let rot = -150; rot <= 165; rot += 15) {
-      let cost = Math.abs(rot) * 0.4;
-      for (const a of angles) {
-        const angle = ((a + rot) * Math.PI) / 180;
-        const at = { x: p.x + Math.cos(angle) * radius, y: p.y + Math.sin(angle) * radius + 4 };
-        if (at.y + 40 > bottom || at.y < 26 || at.x < 31 || at.x > board.w - 31) cost += 1e4;
-        for (const block of blockers) cost += Math.max(0, block.r + 33 - Network.dist(block, at)) ** 2;
-      }
-      if (cost < best) {
-        best = cost;
-        deg = rot;
-      }
-      if (best === 0) break;
-    }
-    return deg;
-  }
-  function moveActions(dock) {
-    if (!slots.length || dock === panel.contains(commands)) return;
-    const focused = commands.querySelector("button:focus-visible");
-    if (dock) panel.querySelector(".commandLine").append(commands);
-    else panel.before(commands);
-    commands.classList.toggle("docked", dock);
-    panel.classList.toggle("hasActions", dock);
+    slots.at(-1).setAttribute("aria-haspopup", "dialog");
     commands.hidden = false;
-    commands.removeAttribute("style");
-    slots.forEach((btn) => btn.removeAttribute("style"));
-    focused?.focus({ preventScroll: true });
   }
-  // Keep the map still while zooming and panning. If the actions no longer
-  // fit around the selected station, keep them reachable in the bottom bar.
+  // The selected equipment takes the place of the construction shelf.
+  function dockActions() {
+    panel.querySelector(".commandLine").append(commands);
+    commands.classList.add("docked");
+    panel.classList.add("hasActions");
+  }
+  function explain() {
+    const n = obj();
+    if (!n || !info.hidden) return;
+    pairOnTap = false;
+    Dismantle.clear();
+    fillInfo(n.medium === "radio" ? "radio" : n.kind);
+    info.insertAdjacentHTML("beforeend", Remedy.details(n));
+    panel.inert = commands.inert = true;
+    position();
+    info.querySelector("button").focus({ preventScroll: true });
+  }
+  function fillInfo(kind) {
+    const { name, html } = About(kind);
+    info.innerHTML = `<h2 id="infoTitle">${icon("info")}${name}</h2>
+      <button data-act="close-info" aria-label="解説を閉じる">${icon("x")}</button>${html}`;
+    info.hidden = false;
+    info.scrollTop = 0;
+  }
+  // The same text from the palette, before anything is bought. Building does
+  // not start, and closing it goes back to the choices.
+  let shown = null;
+  function explainKind(kind, from) {
+    dismiss(false);
+    shown = from;
+    fillInfo(kind);
+    const at = from.getBoundingClientRect(),
+      dockTop = $("dock").getBoundingClientRect().top;
+    info.style.maxHeight = Math.max(140, dockTop - 20) + "px";
+    info.style.left = clamp(at.left + at.width / 2 - info.offsetWidth / 2, 10, board.w - info.offsetWidth - 10) + "px";
+    info.style.top = Math.max(10, dockTop - info.offsetHeight - 10) + "px";
+    info.querySelector("button").focus({ preventScroll: true });
+  }
+  function dismiss(restoreFocus = true) {
+    if (info.hidden) return false;
+    info.hidden = true;
+    if (shown) {
+      const back = shown;
+      shown = null;
+      if (restoreFocus) back.focus({ preventScroll: true });
+      return true;
+    }
+    panel.inert = commands.inert = false;
+    if (restoreFocus) {
+      position();
+      commands.querySelector("[data-act=info]").focus({ preventScroll: true });
+    }
+    return true;
+  }
+  function placeInfo(p, n, bottom) {
+    const gap = markSize(n) + 14;
+    const width = info.offsetWidth;
+    const right = p.x + gap + width <= board.w - 10;
+    const left = p.x - gap - width >= 10;
+    const x = right ? p.x + gap : left ? p.x - gap - width : p.x - width / 2;
+    const log = $("trafficLog").getBoundingClientRect();
+    const safeBottom = x + width >= log.left && log.top > 225 ? Math.min(bottom, log.top) : bottom;
+    info.style.maxHeight = safeBottom - 20 + "px";
+    const height = info.offsetHeight;
+    const y = right || left ? p.y - height / 2 : p.y > safeBottom / 2 ? p.y - gap - height : p.y + gap;
+    info.style.left = clamp(x, 10, board.w - width - 10) + "px";
+    info.style.top = clamp(y, 10, safeBottom - height - 10) + "px";
+  }
+  // Keep the map still while zooming and panning. On selection, reveal
+  // the station above the bottom bar without covering its actions.
   let aligning = false;
   function position(reveal = false) {
+    // The log can resize before game.js has set up the map.
+    if (!anchor || panel.hidden || aligning) return;
     const n = obj();
-    if (!n || !anchor || panel.hidden || aligning) return;
+    if (!n) return;
     const w = board.w,
       h = board.h;
-    const tight = w <= 470 || h < 510;
-    // Cables have no station at their midpoint. A wheel there would surround
-    // unrelated houses. Use the selection strip for links and overview scales.
-    const radius = clamp(markSize(n) + (tight ? 33 : 37), tight ? 54 : 58, tight ? 87 : 122);
-    const dock =
-      slots.length > 0 &&
-      (n.kind === "link" || board.scale * board.unit < 0.63 || markSize(n) + (tight ? 24 : 28) > radius);
-    if (reveal || dock) moveActions(dock);
+    if (!panel.contains(commands)) dockActions();
+    // Long device names and the length of the action row vary by selection.
+    const zoom = document.querySelector(".zoom");
+    zoom.classList.toggle("behindSelection", panel.getBoundingClientRect().right + 8 > zoom.getBoundingClientRect().left);
     const selected = $("node" + n.id);
     if (selected) {
       // Preserve a readable symbol inside the commands on a map with many ASes.
@@ -138,14 +193,23 @@ const Inspection = (() => {
       selected.style.setProperty("--selected-scale", clamp(min / (board.scale * board.unit), 1, 26));
       selected.classList.add("primarySelection");
     }
-    const edge = dock ? Math.max(23, markSize(n) + 10) : radius + (tight ? 26 : 32),
-      // The supplemental bar belongs to the inspector too. Keep the orbit
-      // above its buttons, including when the map is panned and re-docked.
-      bottom = $("inspectNote").getBoundingClientRect().top || panel.getBoundingClientRect().top;
-    $("salvage").style.setProperty("--panel-inset", h - bottom + 5 + "px");
+    const edge = Math.max(23, markSize(n) + 10);
+    const toolbar = $("inspectNote").getBoundingClientRect().top || panel.getBoundingClientRect().top;
+    $("salvage").style.setProperty("--panel-inset", h - toolbar + 5 + "px");
+    const log = $("trafficLog");
+    log.style.setProperty("--inspection-inset", h - toolbar + 8 + "px");
     let p = board.screen(anchor);
+    if (!info.hidden) {
+      placeInfo(p, n, toolbar);
+      return;
+    }
+    const bounds = log.getBoundingClientRect();
+    const bottom =
+      bounds.height && !log.classList.contains("expanded") && p.x + edge >= bounds.left
+        ? Math.min(toolbar, bounds.top - 6)
+        : toolbar;
     if (reveal) {
-      const top =
+      let top =
         p.x < Math.min(242, w * 0.55) + edge || p.x > w - 158 - edge
           ? h < 510
             ? 48
@@ -153,19 +217,20 @@ const Inspection = (() => {
               ? 76
               : 99
           : 14;
-      // With three choices the lower two sit at half the radius. Keep the
-      // arc above the palette without pushing other stations off the top.
-      const below = dock
-        ? edge + 8
-        : slots.length === 3
-          ? Math.max(radius + 6, radius * 0.5 + (tight ? 48 : 59))
-          : 16 + edge + (tight ? 14 : 18);
-      const low = bottom - below;
-      const y = clamp(
-        p.y,
-        Math.min(top + edge, (low + top + edge) / 2),
-        Math.max(low, (low + top + edge) / 2),
-      );
+      // The clock and warning move down on narrow maps. Only reserve
+      // their actual column, so a tap beside a warning leaves the map still.
+      for (const overlay of [$("night"), $("alert")]) {
+        if (overlay.hidden) continue;
+        const box = overlay.getBoundingClientRect();
+        if (box.height && p.x + edge > box.left && p.x - edge < box.right)
+          top = Math.max(top, box.bottom + 4, overlay.offsetTop + overlay.offsetHeight + 4);
+      }
+      // The AS label extends below a PoP, so the mark is asymmetric.
+      // Use its painted bounds when available, including the label.
+      const symbol = n.kind === "isp" && selected?.querySelector(".body")?.getBoundingClientRect();
+      const upper = top + (symbol?.height ? Math.max(23, p.y - symbol.top) : edge);
+      const lower = bottom - (symbol?.height ? Math.max(23, symbol.bottom - p.y) + 4 : edge + 8);
+      const y = upper <= lower ? clamp(p.y, upper, lower) : (upper + lower) / 2;
       const dx = clamp(p.x, edge, w - edge) - p.x,
         dy = y - p.y;
       if (Math.abs(dx) > 1 || Math.abs(dy) > 1) {
@@ -182,35 +247,6 @@ const Inspection = (() => {
         p = board.screen(anchor);
       }
     }
-    if (dock || !slots.length) return;
-    const circle = [[-90], [-90, 90], [-90, 30, 150], [-90, 0, 90, 180]][slots.length - 1];
-    const outside = Math.min(p.x, w - p.x, p.y, bottom - p.y) < radius + 4;
-    if (!outside && (reveal || panel.contains(commands))) spin = turn(p, circle, radius, bottom);
-    const offsets = circle.map((deg) => {
-      const angle = ((deg + spin) * Math.PI) / 180;
-      return { x: Math.round(Math.cos(angle) * radius), y: Math.round(Math.sin(angle) * radius) };
-    });
-    const hitsEdge =
-      outside ||
-      offsets.some(({ x, y }) => {
-        const cx = p.x + x,
-          cy = p.y + y;
-        const top =
-          cx < Math.min(244, w * 0.55) + 32 || cx > w - 190 ? (h < 510 ? 48 : w < 580 ? 76 : 99) : 0;
-        return cx < 35 || cx > w - 35 || cy < top + (tight ? 24 : 28) || cy > bottom - (tight ? 38 : 44);
-      });
-    if (hitsEdge !== panel.contains(commands)) {
-      moveActions(hitsEdge);
-      $("salvage").style.setProperty("--panel-inset", h - panel.getBoundingClientRect().top + 5 + "px");
-    }
-    if (hitsEdge) return;
-    commands.style.left = p.x + "px";
-    commands.style.top = p.y + "px";
-    commands.style.setProperty("--orbit", radius + "px");
-    slots.forEach((btn, i) => {
-      btn.style.left = offsets[i].x + "px";
-      btn.style.top = offsets[i].y + "px";
-    });
   }
   function performanceSpecs(n) {
     const next = { ...n, level: Math.min(n.level + 1, 3) };
@@ -218,8 +254,8 @@ const Inspection = (() => {
       router = hw.device(n) && devices[n.kind].increment > 0;
     const two = (v) => v.toFixed(2);
     const amount = router ? portLimit : link ? capacity : queueLimit;
-    const duration = link ? (m) => game.travelTime(m) * game.slowdown(m) : service;
-    const label = link ? "同時通行" : router ? "ポート" : "注文枠";
+    const duration = link ? (m) => game.travelTime(m) : service;
+    const label = link ? "同時に通れる数" : router ? "差しこみ口" : "待てる数";
     const time = link ? "片道" : n.kind === "santa" ? "製作" : n.kind === "dns" ? "応答" : "転送";
     const title =
       n.level === 3
@@ -242,58 +278,54 @@ const Inspection = (() => {
   }
   function routing(n) {
     if (!specialist()) return "";
-    return `<div class="routeSlots" role="group" aria-label="手紙の転送先">${["toy", "game"]
-      .map(
-        (job) => `<label>
-      ${icon(job, job)}<select data-policy="${job}" aria-label="${jobName(job)}の転送先"><option value="0">自動</option>${s.nodes
+    const job = n.job;
+    return `<div class="routeSlots" role="group" aria-label="家のアプリで接続先を選ぶ"><label>
+      ${icon(job, job)}<select data-policy="${job}" data-part="${n.id}" aria-label="${jobName(job)}の接続先"><option value="0">自動</option>${s.nodes
         .filter((t) => t.kind === "santa" && t.job === job)
         .map(
           (t) =>
-            `<option value="${t.id}" ${n.policy[job] === t.id ? "selected" : ""}>サンタ ${t.id}　${n.region === t.region ? game.address(t) : asName(t.region)}</option>`,
+            `<option value="${t.id}" ${n.policy[job] === t.id ? "selected" : ""}>サンタ ${t.id}　${n.region === t.region ? game.address(t) : townName(t.region)}</option>`,
         )
-        .join("")}</select>${icon("chevron-down")}</label>`,
-      )
-      .join("")}</div>`;
+        .join("")}</select>${icon("chevron-down")}</label></div>`;
   }
   function identity(n) {
     const link = n.kind === "link",
       home = n.kind === "home",
       santa = n.kind === "santa";
     const ends = link ? [game.nodes.get(n.a), game.nodes.get(n.b)] : [];
-    const medium = { fiber: "光回線", peer: "IX 接続", transit: "中継AS接続" }[n.medium];
+    const exchange = link && ends.every((v) => v.kind === "isp" || hw.exchange(v));
+    const medium = { radio: "無線（電波）", fiber: "光回線", peer: "IX への回線", transit: "上位 ISP への回線" }[n.medium];
     const type = link
       ? medium ||
-        (ends.some((t) => t.kind === "home") && ends.some((t) => t.kind === "santa")
-          ? "直結回線"
-          : game.peering(n)
-            ? "地域間接続"
-            : ends.some((t) => t.kind === "santa")
-              ? "LAN 回線"
-              : ends.some((t) => t.kind === "home")
-                ? "アクセス回線"
-                : "中継回線")
+        (exchange
+          ? "PoP 間の回線"
+          : ends.some((t) => t.kind === "santa")
+            ? "サンタの回線"
+            : ends.some((t) => t.kind === "home")
+              ? "家の回線"
+              : "まとめの回線")
       : nodeName(n);
     const secondary = link
-      ? (game.peering(n)
+      ? (exchange
           ? ends.map((t) => (t.kind === "ix" ? "IX" : asName(hw.area(t))))
           : ends.map((t) => t.id)
         ).join(" ↔ ")
-      : home
-        ? jobName(n.job) + "　" + asName(n.region)
-        : santa
-          ? game.address(n)
-          : n.kind === "ix"
-            ? "交換点"
-            : asName(hw.area(n));
-    const glyph = link ? "wire" : home ? "cabin" : santa ? "santa" : devices[n.kind].icon;
+      : home || santa
+        ? "IP " + game.address(n)
+        : n.kind === "ix"
+          ? "交換点"
+          : n.kind === "isp" || n.kind === "transit"
+            ? asName(hw.area(n))
+            : townName(n.region);
+    const glyph = link ? (n.medium === "radio" ? "tower" : "wire") : home ? "cabin" : santa ? "santa" : devices[n.kind].icon;
     const title = link
       ? ends.map(nodeName).join(" ↔ ")
       : santa
-        ? asName(n.region) + "　プライベート IP " + game.address(n)
+        ? townName(n.region) + "　IP " + game.address(n)
         : secondary;
     return `<button data-act="locate" class="identity" title="${title}" aria-label="${type}　${title}を地図の中心に表示">
        <span class="effigy ${n.job || ""}">${icon(glyph)}${!home ? `<b aria-label="レベル${n.level + 1}">${n.level + 1}</b>` : ""}</span>
-       <span class="identifier"><b>${type}</b><small>${secondary}${santa && s.regions > 1 ? `<span>　${asName(n.region)}</span>` : ""}</small></span>
+       <span class="identifier"><b>${type}</b><small>${secondary}${santa && s.regions > 1 ? `<span>　${townName(n.region)}</span>` : ""}</small></span>
     </button>`;
   }
   function readout(n) {
@@ -305,29 +337,31 @@ const Inspection = (() => {
     }
     const a = performanceSpecs(n),
       isRouter = hw.device(n);
-    const max = n.kind === "link" ? capacity(n) : queueLimit(n);
+    const max = n.kind === "link" ? 2 * capacity(n) : queueLimit(n);
     return `<div class="loadout" aria-label="稼働状況">
       <div class="occupancy">
         <span>${n.kind === "link" ? "通行中" : "処理・待機"} <b id="busy"></b></span>
         <div class="sockets" aria-hidden="true">${"<i></i>".repeat(max)}</div>
       </div>
-      ${isRouter ? `<div class="ports"><span>ポート</span><b>${game.neighbors(n).length} / ${portLimit(n)}</b></div>` : ""}
+      ${n.kind === "radio" ? `<div class="ports"><span>接続中の家</span><b id="radioLoad"></b></div>` : isRouter ? `<div class="ports"><span>差しこみ口</span><b>${game.usedPorts(n)} / ${portLimit(n)}</b></div>` : ""}
       <div class="interval"><span>${a.time}</span><b id="duration"><strong id="effectiveTime">${a.duration}</strong><small> 秒</small></b></div>
     </div>`;
   }
-  function open(n, p) {
+  function open(n, p, allowPair = false) {
     if (!n || s.ended) return;
     setTool("select");
     clearNotice();
+    pairOnTap = allowPair;
     pick = n.id;
     board.select(pick);
     board.focusDst = null;
     anchor = mapAnchor(n, p);
     document.body.classList.add("inspecting");
-    const action = n.kind === "santa" ? jobs(n) : hw.gateway(n) ? routing(n) : "";
+    const action = n.kind === "santa" ? jobs(n) : n.kind === "home" ? routing(n) : "";
     panel.innerHTML = `<div id="inspectNote"></div>${identity(n)}${readout(n)}<div class="commandLine">${action}</div>
       <button data-act="close" class="close" aria-label="選択を解除">${icon("x")}</button>`;
     panel.hidden = false;
+    observer?.observe($("inspectNote"));
     putActions(n);
     signal = "";
     values();
@@ -343,21 +377,48 @@ const Inspection = (() => {
     if (n.kind !== "home" && btn && (btn.matches(":hover,:focus-visible") || signal === "upgrade")) {
       const cost = upgradeCost(n);
       content =
-        `<b>強化</b>${performanceSpecs(n).title}` +
-        (btn.disabled ? `<em>あと ${format(cost - s.points)} pt</em>` : "");
+        `<b>強化</b>${n.kind === "radio" ? "つながる家 " + hw.radioSlots(n) + " → " + hw.radioSlots({ ...n, level: n.level + 1 }) + "　電波が広く、2倍速く" : performanceSpecs(n).title}` +
+        (btn.disabled ? `<em>あと ${Units.yen(cost - game.spendable())}</em>` : "");
     } else if (n.nextJob) content = jobName(n.nextJob) + "に変更予約中　" + jobName(n.job) + "で取消";
     else if (n.kind === "home") {
       const reason = Diagnostics.blocked(game, n, game.route(n));
-      const hint = reason?.summary || (n.named ? (s.security >= 2 ? "HTTPS" : "HTTP") + "・名前で配送" : "");
+      const parent = game.parent(n);
+      const trial = s.outside?.trial;
+      const testing = trial?.id === n.id && trial.delivered === undefined && trial.hint === undefined;
+      const hint =
+        reason?.code === "unwired"
+          ? testing
+            ? "未接続"
+            : s.outside?.phase === "offer" && n.id === s.outside.home
+              ? "町の境界へ線を引こう"
+              : hw.accessHint(n)
+          : reason?.summary ||
+            (parent?.kind === "radio"
+              ? "電波で基地局 " + parent.id + " に接続中 ・ " + Network.bandwidth(game.neighbors(n)[0]) / 1000 + " kbps"
+              : parent?.kind === "isp"
+              ? "PoP " + parent.id + " に接続中"
+              : n.named
+                ? (s.security >= 2 ? "HTTPS" : "HTTP") + "・名前で配送"
+                : "");
       const probe = button("probe", icon("route") + "配送テスト");
-      content = (hint ? "<span>" + hint + "</span>" : "") + probe;
-    } else if (n.kind === "link" && game.slowdown(n) > 1)
-      content = "悪い子の大量通信　片道の所要時間 ×" + game.slowdown(n);
-    else if (n.kind === "switch") {
-      const price = COST.santa + COST.link;
+      content =
+        (hint ? "<span>" + hint + "</span>" : "") +
+        (testing && !parent ? button("town", "ヒント") : "") +
+        probe;
+    } else if (n.kind === "link" && game.flooded(n)) content = "にせの手紙が通っています。FW を途中に置くと止められます";
+    else if (n.medium === "radio")
+      content = "電波 ・ " + Network.bandwidth(n) / 1000 + " kbps をみんなで共有 ・ 強化は基地局から";
+    else if (n.kind === "radio")
+      content = !game.uplink(n)
+        ? hw.radioGuide(n) + " に1本つなぐと、" + game.radioCandidates(n).length + " 軒が電波でつながります"
+        : "全体で " + Network.radioRate(n) / 1000 + " kbps ・ " + (game.radioLoad(n) >= hw.radioSlots(n) ? "満員です" : "新しい家も自動でつながります");
+    else if (n.kind === "link")
+      content = "同時に " + capacity(n) + " つまで ・ 帯域 " + Network.bandwidth(n) / 1000 + " kbps（上り下り別々）";
+    else if (n.kind === "switch" && toolOpen("santa")) {
+      const price = game.price("santa") + COST.link;
       const disabled = !game.canPay(price) || game.neighbors(n).length >= portLimit(n);
       content =
-        "<span>PC 増設　" +
+        "<span>サンタを増やす　" +
         money(price) +
         "</span>" +
         ["toy", "game"]
@@ -368,11 +429,11 @@ const Inspection = (() => {
           .join("");
     } else if (n.kind === "firewall") {
       content =
-        "<span>FW</span>" +
+        "<span>FW の検査</span>" +
         [
-          ["monitor", "監視のみ"],
-          ["limit", "受信制限"],
-          ["block", "遮断"],
+          ["monitor", "見るだけ"],
+          ["limit", "へらす"],
+          ["block", "止める"],
         ]
           .map(
             ([mode, label]) =>
@@ -382,27 +443,51 @@ const Inspection = (() => {
     } else if (n.kind === "dns") {
       const names = ["toy", "game"].filter((job) => n.cache[job] > s.time).map(jobName);
       content = !game.parent(n)
-        ? "名前解決を速めるにはルーターへ接続"
+        ? "ルーターへつなぐと、住所を聞きに行けます"
         : names.length
-          ? "キャッシュ中　" + names.join("・")
-          : "名前の問い合わせ待ち";
+          ? "おぼえている住所　" + names.join("・")
+          : "住所の問い合わせを待っています";
+    } else if (n.kind === "ix") {
+      const peers = game.neighbors(n).map((e) => game.nodes.get(Network.other(e, n.id)));
+      const networks = new Set(peers.map((v) => v.asIndex));
+      const companies = game.market.census().firms.filter((f) => f.ix === n);
+      if (companies.length) {
+        content = '<span class="deviceRole">' +
+          companies.map((f) => f.name + (f.live ? "　" + f.visitors + " 世帯" : "　回線停止中")).join(" ／ ") + "</span>";
+      } else if (peers.length) {
+        const status =
+          peers.length === 1
+            ? "PoP " + peers[0].id + " が接続中。地図で他社の町を選び「相互接続」を開きます"
+            : networks.size === 1
+              ? "どちらも " + asName(peers[0].asIndex) + " です。IX は別の会社どうしの場所です"
+              : networks.size + " 社の ISP が集まっています";
+        content = '<span class="deviceRole">' + status + "</span>";
+      }
     } else if (hw.access(n) && advanced()) {
       const { homes, price } = game.batchPlan(n);
       if (homes.length > 1)
         content = button("batch", icon("wire") + "近くの " + homes.length + " 軒を接続　" + money(price));
+      else if (n.kind === "isp") {
+        const subscribers = game
+          .neighbors(n)
+          .filter((e) => ["home", "olt"].includes(game.nodes.get(Network.other(e, n.id)).kind)).length;
+        content = subscribers
+          ? "家庭・OLTへの回線 " + subscribers + " 本　ほかの町へはPoPどうしをつなぎます"
+          : "この町のルーターやOLTを、ほかの町のPoPにつなぐ拠点です";
+      }
     } else if (n.kind === "transit" && s.routing < 2) {
-      content = `<span>中継には BGP-4 が必要</span><button data-research="routing-1">研究</button>`;
+      content = `<span>使うには BGP-4 が必要</span><button data-research="routing-1">研究</button>`;
     } else if (n.kind === "santa" && specialist()) {
-      content =
-        ["自宅の PC", "高速 PC", "サーバー", "サーバーラック"][n.level] +
-        "　" +
-        (game.neighbors(n).some((e) => game.nodes.get(Network.other(e, n.id)).kind === "switch")
-          ? "データセンター"
-          : "サンタの拠点");
+      content = ["サーバー1台", "高速サーバー", "サーバーラック", "データセンター"][n.level];
     }
-    if (!content && ["onu", "olt", "border", "ix", "transit", "isp", "relay"].includes(n.kind))
+    if (n.kind === "isp" && s.business && signal !== "upgrade") {
+      const v = game.market.view(s.plots[n.region]);
+      content = `<button data-frontier="${v.tile}">${townName(n.region)}　${v.local} 世帯・一括開通</button>` + (content.includes("<button") ? content : "");
+    }
+    if (!content && hw.device(n))
       content = '<span class="deviceRole">' + devices[n.kind].hint + "</span>";
-    if (note.dataset.note !== content) {
+    if (signal !== "upgrade") content = Remedy.strip(n, content);
+    if (note.dataset.note !== content && !Hand.holds(note)) {
       note.dataset.note = content;
       note.innerHTML = content;
     }
@@ -418,7 +503,7 @@ const Inspection = (() => {
           : game.needsTLS(n)
             ? "TLS 待ち"
             : o?.lookup
-              ? "名前解決中"
+              ? "住所を調べ中"
               : o?.retryAt > s.time && !game.route(n)
                 ? "経路なし"
                 : "送信待ち",
@@ -430,16 +515,22 @@ const Inspection = (() => {
       setText("state", o ? states[o.phase] : !game.parent(n) ? "未接続" : "配達済み");
       $("state").classList.toggle("problematic", !!o?.late || o?.phase === "waiting");
       setText("elapsed", o ? Math.floor(o.age) + " 秒" : "");
-      const route = o?.route.length ? (o.gift ? o.route.slice().reverse() : o.route) : game.route(n)?.route;
+      const route = o?.route.length ? o.route : game.route(n)?.route;
       setText("target", o?.dst ? "サンタ " + o.dst : game.parent(n) ? nodeName(game.parent(n)) : "未接続");
-      const aspath = route ? game.asPath(n, route).map(asName).join(" → ") : "";
-      setText("asRoute", s.regions > 1 ? aspath : "");
+      const aspath = route
+        ? game
+            .asPath(o?.gift ? game.nodes.get(o.dst) : n, route)
+            .map(asName)
+            .join(" → ")
+        : "";
+      setText("asRoute", aspath);
       $("asRoute").title = aspath;
-      if (o?.route.length && o.dst !== board.focusDst) {
+      if (o?.route.length && o.route !== board.focusDst) {
         board.select(n.id);
-        board.focusDst = o.dst;
+        board.focusDst = o.route;
       }
     } else {
+      if (n.kind === "radio") setText("radioLoad", game.radioLoad(n) + " / " + hw.radioSlots(n));
       const line = n.kind === "link";
       const busy = line
         ? game.passengers(n).length
@@ -448,7 +539,6 @@ const Inspection = (() => {
           : game.queue(n).length;
       const sockets = panel.querySelector(".sockets").children;
       setText("busy", busy + " / " + sockets.length);
-      if (line) setText("effectiveTime", (game.travelTime(n) * game.slowdown(n)).toFixed(2));
       for (let i = 0; i < sockets.length; i++) sockets[i].classList.toggle("busy", i < busy);
       panel.querySelector(".occupancy").classList.toggle("full", busy >= sockets.length);
       const up = commands.querySelector("[data-act=upgrade]");
@@ -491,14 +581,27 @@ const Inspection = (() => {
     brief();
   }
   for (const ev of ["pointerover", "pointerout", "focusin", "focusout"]) commands.addEventListener(ev, hover);
+  const observer = window.ResizeObserver && new ResizeObserver(() => position());
+  observer?.observe(panel);
+  observer?.observe($("trafficLog"));
   return {
     open,
+    renew() {
+      const n = obj();
+      if (n) open(n, anchor && board.screen(anchor));
+    },
     close,
+    explain,
+    explainKind,
+    dismiss,
     values,
     position,
     locate,
     confirmJob,
     cancelJob,
+    get pairOnTap() {
+      return pairOnTap;
+    },
     get anchor() {
       return anchor;
     },
@@ -510,7 +613,10 @@ const Dismantle = (() => {
     dial = $("holdDial"),
     sweep = dial.querySelector(".sweep");
   const commands = $("commands");
-  const duration = 560;
+  const duration = 520;
+  // The ring is drawn once a frame, so a finger lifted on the frame that
+  // closes it is a few milliseconds early. A gap too small to see counts.
+  const CLOSED = 0.965;
   let subject = null,
     at = null,
     estimate = null,
@@ -557,7 +663,7 @@ const Dismantle = (() => {
   function describe() {
     if (!estimate) return;
     const { refund, lines, lost, diverted } = estimate;
-    const back = !s.sandbox && refund ? `<b>${icon("coin")}+${format(refund)}<small>pt</small></b>` : "";
+    const back = !s.sandbox && refund ? `<b>${Units.yen(refund, "+")}</b>` : "";
     const risk = lost
       ? `<em>ロス ${lost} 件${s.sandbox ? "" : "　" + icon("heartfull") + "−" + lost * 3}</em>`
       : "";
@@ -582,7 +688,7 @@ const Dismantle = (() => {
       estimate = game.removalPreview(n);
       if (!estimate) {
         if (n.kind === "home") status("子供の家は撤去できません");
-        else if (n.starter) status("最初の設備は撤去できません");
+        else if (n.starter) status(s.guide ? "最初の設備は、まだ外せません" : "いまは外せません");
         return;
       }
       marks = estimate.lines.map((id) => $("line" + id)).filter(Boolean);
@@ -621,7 +727,8 @@ const Dismantle = (() => {
       id: e.pointerId,
       origin: { x: e.clientX, y: e.clientY },
     };
-    const strip = (pick ? $("panel") : $("dock")).getBoundingClientRect();
+    const sheet = pick ? $("panel") : $("dock").offsetHeight ? $("dock") : null;
+    const strip = sheet?.getBoundingClientRect() || { width: 430, height: 60, bottom: innerHeight - 14 };
     hint.style.setProperty("--bar-width", Math.max(strip.width, Math.min(430, innerWidth - 16)) + "px");
     hint.style.setProperty("--bar-height", Math.max(55, strip.height) + "px");
     hint.style.setProperty("--bar-inset", Math.max(3, innerHeight - strip.bottom) + "px");
@@ -639,9 +746,9 @@ const Dismantle = (() => {
       return false;
     }
     const ratio = clamp((now - hold.start) / duration, 0, 1);
-    sweep.style.strokeDasharray = ratio + " 1";
+    sweep.style.strokeDasharray = (ratio < CLOSED ? ratio : 1) + " 1";
     hint.style.setProperty("--taken", ratio * 100 + "%");
-    if (ratio < 1) return false;
+    if (ratio < CLOSED) return false;
     const { n } = hold,
       refund = estimate.refund,
       where = at;
@@ -651,7 +758,7 @@ const Dismantle = (() => {
     resetSelection();
     clearNotice();
     finish("", 0, true, "remove");
-    if (refund && !s.ended) board.floatAt(where, "+" + format(refund) + " pt");
+    if (refund && !s.ended) board.floatAt(where, "+" + Units.words(refund));
     handleEvents();
     return true;
   }
@@ -689,6 +796,7 @@ const Dismantle = (() => {
     if (n) begin(n, button ? Inspection.anchor : mapAnchor(n), e);
     return true;
   }
+  sweep.style.strokeLinecap = "butt";
   document.addEventListener("keyup", release);
   document.addEventListener("focusout", () => {
     if (hold?.key) clear();

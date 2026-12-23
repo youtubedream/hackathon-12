@@ -3,42 +3,97 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
-    <meta name="theme-color" content="#f6f9f8" />
-    <title>Santa Network — サンタの配送ネットワーク</title>
-    <link rel="icon" href="data:," />
+    <meta name="theme-color" content="#e9f3f3" />
+    <title>Stanter net</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2032%2032'%3E%3Cpath%20fill='%23ed4838'%20d='M2%208L16%202L30%208V25L16%2031L2%2025Z'/%3E%3Cpath%20fill='none'%20stroke='%23ffefb6'%20stroke-width='3'%20d='M2%208L16%2015L30%208M16%2015V31M9%205L23%2011V19'/%3E%3C/svg%3E" />
     <link rel="stylesheet" href="style.css" />
     <link rel="stylesheet" href="selection.css" />
+    <link rel="stylesheet" href="traffic.css" />
     <link rel="stylesheet" href="scenes.css" />
+    <link rel="stylesheet" href="coach.css" />
+    <link rel="stylesheet" href="world.css" />
+    <link rel="stylesheet" href="care.css" />
+    <link rel="stylesheet" href="dispatch.css" />
+    <link rel="stylesheet" href="villages.css" />
+    <link rel="stylesheet" href="pixel-type.css" />
+    <link rel="stylesheet" href="pixel.css" />
   </head>
   <body class="opening">
     <main>
       <svg
-        id="map"
+        id="map" data-tool="select"
         xmlns="http://www.w3.org/2000/svg"
         role="application"
-        aria-label="配送マップ。子供の家からルーターかサンタへドラッグ、または両端を順に選ぶと回線をつなげます。"
+        aria-label="配送マップ。設備どうしをドラッグかタップでつなぎます。"
       >
         <g id="terrain"></g>
-        <g id="regions" aria-hidden="true"></g>
+        <g id="hills" aria-hidden="true"></g>
+        <g id="woods" aria-hidden="true"></g>
+        <g id="villages"></g>
+        <g id="regions"></g>
+        <g id="cells" aria-hidden="true"></g>
         <g id="tracks"></g>
         <g id="guide" aria-hidden="true"></g>
-        <g id="preview"></g>
+        <!-- SVG paints in source order. Keep live and tentative wires behind the icons. -->
+        <g id="preview" aria-hidden="true"></g>
         <g id="traffic"></g>
+        <g id="townGuide" pointer-events="none" aria-hidden="true"></g>
+        <g id="jams" pointer-events="none" aria-hidden="true"></g>
+        <g id="survey" pointer-events="none" aria-hidden="true"></g>
         <g id="stations"></g>
+        <g id="queues"></g>
+        <g id="devicePreview" aria-hidden="true"></g>
         <g id="fx"></g>
       </svg>
+      <div id="sky" aria-hidden="true"></div>
+      <section id="planet" aria-label="冬の地球。ドラッグで回転、ホイールやピンチで拡大できます。" hidden>
+        <canvas id="globe" aria-hidden="true"></canvas>
+        <canvas id="orbits" aria-hidden="true"></canvas>
+        <div id="marks"></div>
+      </section>
+      <section id="atlas" aria-label="地域マップ" hidden>
+        <canvas aria-hidden="true"></canvas>
+        <div class="signs"></div>
+        <div id="fleet" hidden>
+          <p role="status"></p>
+          <div>
+            <button data-fleet="all">全部の町を選ぶ</button>
+            <select id="fleetKind" aria-label="一括設置する設備"></select>
+            <button data-fleet="place" aria-pressed="false"></button>
+            <button data-act="auto" role="switch" hidden><span data-icon="auto"></span>AUTO配線<b>OFF</b><i></i></button>
+            <button data-fleet="build" hidden><span data-icon="check"></span>設置する</button>
+            <button data-fleet="clear" aria-label="選択を解除"><span data-icon="x"></span></button>
+          </div>
+        </div>
+        <nav>
+          <button data-act="areas"><span data-icon="house"></span>町にもどる</button>
+          <button data-act="orbit"><span data-icon="earth"></span>地球</button>
+        </nav>
+      </section>
+      <aside id="settlement" hidden aria-label="地域の詳細"></aside>
       <div id="frost" aria-hidden="true"></div>
+      <div id="wireTip" role="status" hidden></div>
+      <section id="orbit" aria-label="冬の地球" hidden>
+        <p></p>
+        <button data-act="land"><span data-icon="house"></span>町にもどる</button>
+      </section>
+      <button id="cover" data-do="left" title="まだ届いていない町を見る" hidden></button>
+      <section id="worldLog" aria-label="世界のできごと" hidden></section>
+      <div id="eve" role="status" hidden></div>
+      <div id="practice" hidden></div>
+      <div id="worldHint" role="status"></div>
+      <nav id="worldDock" aria-label="世界の道具" hidden></nav>
+      <aside id="site" class="scrolls" aria-label="選んだ場所" hidden></aside>
       <section id="balance" aria-label="配送実績">
-        <button class="wallet" data-act="stats" aria-label="配送状況">
-          <span data-icon="coin"></span>
-          <span class="purse"
-            ><b id="points">0</b><small>pt</small>
-            <span id="income" hidden></span>
-          </span>
+        <button class="wallet" data-act="stats" aria-label="配送速度">
+          <span data-icon="giftfull"></span><b id="pps">0</b><small id="ppsUnit">PPS</small>
         </button>
         <div class="counts">
+          <button data-act="stats" id="purse" title="残高">
+            <span data-icon="coin"></span><b id="points">0</b><small id="pointsUnit">yen</small>
+          </button>
           <button data-act="stats" id="deliveries" title="配達数と配送状況">
-            <span data-icon="giftfull"></span><b id="score">0</b>
+            <span data-icon="circle-check"></span><b id="score">0</b>
           </button>
           <button data-act="stats" id="reputation" title="評判">
             <span data-icon="heartfull"></span><b id="rep">100</b>
@@ -59,10 +114,22 @@
           <span data-icon="menu"></span>
         </button>
       </nav>
+      <div id="night" hidden></div>
       <div id="modeTag"></div>
+      <section hidden id="alert" role="status" aria-label="攻撃と復旧のお知らせ"></section>
+      <section id="coach" aria-live="polite" aria-label="サンタのアドバイス" hidden></section>
+      <button id="giftWaiting" data-act="gift" hidden><span data-icon="giftfull"></span>贈り物を選ぶ</button>
       <div id="notice" role="status"></div>
       <div id="hint"></div>
-      <button hidden id="risk" data-act="security"></button>
+      <section id="townOffer" aria-label="町外配送の契約" hidden>
+        <button class="dismiss" data-act="town-close" aria-label="契約せず地図に戻る">×</button>
+        <div class="exchangeArt"></div>
+        <h2>隣町に回線を延ばす</h2>
+        <p>通信会社（ISP）と契約すると、両方の町に接続拠点（PoP）ができ、拠点間の回線が開通します。</p>
+        <ol><li>こちらの町で、ルーターとPoPをつなぐ</li><li>隣町で、PoPと家をつなぐ</li></ol>
+        <div class="townPrices"></div>
+        <button class="townSign" data-act="town-sign"></button>
+      </section>
       <button id="growth" data-act="stats" title="次の家までの配達数">
         <span id="goaltext" class="goaltext">次の家まで</span>
         <span id="ticks" aria-hidden="true"></span>
@@ -74,15 +141,14 @@
         <nav id="hardware" aria-label="ネットワーク設備" hidden>
           <div id="deviceList"></div>
           <p id="deviceHint"></p>
+          <button id="autoWire" data-act="auto" role="switch" hidden><span data-icon="auto"></span>AUTO配線<b>OFF</b><i></i></button>
         </nav>
         <nav id="tools" aria-label="建設ツール"></nav>
       </div>
-      <button class="help" data-act="help" title="遊び方（?）" aria-label="遊び方">
-        <span data-icon="circle-help"></span>
-      </button>
       <div class="zoom">
+        <span id="scale"></span>
         <button id="areaMap" data-act="areas" aria-label="地域マップ" title="地域マップ（M）" hidden>
-          <span data-icon="map"></span>
+          <svg viewBox="0 0 48 48" aria-hidden="true"></svg>
         </button>
         <button data-zoom="-" aria-label="縮小" title="縮小（−）"><span data-icon="minus"></span></button>
         <button data-zoom="reset" aria-label="全体表示" title="全体表示（0）">
@@ -90,8 +156,95 @@
         </button>
         <button data-zoom="+" aria-label="拡大" title="拡大（+）"><span data-icon="plus"></span></button>
       </div>
+      <aside id="trafficLog" aria-labelledby="trafficTitle">
+        <div class="trafficBar">
+          <h2 id="trafficTitle">
+            <svg class="icon terminalMark" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+              <path d="m4 5 7 7-7 7m9 0h7"/>
+            </svg>
+            通信ログ
+          </h2>
+          <nav id="logTabs" aria-label="ログの種類" hidden>
+            <button data-logs="mail" aria-pressed="true">通信</button><button data-logs="ops" aria-pressed="false">運用</button>
+          </nav>
+          <label id="trafficSearchBox">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+              <circle cx="10" cy="10" r="6.5"/><path d="m15 15 6 6"/>
+            </svg>
+            <input id="trafficSearch" type="search" aria-label="通信ログを検索" placeholder="家・サンタ・依頼番号" autocomplete="off" />
+          </label>
+          <button id="trafficFilter" aria-pressed="false" hidden>遅延・損失のみ</button>
+          <button id="latest" hidden><span id="trafficNew"></span>最新へ<span data-icon="chevron-down"></span></button>
+          <button id="resizeLog" aria-expanded="false" aria-controls="trafficBody" aria-label="通信ログを開く" title="通信ログを開く">
+            <svg aria-hidden="true" class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+              stroke-linejoin="round" stroke-linecap="round">
+              <path d="M14 4h6v6M20 4l-7 7M4 14v6h6M4 20l7-7"/>
+              <path d="M6 6l12 12M6 18 18 6"/>
+            </svg>
+            <span>閉じる</span>
+          </button>
+        </div>
+        <div id="trafficBody">
+          <section id="opsLog" aria-label="運用の記録" hidden>
+            <nav></nav>
+            <ol class="scrolls"></ol>
+          </section>
+          <div id="trafficHistory">
+            <button id="lastOp" hidden></button>
+            <table aria-label="ゲーム内の通信履歴">
+              <thead>
+                <tr>
+                  <th>結果</th><th>時刻</th><th>依頼</th><th>送信元</th><th>宛先</th><th>種別</th><th>No.</th>
+                </tr>
+              </thead>
+              <tbody id="trafficRows"></tbody>
+            </table>
+            <p id="noTraffic">通信が始まるとここに表示されます</p>
+          </div>
+          <section id="trafficDetail" aria-labelledby="trafficRequest" hidden>
+            <div class="detailBar">
+              <h3 id="trafficRequest"></h3>
+              <button id="trafficPrev" aria-label="前のログ" title="前のログ"><span data-icon="chevron-up"></span></button>
+              <button id="trafficNext" aria-label="次のログ" title="次のログ"><span data-icon="chevron-down"></span></button>
+              <button id="trafficClose" aria-label="詳細を閉じて一覧に戻る" title="一覧に戻る（Esc）">
+                <span data-icon="x"></span><span class="backLabel">‹ 一覧</span>
+              </button>
+            </div>
+            <div id="trafficContent">
+              <div id="trafficSummary" aria-live="polite">
+                <div class="eventHeading"><strong id="trafficResult"></strong><span id="trafficTime"></span></div>
+                <div id="trafficRoute">
+                  <button id="trafficSource"><span></span><span data-icon="locate"></span></button>
+                  <span data-icon="arrow-right"></span>
+                  <button id="trafficTarget"><span></span><span data-icon="locate"></span></button>
+                  <span id="trafficKind"></span>
+                </div>
+                <p id="trafficReason"></p>
+              </div>
+              <div class="trailTitle"><h4>この依頼の経過</h4><span id="trafficDuration"></span></div>
+              <div id="trafficTrail"></div>
+              <p id="trafficExpired" hidden></p>
+              <section id="trafficHops" aria-label="通過した経路" hidden></section>
+              <details id="trafficData">
+                <summary>記録の詳細</summary>
+                <dl id="trafficFields"></dl>
+                <details class="rawData">
+                  <summary>元のデータ（JSON）</summary>
+                  <pre id="trafficRaw"></pre>
+                </details>
+              </details>
+            </div>
+          </section>
+        </div>
+        <div class="trafficFooter">
+          <span id="trafficCount"></span>
+          <span>時刻はゲーム開始からの分・秒</span>
+          <span class="trafficKeys">↑ ↓ で移動　 Esc で戻る</span>
+        </div>
+      </aside>
       <nav hidden id="commands" aria-label="この設備の操作"></nav>
       <aside hidden id="panel" aria-label="選択した設備"></aside>
+      <aside id="partInfo" hidden role="dialog" aria-labelledby="infoTitle"></aside>
       <div id="salvage" hidden role="status"></div>
       <svg id="holdDial" hidden aria-hidden="true" viewBox="-52 -52 104 104">
         <circle r="47" class="blank" />
@@ -103,14 +256,38 @@
     <script src="assets/references.js"></script>
     <script src="assets/icons.js"></script>
     <script src="assets/sounds.js"></script>
+    <script src="units.js"></script>
     <script src="equipment.js"></script>
+    <script src="land.js"></script>
+    <script src="settlements.js"></script>
     <script src="engine.js"></script>
     <script src="diagnostics.js"></script>
-    <script src="practice.js"></script>
+    <script src="guide.js"></script>
+    <script src="care.js"></script>
+    <script src="ground.js"></script>
     <script src="map.js"></script>
+    <script src="jams.js"></script>
+    <script src="remedy.js"></script>
     <script src="reports.js"></script>
+    <script src="traffic.js"></script>
     <script src="selection.js"></script>
     <script src="scenes.js"></script>
+    <script src="coach.js"></script>
+    <script src="alarm.js"></script>
+    <script src="debug.js"></script>
+    <script src="earth.js"></script>
+    <script src="world.js"></script>
+    <script src="planet.js"></script>
+    <script src="panels.js"></script>
+    <script src="realm.js"></script>
+    <script src="atlas.js"></script>
+    <script src="villages.js"></script>
+    <script src="pixel-art.js"></script>
+    <script src="pixel-sprites.js"></script>
+    <script src="pixel-land.js"></script>
+    <script src="pixel-map.js"></script>
+    <script src="pixel-scenes.js"></script>
+    <script src="pixel-globe.js"></script>
     <script src="game.js"></script>
   </body>
 </html>
