@@ -517,9 +517,18 @@ const Atlas = (() => {
     for (const a of others) village(a, a.tile);
     for (const a of owned) village(a, s.plots[a.index]);
   }
+  // pixel-map.js paints this sheet with the same dots as the map. It is told
+  // what is chosen and planned here.
+  let painter = null;
   function paint() {
-    const { owned, others } = survey(),
-      trees = woods();
+    const { owned, others } = survey();
+    if (painter) {
+      painter({ owned, others, caught: drag?.kind === "box" ? enclosed() : picked, hover, armed, drag, bulk: forecastPlan() });
+      label();
+      tray();
+      return;
+    }
+    const trees = woods();
     const w = board.w,
       h = board.h,
       ratio = Math.min(2, devicePixelRatio || 1);
@@ -900,6 +909,9 @@ const Atlas = (() => {
     unselect,
     get flying() {
       return !!fly;
+    },
+    set painter(f) {
+      painter = f;
     },
     screen: see,
     world: (p) => back(p.x, p.y),

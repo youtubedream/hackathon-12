@@ -179,7 +179,7 @@ node tests/preview.cjs ../GUI-Preview.html
 
 `SANTA_SWEEP=1 node --test tests/reachability.test.cjs` は、地形の種を1から1,000まで変え、各町と全世帯に往復できるかをセーブ前後で確認します。地形と経路を切り分けるため、資金と海底ケーブルの工期を省いています。
 
-`GUI-SOURCES.md` を変えたら `node build.cjs --sync-references` を実行します。
+`GUI-SOURCES.md` を変えたら `node build.cjs --sync-references` を実行します。`pixel` で始まらないスタイルシートを変えたら `node pixel-type.cjs` を実行します（忘れると `npm test` が知らせます）。
 
 ## ファイル
 
@@ -199,6 +199,10 @@ node tests/preview.cjs ../GUI-Preview.html
 |`remedy.js`|選択した設備や回線に応じた操作と詳細|
 |`jams.js` / `alarm.js`|つまった線と設備の印 / 攻撃と復旧の通知、0.25 倍の時計|
 |`game.js` / `debug.js`|入力、画面の切り替え、音、保存 / デバッグ画面|
+|`pixel-art.js` / `pixel-sprites.js`|ドット絵の道具と色 / 人物・動物・建物・設備・アイコンの絵|
+|`pixel-land.js` / `pixel-map.js`|雪原・川・森・山の地面 / 町の地図と地域マップの描画、夜の明かり、天気、動き|
+|`pixel-globe.js` / `pixel-scenes.js`|ドットの地球 / 絵はがき、遊び方の図解、時計、グラフ、メニューの夜空|
+|`pixel.css` / `pixel-type.css` / `pixel-type.cjs`|画面の枠と操作部品 / 文字の大きさと色（生成物）/ それを作るスクリプト|
 
 - [シミュレーションの設計と資料](DESIGN.md)　数値と、実際の技術との違い
 - [ゲーム仕様](../docs/SPECIFICATION.md)　会議で決まったことと、試遊用のルール

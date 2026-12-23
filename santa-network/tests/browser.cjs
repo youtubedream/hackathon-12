@@ -1413,9 +1413,11 @@ async function exercise(width, height, mode) {
     ];
     TrafficLog.reset();
     const checkStatuses = (full) => {
+      // On the map the letters are dark on snow and light at night.
+      const moonlit = document.body.classList.contains("moonlit");
       for (const [index, expected, color] of [
-        [0, "200 OK", full ? "rgb(111, 226, 170)" : "rgb(0, 100, 79)"],
-        [1, full ? "400 Bad Request" : "400", full ? "rgb(255, 147, 147)" : "rgb(174, 37, 50)"],
+        [0, "200 OK", full || moonlit ? "rgb(155, 240, 185)" : "rgb(34, 112, 90)"],
+        [1, full ? "400 Bad Request" : "400", full || moonlit ? "rgb(255, 160, 124)" : "rgb(151, 33, 61)"],
       ]) {
         const row = logRows[index];
         const result = row.querySelector("button");
